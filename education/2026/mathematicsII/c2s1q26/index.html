@@ -2,10 +2,10 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
-<title>垂心（3本の垂線の交点）</title>
+<title>3本の垂直二等分線の交点</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
 <style>
@@ -14,367 +14,478 @@
     --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
   }
   * { box-sizing: border-box; }
-  html, body {
-    margin: 0; padding: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
-    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
-  }
+  html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif; background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%; }
   main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
   h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
   .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
   h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
   p { margin: .75rem 0; }
 
-  .formula-box {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0;
-  }
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
   .formula-box .katex { font-size: 1.2rem; }
 
-  .svg-container {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    margin: .75rem 0; overflow: hidden; touch-action: none; position: relative;
-  }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
   .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
 
-  .walkthrough {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto;
-  }
-  .step {
-    padding: .75rem .25rem; border-bottom: 1px dashed #eee;
-    transition: background .2s ease; animation: fadeIn .3s ease;
-  }
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
   .step:last-child { border-bottom: none; }
-  .step.current {
-    background: #f0f5ff; border-radius: 8px; padding: .75rem;
-    margin: .25rem -.5rem; border-bottom: none;
-  }
-  .step .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
-  .step .formula-line { text-align: left; overflow-x: auto; }
-  .step .formula-line .katex { font-size: 1.05rem; }
-  .step.current .formula-line .katex { font-size: 1.15rem; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
 
-  .controls-row {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: .75rem; margin: 1rem 0 0;
-  }
-  .btn {
-    appearance: none; border: 1px solid #d4dbeb; background: #fff;
-    color: var(--accent); font-size: 1rem; font-weight: 600;
-    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
-    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
-  }
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn { appearance: none; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: 1rem; font-weight: 600; padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer; min-height: 48px; min-width: 110px; font-family: inherit; user-select: none; }
   .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .btn:disabled { opacity: .3; cursor: not-allowed; }
   .btn:active:not(:disabled) { transform: scale(.97); }
   .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
 
-  .note {
-    background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px;
-    padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem;
-  }
-  .live-calc {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto;
-  }
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
   .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
 
-  .drag-hint {
-    text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0;
-  }
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
 
-  .special-note {
-    background: #e8f5e9; border: 1px solid #a5d6a7; border-radius: 10px;
-    padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem;
-  }
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; width: 9px; height: 9px; }
+  .legend > span > b.ring { border-radius: 50%; background: transparent; border: 2.5px solid var(--c-purple); width: 14px; height: 14px; }
+  .legend > span > b.hand { border-radius: 50%; background: transparent; border: 2px dashed var(--c-orange); width: 16px; height: 16px; }
+  .legend > span > b.tri { width: 0; height: 12px; border-radius: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 12px solid var(--c-purple); }
+  .legend > span > b.tri.down { border-bottom: none; border-top: 12px solid var(--c-purple); }
+  .nw { white-space: nowrap; }
 
   @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 </style>
 </head>
 <body>
 <main>
-  <h1>垂心（3本の垂線の交点）</h1>
-  <p class="subtitle">三角形の3本の垂線（高さ）が必ず1点で交わることを座標で証明しましょう。</p>
+  <h1>3本の垂直二等分線の交点</h1>
+  <p class="subtitle">座標軸をうまくとり、3 本の垂直二等分線が <span data-t="y"></span> 軸上の同じ点を通ることを確かめましょう。</p>
 
-  <h2>垂心とは</h2>
-  <p>三角形の各頂点から対辺に下ろした<strong>垂線</strong>（高さ）は、必ず1点で交わります。この交点を<strong>垂心</strong>（orthocenter）といいます。</p>
+  <h2>基本の考え方</h2>
+  <p>線分の<strong>垂直二等分線</strong>とは、線分の中点を通り、その線分に垂直な直線のことです。座標で表すには、中点の座標と、2 直線の垂直条件を使います。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>3 本の直線が 1 点で交わることを示すには、3 本のうち 1 本を座標軸にとり、残りの 2 本がその軸上の同じ点を通ることを示します。垂心（3 本の垂線の交点）の証明と同じ考え方です。座標を用いた証明は、次の順に進めます。</p>
+  <div class="formula-box" id="f-plan"></div>
 
-  <div class="formula-box" id="formula-main"></div>
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
 
-  <h2>座標による証明</h2>
-  <div class="walkthrough" id="wt-proof"></div>
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
   <div class="controls-row">
-    <button class="btn" id="wp-prev" disabled>← 前へ</button>
-    <span class="step-counter" id="wp-counter"></span>
-    <button class="btn primary" id="wp-next">次へ →</button>
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
   </div>
 
-  <h2>垂心を観察しよう</h2>
-  <p>三角形の頂点をドラッグして、垂心がどのように移動するか観察しましょう。</p>
-  <p class="drag-hint">頂点をタップ＆ドラッグで移動できます</p>
-
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">鋭角三角形</button>
+    <button class="tab" id="tab2">直角三角形</button>
+    <button class="tab" id="tab3">鈍角三角形</button>
+  </div>
+  <p id="mode-desc"></p>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-lines">1 本ずつ引いてみる</button>
+    <button class="btn" id="anim-a">頂点 <span data-t="\mathrm{A}"></span> を動かす</button>
+  </div>
   <div class="svg-container" id="svg-wrap">
-    <svg id="graph" viewBox="0 0 600 550" xmlns="http://www.w3.org/2000/svg"></svg>
+    <svg id="graph" viewBox="0 0 600 510" xmlns="http://www.w3.org/2000/svg"></svg>
   </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">頂点 <span data-t="\mathrm{A}"></span> は図の中をドラッグ（格子点に吸い付きます）、<span class="nw"><span data-t="\mathrm{B}"></span>・<span data-t="\mathrm{C}"></span></span> は <span data-t="x"></span> 軸に沿ってドラッグすると動かせます。図の中をタップすると、<span data-t="\mathrm{A}"></span>（<span class="nw"><span data-t="\mathrm{B}"></span>・<span data-t="\mathrm{C}"></span></span> の近くなら <span class="nw"><span data-t="\mathrm{B}"></span>・<span data-t="\mathrm{C}"></span>）</span>がその位置へ動きます。頂点から離れたところを上下になぞると画面がスクロールし、横になぞると <span data-t="\mathrm{A}"></span> が指についてきます。</p>
 
   <div class="live-calc" id="live-calc"></div>
-  <div id="special-note-container"></div>
+  <div class="note" id="note-box"></div>
 
-  <div class="note" id="note-cases"></div>
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
 </main>
 
 <script>
 function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
 function T(l){return katex.renderToString(l,{throwOnError:false});}
-if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{if(window.katex)init();else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}});
+function lab(s){return s.split('$').map((p,i)=>i%2?T(p):p).join('');}
 
-let verts = { A: {x:1, y:4}, B: {x:-3, y:-1}, C: {x:4, y:-1} };
+const W=600,H=510,mL=34,mR=26,PW=W-mL-mR,TT=24,GRAB=34;
+const XMIN=-6.5,XMAX=6.5,YMIN=-3.5,YMAX=7.5;
+const UNIT=PW/(XMAX-XMIN),TH=(YMAX-YMIN)*UNIT;
+const AMIN=-5,AMAX=5,BMIN=1,BMAX=6,CMIN=1,CMAX=5;
+const PRESETS={1:{a:1,b:5,c:3},2:{a:3,b:4,c:5},3:{a:1,b:2,c:4}};
+const COLS=['var(--c-blue)','var(--c-red)','var(--c-green)'];
+const SIDES=['BC','AB','AC'];
+let aV=1,bV=5,cV=3,u=3,uAnim=null,aAnim=null;
+
+function px(x){return mL+(x-XMIN)*UNIT;}
+function py(y){return TT+(YMAX-y)*UNIT;}
+function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+function gcd(m,n){m=Math.abs(m);n=Math.abs(n);while(n){[m,n]=[n,m%n];}return m||1;}
+function frac(n,d){
+  if(d<0){n=-n;d=-d;}
+  const g=gcd(n,d);n/=g;d/=g;
+  if(d===1) return String(n);
+  return (n<0?'-':'')+'\\dfrac{'+Math.abs(n)+'}{'+d+'}';
+}
+function lineTex(mn,md,kn,kd){
+  let s='y=';
+  if(mn===0) return s+frac(kn,kd);
+  const g=gcd(mn,md); let n=mn/g,d=md/g; if(d<0){n=-n;d=-d;}
+  s+=(n===d?'':n===-d?'-':frac(n,d))+'x';
+  if(kn!==0) s+=(kn*kd>0?'+':'-')+frac(Math.abs(kn),Math.abs(kd));
+  return s;
+}
+function pts(){return {A:[aV,bV],B:[-cV,0],C:[cV,0]};}
+function kVal(){return (aV*aV+bV*bV-cV*cV)/(2*bV);}
 
 function init(){
-  tex('\\text{3本の垂線}\\;\\mathrm{AL},\\;\\mathrm{BM},\\;\\mathrm{CN}\\;\\text{は1点（垂心 H）で交わる}', document.getElementById('formula-main'), true);
-
-  document.getElementById('note-cases').innerHTML =
-    '<strong>垂心の位置：</strong><br>' +
-    '・鋭角三角形 → 垂心は三角形の<strong>内部</strong><br>' +
-    '・直角三角形 → 垂心は<strong>直角の頂点</strong><br>' +
-    '・鈍角三角形 → 垂心は三角形の<strong>外部</strong>';
-
-  initProof();
-  drawGraph();
+  document.querySelectorAll('[data-t]').forEach(el=>{el.innerHTML=T(el.dataset.t);});
+  tex('\\begin{gathered}\\text{2 点 }(x_1,\\ y_1),\\ (x_2,\\ y_2)\\text{ を結ぶ線分の中点は }\\left(\\dfrac{x_1+x_2}{2},\\ \\dfrac{y_1+y_2}{2}\\right)\\\\[6pt]\\text{傾き }m,\\ m\'\\text{ の 2 直線が垂直} \\iff mm\'=-1\\end{gathered}',document.getElementById('f-rule'),true);
+  tex('\\begin{aligned}&\\text{(i) 座標軸を適当に設定し、図形の関係を式で表す}\\\\&\\text{(ii) 得られた式を用いて計算する}\\\\&\\text{(iii) 計算結果を図形の性質として読みとる}\\end{aligned}',document.getElementById('f-plan'),true);
+  tex('\\triangle \\mathrm{ABC}\\text{ において、各辺の垂直二等分線は 1 点で交わることを証明せよ。}',document.getElementById('f-problem'),true);
+  tex('\\begin{aligned}&\\text{辺 }\\mathrm{BC}\\text{ の中点を原点、直線 }\\mathrm{BC}\\text{ を }x\\text{ 軸にとると}\\\\&\\quad\\mathrm{A}(a,\\ b),\\ \\mathrm{B}(-c,\\ 0),\\ \\mathrm{C}(c,\\ 0)\\quad(b\\neq 0,\\ c>0)\\\\&\\text{辺 }\\mathrm{BC}\\text{ の垂直二等分線は }y\\text{ 軸 }(x=0)\\\\&\\text{辺 }\\mathrm{AB}\\text{ の垂直二等分線は }y-\\dfrac{b}{2}=-\\dfrac{a+c}{b}\\left(x-\\dfrac{a-c}{2}\\right)\\\\[4pt]&\\text{辺 }\\mathrm{AC}\\text{ の垂直二等分線は }y-\\dfrac{b}{2}=-\\dfrac{a-c}{b}\\left(x-\\dfrac{a+c}{2}\\right)\\\\[4pt]&\\text{どちらも }x=0\\text{ のとき }y=\\dfrac{a^2+b^2-c^2}{2b}\\text{ となり、}\\\\&\\quad y\\text{ 軸上の点 }\\left(0,\\ \\dfrac{a^2+b^2-c^2}{2b}\\right)\\text{ を通る}\\\\&\\text{よって、各辺の垂直二等分線は 1 点で交わる}\\end{aligned}',document.getElementById('result-box'),true);
+  const tO=T('\\mathrm{O}');
+  document.getElementById('mode-desc').innerHTML=
+    'タブで三角形の形を選び、頂点を動かしてみましょう。座標は証明と同じく、辺 '+T('\\mathrm{BC}')+' の中点を原点 <span class="nw">'+tO+'、</span>直線 '+T('\\mathrm{BC}')+' を '+T('x')+' 軸にとっています。'+
+    '辺の上の短い線は中点で分けた 2 つの部分が等しい長さであること、中点の小さな四角は垂直であることを表します。'+
+    '「1 本ずつ引いてみる」では 3 本を順に引き、引き終えると交点 '+T('\\mathrm{P}')+' が現れます。';
+  initWalkthrough();
+  setupControls();
   setupDrag();
+  applyPreset(1);
 }
 
-function initProof(){
-  const steps = [
-    { label: 'Step 1: 座標の設定', formula: '\\text{BC を x 軸上、頂点 A からの垂線 AL を y 軸上に置く}' },
-    { label: 'Step 2: 各点の座標', formula: '\\mathrm{A}(0,\\,a),\\;\\mathrm{B}(b,\\,0),\\;\\mathrm{C}(c,\\,0)\\quad(a\\neq 0,\\;b\\neq 0,\\;c\\neq 0)' },
-    { label: 'Step 3: 垂線 AL', formula: '\\mathrm{AL}:\\;x = 0\\;\\text{（y 軸、BC に垂直）}' },
-    { label: 'Step 4: AC の傾き', formula: '\\text{AC の傾き} = \\frac{0-a}{c-0} = -\\frac{a}{c}' },
-    { label: 'Step 5: 垂線 BM（B から AC に垂直）', formula: '\\text{BM の傾き} = \\frac{c}{a}\\quad\\Rightarrow\\quad \\mathrm{BM}:\\;y = \\frac{c}{a}(x-b)' },
-    { label: 'Step 6: AB の傾き', formula: '\\text{AB の傾き} = \\frac{0-a}{b-0} = -\\frac{a}{b}' },
-    { label: 'Step 7: 垂線 CN（C から AB に垂直）', formula: '\\text{CN の傾き} = \\frac{b}{a}\\quad\\Rightarrow\\quad \\mathrm{CN}:\\;y = \\frac{b}{a}(x-c)' },
-    { label: 'Step 8: BM と y 軸の交点', formula: '\\mathrm{BM}:\\;x=0\\;\\text{のとき}\\;y = \\frac{c}{a}(0-b) = -\\frac{bc}{a}' },
-    { label: 'Step 9: CN と y 軸の交点', formula: '\\mathrm{CN}:\\;x=0\\;\\text{のとき}\\;y = \\frac{b}{a}(0-c) = -\\frac{bc}{a}' },
-    { label: 'Step 10: 結論', formula: '\\text{BM と CN は共に}\\;\\left(0,\\,-\\frac{bc}{a}\\right)\\;\\text{を通る → 3本の垂線は1点で交わる}\\;\\checkmark' },
+function initWalkthrough(){
+  const steps=[
+    {label:'Step 1: 方針を立てる', formula:'\\begin{aligned}&3\\text{ 本のうち 1 本を }y\\text{ 軸にとり、残りの 2 本が}\\\\&y\\text{ 軸上の同じ点を通ることを示せばよい}\\end{aligned}'},
+    {label:'Step 2: 座標軸を決める', formula:'\\begin{aligned}&\\text{辺 }\\mathrm{BC}\\text{ の中点を原点 }\\mathrm{O}\\text{、直線 }\\mathrm{BC}\\text{ を }x\\text{ 軸にとると}\\\\&\\mathrm{A}(a,\\ b),\\ \\mathrm{B}(-c,\\ 0),\\ \\mathrm{C}(c,\\ 0)\\quad(b\\neq 0,\\ c>0)\\end{aligned}'},
+    {label:'Step 3: 辺 $\\mathrm{BC}$ の垂直二等分線', formula:'\\begin{aligned}&\\mathrm{BC}\\text{ の中点は }\\mathrm{O}\\text{ で、}\\mathrm{BC}\\text{ は }x\\text{ 軸上にあるから}\\\\&\\text{垂直二等分線は }y\\text{ 軸、すなわち直線 }x=0\\end{aligned}'},
+    {label:'Step 4: 辺 $\\mathrm{AB}$ の中点と、垂直な直線の傾き', formula:'\\begin{aligned}&\\mathrm{AB}\\text{ の中点は }\\left(\\dfrac{a-c}{2},\\ \\dfrac{b}{2}\\right)\\\\[6pt]&a+c\\neq 0\\text{ のとき }\\mathrm{AB}\\text{ の傾きは }\\dfrac{b}{a+c}\\text{ だから、}\\\\[6pt]&\\text{垂直な直線の傾きは }{-\\dfrac{a+c}{b}}\\end{aligned}'},
+    {label:'Step 5: 辺 $\\mathrm{AB}$ の垂直二等分線の方程式', formula:'\\begin{aligned}&y-\\dfrac{b}{2}=-\\dfrac{a+c}{b}\\left(x-\\dfrac{a-c}{2}\\right)\\\\[6pt]&a+c=0\\text{ のときは }\\mathrm{AB}\\text{ が }y\\text{ 軸に平行で、垂直二等分線は}\\\\&\\text{直線 }y=\\dfrac{b}{2}\\text{。これも上の式で }a+c=0\\text{ とした形}\\end{aligned}'},
+    {label:'Step 6: 辺 $\\mathrm{AC}$ も同じように', formula:'\\begin{aligned}&\\mathrm{AC}\\text{ の中点は }\\left(\\dfrac{a+c}{2},\\ \\dfrac{b}{2}\\right)\\text{、垂直な直線の傾きは }{-\\dfrac{a-c}{b}}\\\\[6pt]&y-\\dfrac{b}{2}=-\\dfrac{a-c}{b}\\left(x-\\dfrac{a+c}{2}\\right)\\quad(a-c=0\\text{ のときも成り立つ})\\end{aligned}'},
+    {label:'Step 7: $\\mathrm{AB}$ の垂直二等分線と $y$ 軸の交点', formula:'\\begin{aligned}&x=0\\text{ を代入すると}\\\\&y=\\dfrac{b}{2}+\\dfrac{(a+c)(a-c)}{2b}=\\dfrac{a^2+b^2-c^2}{2b}\\end{aligned}'},
+    {label:'Step 8: $\\mathrm{AC}$ の垂直二等分線と $y$ 軸の交点', formula:'\\begin{aligned}&x=0\\text{ を代入すると}\\\\&y=\\dfrac{b}{2}+\\dfrac{(a-c)(a+c)}{2b}=\\dfrac{a^2+b^2-c^2}{2b}\\end{aligned}'},
+    {label:'Step 9: 結論と図の上での意味', formula:'\\begin{aligned}&\\mathrm{AB},\\ \\mathrm{AC}\\text{ の垂直二等分線は、ともに }y\\text{ 軸上の点 }\\left(0,\\ \\dfrac{a^2+b^2-c^2}{2b}\\right)\\text{ を通る}\\\\[6pt]&y\\text{ 軸は }\\mathrm{BC}\\text{ の垂直二等分線だから、3 本はこの点で交わる}\\\\&\\text{下の図の紫の点 }\\mathrm{P}\\text{ がこの点}\\end{aligned}'}
   ];
-
-  let cur = 0;
-  const container = document.getElementById('wt-proof');
-  const counter = document.getElementById('wp-counter');
-  const prevBtn = document.getElementById('wp-prev');
-  const nextBtn = document.getElementById('wp-next');
-
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
   function render(){
-    let html = '';
-    for(let i=0;i<=cur;i++){
-      html += `<div class="step ${i===cur?'current':''}"><div class="label">${steps[i].label}</div><div class="formula-line">${T(steps[i].formula)}</div></div>`;
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
     }
-    container.innerHTML = html;
-    counter.textContent = `${cur+1} / ${steps.length}`;
-    prevBtn.disabled = cur===0;
-    nextBtn.disabled = cur===steps.length-1;
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
   }
-
-  prevBtn.addEventListener('click', ()=>{ if(cur>0){cur--;render();} });
-  nextBtn.addEventListener('click', ()=>{ if(cur<steps.length-1){cur++;render();} });
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
   render();
 }
 
-// Compute orthocenter
-function orthocenter(A, B, C){
-  // Altitude from A to BC: perpendicular to BC through A
-  // BC direction: (C.x-B.x, C.y-B.y)
-  // Altitude direction: (-(C.y-B.y), C.x-B.x)
-  // Parametric: P = A + t * (-(C.y-B.y), C.x-B.x)
-  //
-  // Altitude from B to AC: perpendicular to AC through B
-  // AC direction: (C.x-A.x, C.y-A.y)
-  // Altitude direction: (-(C.y-A.y), C.x-A.x)
-  // Parametric: P = B + s * (-(C.y-A.y), C.x-A.x)
-  //
-  // Solve for intersection
-  const d1x = -(C.y-B.y), d1y = C.x-B.x;
-  const d2x = -(C.y-A.y), d2y = C.x-A.x;
-
-  const det = d1x*d2y - d1y*d2x;
-  if(Math.abs(det) < 1e-9) return null; // degenerate
-
-  const dx = B.x-A.x, dy = B.y-A.y;
-  const t = (dx*d2y - dy*d2x) / det;
-
-  return { x: A.x + t*d1x, y: A.y + t*d1y };
+function segDist(p,q,r){
+  const dx=r[0]-q[0],dy=r[1]-q[1],L=dx*dx+dy*dy;
+  let t=L?((p[0]-q[0])*dx+(p[1]-q[1])*dy)/L:0; t=clamp(t,0,1);
+  return Math.hypot(p[0]-q[0]-t*dx,p[1]-q[1]-t*dy);
+}
+function clipSeg(x0,y0,x1,y1){
+  let t0=0,t1=1; const dx=x1-x0,dy=y1-y0;
+  const P=[-dx,dx,-dy,dy],Q=[x0-mL,mL+PW-x0,y0-TT,TT+TH-y0];
+  for(let i=0;i<4;i++){
+    if(P[i]===0){ if(Q[i]<0) return null; continue; }
+    const r=Q[i]/P[i];
+    if(P[i]<0){ if(r>t1) return null; if(r>t0) t0=r; } else { if(r<t0) return null; if(r<t1) t1=r; }
+  }
+  return [x0+t0*dx,y0+t0*dy,x0+t1*dx,y0+t1*dy];
+}
+function place(cx,cy,pref,radii,obs){
+  let best=null,bestS=-1e9;
+  const dirs=[];
+  for(let k=0;k<16;k++) dirs.push(pref+k*Math.PI/8);
+  dirs.sort((p,q)=>Math.abs(Math.atan2(Math.sin(p-pref),Math.cos(p-pref)))-Math.abs(Math.atan2(Math.sin(q-pref),Math.cos(q-pref))));
+  for(const r of radii) for(const d of dirs){
+    const x=cx+r*Math.cos(d), y=cy+r*Math.sin(d);
+    if(x<mL+9||x>mL+PW-9||y<TT+10||y>TT+TH-10) continue;
+    let s=1e9;
+    obs.segs.forEach(g=>{ s=Math.min(s,segDist([x,y],[g[0],g[1]],[g[2],g[3]])-10-g[4]); });
+    obs.circ.forEach(o=>{ s=Math.min(s,Math.hypot(x-o[0],y-o[1])-o[2]-10); });
+    if(s>=3) return [x,y];
+    if(s>bestS){bestS=s;best=[x,y];}
+  }
+  return best||[cx+radii[0],cy];
+}
+function letter(x,y,t,col){
+  return '<foreignObject x="'+(x-13).toFixed(1)+'" y="'+(y-13).toFixed(1)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:'+col+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(t)+'</div></foreignObject>';
 }
 
-// Foot of altitude from P to line through Q and R
-function footOfAltitude(P, Q, R){
-  const dx = R.x-Q.x, dy = R.y-Q.y;
-  const len2 = dx*dx + dy*dy;
-  if(len2 < 1e-12) return {x:Q.x, y:Q.y};
-  const t = ((P.x-Q.x)*dx + (P.y-Q.y)*dy) / len2;
-  return { x: Q.x + t*dx, y: Q.y + t*dy };
+let tickCache=null;
+function tickLabels(){
+  if(tickCache) return tickCache;
+  const TK='height:100%;display:flex;align-items:center;white-space:nowrap;font-size:10px;color:#aaa;justify-content:';
+  let t='';
+  for(let i=Math.ceil(XMIN);i<=XMAX;i++) t+='<foreignObject x="'+(px(i)-15).toFixed(1)+'" y="'+(TT+TH+4).toFixed(1)+'" width="30" height="18"><div xmlns="http://www.w3.org/1999/xhtml" style="'+TK+'center">'+T(String(i))+'</div></foreignObject>';
+  for(let j=Math.ceil(YMIN);j<=YMAX;j++) t+='<foreignObject x="0" y="'+(py(j)-9).toFixed(1)+'" width="'+(mL-5)+'" height="18"><div xmlns="http://www.w3.org/1999/xhtml" style="'+TK+'flex-end">'+T(String(j))+'</div></foreignObject>';
+  return tickCache=t;
 }
 
-function drawGraph(){
-  const svg = document.getElementById('graph');
-  const W = 600, H = 550, ox = 300, oy = 300, scale = 45;
-
-  function px(x){ return ox + x*scale; }
-  function py(y){ return oy - y*scale; }
-
-  const A = verts.A, B = verts.B, C = verts.C;
-  const Hpt = orthocenter(A, B, C);
-
-  // Feet of altitudes
-  const fA = footOfAltitude(A, B, C); // foot from A to BC
-  const fB = footOfAltitude(B, A, C); // foot from B to AC
-  const fC = footOfAltitude(C, A, B); // foot from C to AB
-
-  let html = '';
-
-  // Grid
-  for(let i=-6;i<=6;i++) html += `<line x1="${px(i)}" y1="10" x2="${px(i)}" y2="${H-10}" stroke="#eee"/>`;
-  for(let j=-5;j<=5;j++) html += `<line x1="10" y1="${py(j)}" x2="${W-10}" y2="${py(j)}" stroke="#eee"/>`;
-
-  html += `<defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="#999"/></marker></defs>`;
-  html += `<line x1="10" y1="${oy}" x2="${W-10}" y2="${oy}" stroke="#999" stroke-width="1.5" marker-end="url(#arr)"/>`;
-  html += `<line x1="${ox}" y1="${H-10}" x2="${ox}" y2="10" stroke="#999" stroke-width="1.5" marker-end="url(#arr)"/>`;
-  html += `<foreignObject x="${Math.min(W-15-12,W-26)}" y="${oy-22}" width="24" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#999">${T('x')}</div></foreignObject>`;
-  html += `<foreignObject x="${ox+6}" y="${Math.max(py(5)-2,2)}" width="24" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#999">${T('y')}</div></foreignObject>`;
-  html += `<text x="${ox+5}" y="${oy+18}" font-size="12" fill="#999">O</text>`;
-
-  // Triangle fill
-  html += `<polygon points="${px(A.x)},${py(A.y)} ${px(B.x)},${py(B.y)} ${px(C.x)},${py(C.y)}" fill="rgba(42,109,244,0.06)" stroke="var(--c-blue)" stroke-width="2"/>`;
-
-  // Altitudes (extend beyond triangle for clarity)
-  function drawAltitude(P, foot, color, label){
-    // Extend the altitude line beyond both P and foot
-    const dx = foot.x - P.x, dy = foot.y - P.y;
-    const len = Math.sqrt(dx*dx + dy*dy) || 1;
-    const ext = 8 / len; // extend by 8 units
-    const x1 = P.x - dx*ext, y1 = P.y - dy*ext;
-    const x2 = foot.x + dx*ext, y2 = foot.y + dy*ext;
-    html += `<line x1="${px(x1)}" y1="${py(y1)}" x2="${px(x2)}" y2="${py(y2)}" stroke="${color}" stroke-width="1.5" stroke-dasharray="6,4" opacity="0.7"/>`;
-    // Solid segment from vertex to foot
-    html += `<line x1="${px(P.x)}" y1="${py(P.y)}" x2="${px(foot.x)}" y2="${py(foot.y)}" stroke="${color}" stroke-width="2"/>`;
-
-    // Right angle mark at foot
-    const fdx = P.x - foot.x, fdy = P.y - foot.y;
-    const fl = Math.sqrt(fdx*fdx + fdy*fdy) || 1;
-    const ux = fdx/fl, uy = fdy/fl;
-    const vx = -uy, vy = ux;
-    const s = 0.25;
-    if(fl > 0.1){
-      html += `<polyline points="${px(foot.x+ux*s)},${py(foot.y+uy*s)} ${px(foot.x+ux*s+vx*s)},${py(foot.y+uy*s+vy*s)} ${px(foot.x+vx*s)},${py(foot.y+vy*s)}" fill="none" stroke="${color}" stroke-width="1.5"/>`;
+function draw(){
+  const V=pts(), k=kVal(), mid=[];
+  const ends=[['B','C'],['A','B'],['A','C']];
+  const segs=[], circ=[];
+  let s='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH.toFixed(2)+'" fill="#fff" stroke="#e3e3e3"/>';
+  for(let i=Math.ceil(XMIN);i<=XMAX;i++) s+='<line x1="'+px(i)+'" y1="'+TT+'" x2="'+px(i)+'" y2="'+(TT+TH)+'" stroke="#f0f0f0"/>';
+  for(let j=Math.ceil(YMIN);j<=YMAX;j++) s+='<line x1="'+mL+'" y1="'+py(j)+'" x2="'+(mL+PW)+'" y2="'+py(j)+'" stroke="#f0f0f0"/>';
+  s+=tickLabels();
+  s+='<line x1="'+mL+'" y1="'+py(0)+'" x2="'+(mL+PW)+'" y2="'+py(0)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+px(0)+'" y1="'+TT+'" x2="'+px(0)+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  segs.push([mL,py(0),mL+PW,py(0),1],[px(0),TT,px(0),TT+TH,1]);
+  const AX='font-size:15px;color:#999;display:inline-block';
+  s+='<foreignObject x="'+(mL+PW+3)+'" y="'+(py(0)-14)+'" width="22" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AX+'">'+T('x')+'</div></foreignObject>';
+  s+='<foreignObject x="'+(px(0)+5)+'" y="0" width="22" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AX+'">'+T('y')+'</div></foreignObject>';
+  const P2=n=>[px(V[n][0]),py(V[n][1])];
+  s+='<polygon points="'+['A','B','C'].map(n=>P2(n).map(v=>v.toFixed(2)).join(',')).join(' ')+'" fill="#eef2fb" fill-opacity="0.6" stroke="#555" stroke-width="2" stroke-linejoin="round"/>';
+  ends.forEach(e=>{ const p=P2(e[0]),q=P2(e[1]); segs.push([p[0],p[1],q[0],q[1],1]); });
+  const drawn=[false,false,false];
+  let lines='',marks='';
+  for(let i=0;i<3;i++){
+    const f=clamp(u-i,0,1); if(f<=0) continue;
+    drawn[i]=true;
+    const p=P2(ends[i][0]),q=P2(ends[i][1]);
+    const M=[(p[0]+q[0])/2,(p[1]+q[1])/2]; mid[i]=M;
+    const len=Math.hypot(q[0]-p[0],q[1]-p[1]), ex=(q[0]-p[0])/len, ey=(q[1]-p[1])/len, nx=-ey, ny=ex;
+    const op=Math.min(1,f/0.2);
+    for(const t of [0.25,0.75]){
+      const cx=p[0]+(q[0]-p[0])*t, cy=p[1]+(q[1]-p[1])*t;
+      for(let m=0;m<=i;m++){
+        const o=(m-i/2)*4;
+        marks+='<line x1="'+(cx+ex*o-nx*6).toFixed(2)+'" y1="'+(cy+ey*o-ny*6).toFixed(2)+'" x2="'+(cx+ex*o+nx*6).toFixed(2)+'" y2="'+(cy+ey*o+ny*6).toFixed(2)+'" stroke="'+COLS[i]+'" stroke-width="2" opacity="'+op+'"/>';
+      }
+      circ.push([cx,cy,7]);
     }
-
-    // Foot dot
-    html += `<circle cx="${px(foot.x)}" cy="${py(foot.y)}" r="4" fill="${color}" stroke="#fff" stroke-width="1.5"/>`;
+    const g=clamp((f-0.2)/0.8,0,1), e=g<0.5?2*g*g:1-Math.pow(-2*g+2,2)/2, L=e*1400;
+    if(L>0){
+      const cs=clipSeg(M[0]-nx*L,M[1]-ny*L,M[0]+nx*L,M[1]+ny*L);
+      if(cs){
+        lines+='<line x1="'+cs[0].toFixed(2)+'" y1="'+cs[1].toFixed(2)+'" x2="'+cs[2].toFixed(2)+'" y2="'+cs[3].toFixed(2)+'" stroke="'+COLS[i]+'" stroke-width="2.5"/>';
+        segs.push([cs[0],cs[1],cs[2],cs[3],1.5]);
+      }
+    }
+    if(L>=9){
+      const sq=Math.min(9,len*0.25);
+      marks+='<path d="M '+(M[0]+ex*sq).toFixed(2)+' '+(M[1]+ey*sq).toFixed(2)+' L '+(M[0]+ex*sq+nx*sq).toFixed(2)+' '+(M[1]+ey*sq+ny*sq).toFixed(2)+' L '+(M[0]+nx*sq).toFixed(2)+' '+(M[1]+ny*sq).toFixed(2)+'" fill="none" stroke="'+COLS[i]+'" stroke-width="1.5"/>';
+    }
+    marks+='<circle cx="'+M[0].toFixed(2)+'" cy="'+M[1].toFixed(2)+'" r="4.5" fill="'+COLS[i]+'" opacity="'+op+'"/>';
+    circ.push([M[0],M[1],6]);
   }
-
-  drawAltitude(A, fA, 'var(--c-red)', 'AL');
-  drawAltitude(B, fB, 'var(--c-green)', 'BM');
-  drawAltitude(C, fC, 'var(--c-purple)', 'CN');
-
-  // Orthocenter
-  if(Hpt){
-    html += `<circle cx="${px(Hpt.x)}" cy="${py(Hpt.y)}" r="8" fill="var(--c-orange)" stroke="#fff" stroke-width="2.5">`;
-    html += `<animate attributeName="r" values="8;12;8" dur="2s" repeatCount="indefinite"/></circle>`;
-    html += `<text x="${px(Hpt.x)+14}" y="${py(Hpt.y)-10}" font-size="15" font-weight="700" fill="var(--c-orange)">H（垂心）</text>`;
+  s+=lines+marks;
+  const done=u>=3, Py=py(k), inView=k>=YMIN&&k<=YMAX, Pp=[px(0),Py];
+  let off=0;
+  if(done&&inView){
+    s+='<circle cx="'+Pp[0].toFixed(2)+'" cy="'+Py.toFixed(2)+'" r="10" fill="none" stroke="var(--c-purple)" stroke-width="2" opacity="0.5"><animate attributeName="r" values="10;16;10" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.5;0;0.5" dur="1.6s" repeatCount="indefinite"/></circle>';
+    s+='<circle cx="'+Pp[0].toFixed(2)+'" cy="'+Py.toFixed(2)+'" r="9" fill="none" stroke="var(--c-purple)" stroke-width="3"/>';
+    s+='<circle cx="'+Pp[0].toFixed(2)+'" cy="'+Py.toFixed(2)+'" r="3.5" fill="var(--c-purple)"/>';
+    circ.push([Pp[0],Py,17]);
+  }else if(done){
+    off=k>YMAX?1:-1;
+    const ty=off>0?TT+4:TT+TH-4, d=off>0?1:-1;
+    s+='<polygon points="'+px(0)+','+ty+' '+(px(0)-9)+','+(ty+d*15)+' '+(px(0)+9)+','+(ty+d*15)+'" fill="var(--c-purple)"/>';
+    circ.push([px(0),ty+d*8,10]);
   }
-
-  // Vertex dots
-  [{p:A,n:'A',c:'var(--c-red)',ox:0,oy:-15},
-   {p:B,n:'B',c:'var(--c-blue)',ox:-20,oy:15},
-   {p:C,n:'C',c:'var(--c-blue)',ox:10,oy:15}].forEach(({p,n,c,ox:offX,oy:offY})=>{
-    html += `<circle cx="${px(p.x)}" cy="${py(p.y)}" r="10" fill="${c}" stroke="#fff" stroke-width="2" style="cursor:grab"/>`;
-    html += `<text x="${px(p.x)+offX}" y="${py(p.y)+offY}" font-size="14" font-weight="700" fill="${c}">${n}</text>`;
+  ['A','B','C'].forEach(n=>{
+    const p=P2(n);
+    s+='<circle cx="'+p[0].toFixed(2)+'" cy="'+p[1].toFixed(2)+'" r="13" fill="none" stroke="var(--c-orange)" stroke-width="2" stroke-dasharray="4 3"/>';
+    s+='<circle cx="'+p[0].toFixed(2)+'" cy="'+p[1].toFixed(2)+'" r="5.5" fill="#333"/>';
+    circ.push([p[0],p[1],14]);
   });
-
-  svg.innerHTML = html;
-
-  // Live calc
-  const fmt = v => v.toFixed(2);
-  const lcEl = document.getElementById('live-calc');
-  if(Hpt){
-    lcEl.innerHTML =
-      T(`\\mathrm{A}(${fmt(A.x)},\\,${fmt(A.y)}),\\;\\mathrm{B}(${fmt(B.x)},\\,${fmt(B.y)}),\\;\\mathrm{C}(${fmt(C.x)},\\,${fmt(C.y)})`) + '<br>' +
-      T(`\\text{垂心}\\;\\mathrm{H}\\left(${fmt(Hpt.x)},\\;${fmt(Hpt.y)}\\right)`);
-  } else {
-    lcEl.innerHTML = '（三角形が退化しています）';
+  const obs={segs,circ}, G=[(V.A[0]+V.B[0]+V.C[0])/3,(V.A[1]+V.B[1]+V.C[1])/3];
+  ['A','B','C'].forEach(n=>{
+    const p=P2(n), pref=Math.atan2(-(V[n][1]-G[1]),V[n][0]-G[0]);
+    const l=place(p[0],p[1],pref,[25,31,38],obs); s+=letter(l[0],l[1],'\\mathrm{'+n+'}','#333'); circ.push([l[0],l[1],10]);
+  });
+  if(done&&inView){
+    const l=place(Pp[0],Pp[1],-Math.PI/4,[29,35,42],obs); s+=letter(l[0],l[1],'\\mathrm{P}','var(--c-purple)'); circ.push([l[0],l[1],10]);
   }
+  const lo=place(px(0),py(0),3*Math.PI/4,[17,22,28,34,40],obs); s+=letter(lo[0],lo[1],'\\mathrm{O}','#777');
+  document.getElementById('graph').innerHTML=s;
+  updateLegend(drawn,done,inView,off);
+  updateCalc(drawn,done,inView,off);
+  updateNote(done);
+}
 
-  // Check for right angle or special cases
-  const noteEl = document.getElementById('special-note-container');
-  const dot = (u,v) => u.x*v.x + u.y*v.y;
-  const AB = {x:B.x-A.x, y:B.y-A.y};
-  const AC = {x:C.x-A.x, y:C.y-A.y};
-  const BA = {x:A.x-B.x, y:A.y-B.y};
-  const BC = {x:C.x-B.x, y:C.y-B.y};
-  const CA = {x:A.x-C.x, y:A.y-C.y};
-  const CB = {x:B.x-C.x, y:B.y-C.y};
+let legendKey=null;
+function updateLegend(drawn,done,inView,off){
+  const key=drawn.join()+'|'+done+'|'+inView+'|'+off;
+  if(key===legendKey) return; legendKey=key;
+  let h='<span><i style="background:#555"></i><span>'+T('\\triangle \\mathrm{ABC}')+'</span></span>';
+  for(let i=0;i<3;i++) if(drawn[i]) h+='<span><i style="background:'+COLS[i]+'"></i><b class="dot" style="background:'+COLS[i]+'"></b><span>辺 '+T('\\mathrm{'+SIDES[i]+'}')+' の垂直二等分線と中点</span></span>';
+  if(done&&inView) h+='<span><b class="ring"></b><span>3 本の交点 '+T('\\mathrm{P}')+'</span></span>';
+  else if(done) h+='<span><b class="tri'+(off<0?' down':'')+'"></b><span>交点 '+T('\\mathrm{P}')+' は図の外（三角の向き）</span></span>';
+  h+='<span><b class="hand"></b><span>ドラッグできる頂点</span></span>';
+  document.getElementById('legend').innerHTML=h;
+}
 
-  const isRight = (u,v) => Math.abs(dot(u,v)) < 0.1;
+function updateCalc(drawn,done,inView,off){
+  const box=document.getElementById('live-calc');
+  if(aAnim){
+    const tB=T('\\mathrm{B}'),tC=T('\\mathrm{C}');
+    box.innerHTML='<div>頂点 '+T('\\mathrm{A}')+' を動かしています。</div><div style="color:var(--c-purple)">交点 '+T('\\mathrm{P}')+' は '+T('y')+' 軸上だけを動きます<span class="nw">（'+tB+'・'+tC+'</span> は動かしていません）。</div>';
+    return;
+  }
+  const a=aV,b=bV,c=cV,N=a*a+b*b-c*c;
+  let h='<div>'+T('\\mathrm{A}('+a+',\\ '+b+'),\\ \\mathrm{B}('+(-c)+',\\ 0),\\ \\mathrm{C}('+c+',\\ 0)')+'</div>';
+  const tY=T('y');
+  if(drawn[0]) h+='<div style="color:var(--c-blue)">辺 '+T('\\mathrm{BC}')+' の垂直二等分線　'+T('x=0')+'<span class="nw">（'+tY+' 軸）</span></div>';
+  if(drawn[1]) h+='<div style="color:var(--c-red)">辺 '+T('\\mathrm{AB}')+' の垂直二等分線　'+T(lineTex(-(a+c),b,N,2*b))+'</div>';
+  if(drawn[2]) h+='<div style="color:var(--c-green)">辺 '+T('\\mathrm{AC}')+' の垂直二等分線　'+T(lineTex(-(a-c),b,N,2*b))+'</div>';
+  if(done){
+    const Pt=T('\\mathrm{P}\\left(0,\\ '+frac(N,2*b)+'\\right)');
+    h+='<div style="color:var(--c-purple)">'+T('x=0')+' のとき、2 本の式はどちらも '+T('y='+frac(N,2*b))+' なので、3 本は <span class="nw">'+Pt+(inView?'':'（図の外）')+' で交わります。</span></div>';
+    const d=4*b*b, pa=frac(4*a*a*b*b+(2*b*b-N)*(2*b*b-N),d), pb=frac(4*b*b*c*c+N*N,d);
+    h+='<div>'+T('\\mathrm{P}')+' から各頂点までの距離の 2 乗　'+T('\\mathrm{PA}^2='+pa+',\\quad \\mathrm{PB}^2='+pb+',\\quad \\mathrm{PC}^2='+pb)+'</div>';
+  }else{
+    h+='<div style="color:var(--muted)">3 本目を引き終えると交点 '+T('\\mathrm{P}')+' が現れます。</div>';
+  }
+  box.innerHTML=h;
+}
 
-  if(isRight(AB,AC)){
-    noteEl.innerHTML = '<div class="special-note"><strong>直角三角形：</strong>角Aが直角のため、垂心は頂点Aと一致しています。</div>';
-  } else if(isRight(BA,BC)){
-    noteEl.innerHTML = '<div class="special-note"><strong>直角三角形：</strong>角Bが直角のため、垂心は頂点Bと一致しています。</div>';
-  } else if(isRight(CA,CB)){
-    noteEl.innerHTML = '<div class="special-note"><strong>直角三角形：</strong>角Cが直角のため、垂心は頂点Cと一致しています。</div>';
-  } else {
-    // Check if obtuse
-    const dAB = dot(AB,AC), dBA = dot(BA,BC), dCA = dot(CA,CB);
-    if(dAB < 0 || dBA < 0 || dCA < 0){
-      noteEl.innerHTML = '<div class="special-note"><strong>鈍角三角形：</strong>垂心は三角形の外部にあります。</div>';
-    } else {
-      noteEl.innerHTML = '<div class="special-note"><strong>鋭角三角形：</strong>垂心は三角形の内部にあります。</div>';
+function updateNote(done){
+  const a=aV,b=bV,c=cV,N=a*a+b*b-c*c,e=1e-9,P=T('\\mathrm{P}'),ang=n=>T('\\angle \\mathrm{'+n+'}'),tO=T('\\mathrm{O}');
+  let sh,t;
+  if(Math.abs(N)<e){ sh=ang('A')+' が直角です。'; t='交点 '+P+' は斜辺 '+T('\\mathrm{BC}')+' の中点<span class="nw">（原点 '+tO+'）</span>に重なります。'; }
+  else if(Math.abs(a+c)<e){ sh=ang('B')+' が直角です。'; t='交点 '+P+' は斜辺 '+T('\\mathrm{AC}')+' の中点に重なります。'; }
+  else if(Math.abs(c-a)<e){ sh=ang('C')+' が直角です。'; t='交点 '+P+' は斜辺 '+T('\\mathrm{AB}')+' の中点に重なります。'; }
+  else{
+    const ob=N<0?'A':a+c<0?'B':c-a<0?'C':null;
+    sh=ob?ang(ob)+' が鈍角です。':'いまの '+T('\\triangle \\mathrm{ABC}')+' は鋭角三角形です。';
+    t=ob?'交点 '+P+' は三角形の外部にありますが、3 本はやはり 1 点で交わります。':'交点 '+P+' は三角形の内部にあります。';
+  }
+  document.getElementById('note-box').innerHTML=sh+(done?t+'どの場合も '+P+' は '+T('y')+' 軸上にあり、3 つの頂点から等しい距離にあります。'
+    :'3 本目まで引き終えると、交点 '+P+' がどこにできるかがわかります。');
+}
+
+function syncTabs(){
+  for(let i=1;i<=3;i++){
+    const p=PRESETS[i], on=!aAnim&&p.a===aV&&p.b===bV&&p.c===cV;
+    document.getElementById('tab'+i).className='tab'+(on?' active':'');
+  }
+}
+function stopAll(){
+  if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; u=3; }
+  if(aAnim){ cancelAnimationFrame(aAnim); aAnim=null; aV=clamp(Math.round(aV),AMIN,AMAX); }
+}
+function applyPreset(i){
+  stopAll();
+  const p=PRESETS[i]; aV=p.a; bV=p.b; cV=p.c; u=3;
+  syncTabs(); draw();
+}
+function playLines(){
+  stopAll(); u=0;
+  let t0=null; const dur=4800;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    u=3*pr;
+    uAnim=pr<1?requestAnimationFrame(frame):null;
+    draw();
+  }
+  uAnim=requestAnimationFrame(frame);
+  draw();
+}
+function moveA(){
+  stopAll();
+  const to=Math.abs(AMIN-aV)>=Math.abs(AMAX-aV)?AMIN:AMAX, dir=Math.sign(to-aV);
+  const hs=[-cV,cV]; if(cV>=bV){ const r=Math.sqrt(cV*cV-bV*bV); hs.push(r,-r); }
+  let holds=hs.filter((h,i)=>hs.indexOf(h)===i&&(h-aV)*dir>1e-9&&(to-h)*dir>=0).sort((p,q)=>(p-q)*dir);
+  let last=null, hold=0; const speed=1.6;
+  function frame(ts){
+    const dt=last===null?0:ts-last; last=ts;
+    if(hold>0) hold-=dt;
+    else{
+      let nx=aV+dir*speed*dt/1000;
+      if(holds.length&&(nx-holds[0])*dir>=0){ nx=holds.shift(); hold=700; }
+      if((nx-to)*dir>=0) nx=to;
+      aV=nx;
     }
+    const fin=hold<=0&&Math.abs(aV-to)<1e-12;
+    if(fin){ aV=to; aAnim=null; } else aAnim=requestAnimationFrame(frame);
+    syncTabs(); draw();
   }
+  aAnim=requestAnimationFrame(frame);
+  syncTabs(); draw();
+}
+function setupControls(){
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).addEventListener('click',()=>applyPreset(i));
+  document.getElementById('anim-lines').addEventListener('click',playLines);
+  document.getElementById('anim-a').addEventListener('click',moveA);
 }
 
 function setupDrag(){
-  const svg = document.getElementById('graph');
-  const wrap = document.getElementById('svg-wrap');
-  const W = 600, H = 550, ox = 300, oy = 300, scale = 45;
-
-  function toMath(cx, cy){
-    const rect = svg.getBoundingClientRect();
-    const svgX = (cx - rect.left) / rect.width * W;
-    const svgY = (cy - rect.top) / rect.height * H;
-    return { x: (svgX - ox)/scale, y: (oy - svgY)/scale };
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let mode=null, lastTouch=0;
+  function toM(cx,cy){
+    const r=svg.getBoundingClientRect();
+    const sx=(cx-r.left)/r.width*W, sy=(cy-r.top)/r.height*H;
+    return {sx,sy,x:XMIN+(sx-mL)/UNIT,y:YMAX-(sy-TT)/UNIT};
   }
-
-  let dragging = null;
-
-  function startDrag(cx, cy){
-    const m = toMath(cx, cy);
-    let best = null, bestD = 1.5;
-    ['A','B','C'].forEach(name => {
-      const d = Math.sqrt((m.x-verts[name].x)**2 + (m.y-verts[name].y)**2);
-      if(d < bestD){ bestD = d; best = name; }
-    });
-    dragging = best;
+  function apply(m){
+    if(mode==='c') cV=clamp(Math.round(Math.abs(m.x)),CMIN,CMAX);
+    else{ aV=clamp(Math.round(m.x),AMIN,AMAX); bV=clamp(Math.round(m.y),BMIN,BMAX); }
+    syncTabs(); draw();
   }
-
-  function moveDrag(cx, cy){
-    if(!dragging) return;
-    const m = toMath(cx, cy);
-    const snap = v => Math.round(v*2)/2;
-    verts[dragging] = { x: Math.max(-5.5,Math.min(5.5, snap(m.x))), y: Math.max(-4.5,Math.min(4.5, snap(m.y))) };
-    drawGraph();
+  // near: touch only, grab only within GRAB of a vertex (elsewhere a touch scrolls or turns into a drag by direction)
+  function startDrag(cx,cy,near){
+    const m=toM(cx,cy);
+    if(m.sx<mL-6||m.sx>mL+PW+6||m.sy<TT-6||m.sy>TT+TH+6) return;
+    if(near){ const V=pts(); if(!['A','B','C'].some(n=>Math.hypot(m.sx-px(V[n][0]),m.sy-py(V[n][1]))<=GRAB)) return; }
+    stopAll();
+    const dA=Math.hypot(m.x-aV,m.y-bV), dB=Math.hypot(m.x+cV,m.y), dC=Math.hypot(m.x-cV,m.y);
+    mode=(Math.min(dB,dC)<0.8&&Math.min(dB,dC)<dA)?'c':'a';
+    apply(m);
   }
-
-  function endDrag(){ dragging = null; }
-
-  wrap.addEventListener('mousedown', e => { e.preventDefault(); startDrag(e.clientX, e.clientY); });
-  window.addEventListener('mousemove', e => { if(dragging){ e.preventDefault(); moveDrag(e.clientX, e.clientY); } });
-  window.addEventListener('mouseup', endDrag);
-
-  wrap.addEventListener('touchstart', e => { const t=e.touches[0]; startDrag(t.clientX, t.clientY); }, {passive:true});
-  wrap.addEventListener('touchmove', e => { if(dragging){ e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX, t.clientY); } }, {passive:false});
-  wrap.addEventListener('touchend', endDrag);
+  function moveDrag(cx,cy){ if(mode) apply(toM(cx,cy)); }
+  function endDrag(){ mode=null; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(mode){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  let tp=null;
+  wrap.addEventListener('touchstart',e=>{
+    lastTouch=Date.now(); if(e.touches.length!==1){ tp=null; endDrag(); return; }
+    const t=e.touches[0]; tp={x:t.clientX,y:t.clientY,dir:''}; startDrag(t.clientX,t.clientY,true);
+    if(mode){ tp.dir='g'; if(e.cancelable) e.preventDefault(); }
+  },{passive:false});
+  wrap.addEventListener('touchmove',e=>{
+    if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir!=='v'&&mode){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); }
+  },{passive:false});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(mode&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
 }
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
 </script>
 </body>
 </html>

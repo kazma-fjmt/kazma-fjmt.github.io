@@ -2,217 +2,511 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>因数定理を利用した因数分解</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
 <style>
-  :root {
-    --bg: #fafafa; --fg: #333; --muted: #888;
-    --accent: #2a6df4; --success: #27ae60; --danger: #d9534f;
-  }
+  :root { --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff; }
   * { box-sizing: border-box; }
-  html, body {
-    margin: 0; padding: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
-    background: var(--bg); color: var(--fg); line-height: 1.7;
-    -webkit-text-size-adjust: 100%;
-  }
+  html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%; }
   main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
   h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
   .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
   h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
   p { margin: .75rem 0; }
 
-  .card {
-    background: #fff; border: 1px solid #e3e3e3;
-    border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; overflow-x: auto;
-  }
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
 
-  .step {
-    padding: .75rem .25rem; border-bottom: 1px dashed #eee;
-    opacity: 0; transform: translateY(12px);
-    animation: fadeSlideIn .4s ease forwards;
-  }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
   .step:last-child { border-bottom: none; }
   .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
-  .step .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
-  .step .formula-line { text-align: left; overflow-x: auto; }
-  .step .formula-line .katex { font-size: 1.2rem; }
-  .step.current .formula-line .katex { font-size: 1.3rem; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
 
-  @keyframes fadeSlideIn { to { opacity: 1; transform: translateY(0); } }
-  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.03); } }
-
-  .result-badge {
-    display: inline-block; padding: .35rem .8rem; border-radius: 8px;
-    font-weight: 700; font-size: .95rem; margin-top: .5rem;
-    animation: pulse .5s ease;
-  }
-  .result-badge.yes { background: #e8f8ef; color: var(--success); }
-
-  /* Long division visualisation */
-  .division-area {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: 1.5rem; margin: 1rem 0; overflow-x: auto; min-height: 220px;
-    position: relative;
-  }
-  .div-row {
-    display: flex; gap: .5rem; align-items: center; min-height: 2.2rem;
-    opacity: 0; transform: translateX(-15px);
-    animation: slideInRow .4s ease forwards;
-  }
-  .div-row .katex { font-size: 1.15rem; }
-  @keyframes slideInRow { to { opacity: 1; transform: translateX(0); } }
-  .div-sep {
-    height: 2px; background: var(--fg); margin: .25rem 0 .35rem;
-    opacity: 0; animation: fadeSlideIn .3s ease forwards;
-  }
-
-  .controls-row {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: .75rem; margin: 1rem 0 0;
-  }
-  .btn {
-    appearance: none; border: 1px solid #d4dbeb; background: #fff;
-    color: var(--accent); font-size: 1rem; font-weight: 600;
-    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
-    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
-  }
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn { appearance: none; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer; min-height: 48px; min-width: 110px; font-family: inherit; user-select: none; }
   .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .btn:disabled { opacity: .3; cursor: not-allowed; }
   .btn:active:not(:disabled) { transform: scale(.97); }
   .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+  .cand-cap { text-align: center; color: var(--muted); font-size: .85rem; margin: .75rem 0 .25rem; }
+  .btn.cand { min-width: 64px; padding: .6rem .8rem; }
+  .btn.cand.on { background: #fff4e6; border-color: var(--c-orange); color: var(--c-orange); }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .6rem; text-align: center; white-space: nowrap; min-width: 2.6rem; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  /* long division: one column per power of x */
+  .div-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; overflow-x: auto; }
+  .ldiv { border-collapse: collapse; margin: 0 auto; }
+  .ldiv td { padding: .15rem .5rem; text-align: right; white-space: nowrap; min-width: 4.2rem; }
+  .ldiv td.dv { color: var(--c-red); min-width: 0; padding-right: 0; }
+  .ldiv td.top { border-top: 2px solid #333; }
+  .ldiv td.ul { border-bottom: 1.5px solid #333; }
+  .ldiv tr.q > td { color: var(--c-green); }
+  .ldiv td.rem { color: var(--c-orange); font-weight: 700; }
+  .ldiv td.src { background: #fff4e6; }
+  .ldiv td.cur { background: #f0f5ff; animation: fadeIn .35s ease; }
+  .ldiv .katex { font-size: 1.1rem; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, var(--c-green) 0 6px, transparent 6px 10px); }
+  .legend > span > b { display: inline-block; width: 16px; height: 16px; border-radius: 50%; }
+  .legend > span > b.ring { border: 3px solid; background: transparent; }
+  .legend > span > b.dot { width: 10px; height: 10px; }
+  .legend > span > b.tri { width: 0; height: 0; border-radius: 0; border: 7px solid transparent; }
+  .legend > span > b.tri-d { border-bottom: 0; border-top: 12px solid var(--c-orange); }
+  .legend > span > b.tri-u { border-top: 0; border-bottom: 12px solid var(--c-orange); }
+  .legend > span > b.tri-l { border-left: 0; border-right: 12px solid var(--c-orange); }
+  .legend > span > b.tri-r { border-right: 0; border-left: 12px solid var(--c-orange); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 </style>
 </head>
 <body>
 <main>
   <h1>因数定理を利用した因数分解</h1>
-  <p class="subtitle">因数定理で因数を見つけ、割り算で因数分解を完成させます。</p>
+  <p class="subtitle" id="subtitle"></p>
 
-  <h2>例題2</h2>
-  <p><span id="problem"></span> を因数分解せよ。</p>
+  <h2>基本の考え方</h2>
+  <p id="p-thm"></p>
+  <div class="formula-box" id="f-thm"></div>
+  <p id="p-cand"></p>
+  <div class="formula-box" id="f-cand"></div>
+  <p id="p-ex"></p>
+  <div class="formula-box" id="f-ex"></div>
 
-  <h2>ステップ1: 因数を見つける</h2>
-  <div class="card" id="find-factor"></div>
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
 
-  <h2>ステップ2: 割り算で商を求める</h2>
-  <p>割り算の各ステップを「次へ」で確認できます。</p>
-  <div class="division-area" id="division"></div>
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
   <div class="controls-row">
-    <button class="btn" id="prev">&larr; 戻る</button>
-    <div class="step-counter">ステップ <span id="step-cur"></span> / <span id="step-tot"></span></div>
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
     <button class="btn primary" id="next">次へ &rarr;</button>
   </div>
 
-  <h2>ステップ3: 最終結果</h2>
-  <div class="card" id="final-result"></div>
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+  </div>
+  <p id="mode-desc"></p>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-go">因数を探す</button>
+    <button class="btn" id="anim-reset" disabled>最初にもどす</button>
+  </div>
+  <p class="cand-cap" id="cand-cap"></p>
+  <div class="anim-btn-row" id="chips"></div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 334" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="div-box" id="div-box" style="display:none"></div>
+  <div class="table-wrap"><table class="compare-table" id="cand-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
 </main>
 
 <script>
-  function tex(latex, el, dm) { katex.render(latex, el, { throwOnError: false, displayMode: !!dm }); }
-  function T(l) { return katex.renderToString(l, { throwOnError: false }); }
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function N(l,p){return '<span style="white-space:nowrap">'+T(l)+(p||'')+'</span>';}
+function lab(s){return s.replace(/\$([^$]+)\$([、。）]?)/g,(m,a,p)=>'<span style="white-space:nowrap">'+T(a)+p+'</span>');}
+function $(id){return document.getElementById(id);}
 
-  /* Division steps: dividing x^3 - 7x - 6 by x + 1 */
-  var divSteps = [];
-  var curDiv = 0;
+const W=600,mL=46,mR=16,PW=W-mL-mR,TT=14,TH=270;
+const CASES={
+  1:{ a:[1,-6,11,-6], cands:[1,-1,2,-2,3,-3,6,-6], X:[-3.5,4], Y:[-4,4], yst:2,
+      qr:[2,3], qrt:['2','3'], qf:'(x-2)(x-3)',
+      why:'かけて $6$、たして $-5$ になる 2 数は $-2$ と $-3$ なので',
+      roots:'グラフは $x=1,\\ 2,\\ 3$ で $x$ 軸と交わります。どれも 1 次の因数 $x-1$、$x-2$、$x-3$ が 0 になる値です。',
+      note:'$1$ のほかに $2$、$3$ を代入しても $P(\\alpha)=0$ になります。因数が 1 つ見つかれば残りの因数は商から出てくるので、候補をすべて試す必要はありません。候補の数をタップして確かめてみましょう。' },
+  2:{ a:[1,3,0,-4], cands:[1,-1,2,-2,4,-4], X:[-4.5,4.5], Y:[-8,8], yst:4,
+      qr:[-2], qrt:['-2'], qf:'(x+2)^2',
+      why:'かけて $4$、たして $4$ になる 2 数は $2$ と $2$ なので',
+      roots:'グラフは $x=1$ で $x$ 軸と交わり、$x=-2$ で $x$ 軸に接します。因数 $x+2$ が 2 つあるからです。',
+      note:'$-2$ を代入しても $P(-2)=0$ です。商 $x^2+4x+4=(x+2)^2$ の中に因数 $x+2$ が 2 つあり、グラフはその点で $x$ 軸に接します。$x$ の項が無いので、筆算ではその列を空けておきます。' },
+  3:{ a:[3,4,-17,-6], cands:[1,-1,2,-2,3,-3,6,-6], X:[-3.6,3.4], Y:[-24,24], yst:8,
+      qr:[-3,-1/3], qrt:['-3','-\\dfrac{1}{3}'], qf:'(x+3)(3x+1)',
+      why:'たすきがけで $(x+3)(3x+1)$ を展開すると $x$ の係数が $1\\cdot 1+3\\cdot 3=10$ になるので',
+      roots:'グラフは $x=2,\\ -3,\\ -\\frac{1}{3}$ で $x$ 軸と交わります。$x=-\\frac{1}{3}$ は $3x+1=0$ の解で、整数ではありません。',
+      note:'$x^3$ の係数が $3$ でも、整数の $\\alpha$ なら候補は定数項の約数です。$-3$ を代入しても $0$ になります。$3x+1=0$ の解 $-\\frac{1}{3}$ は整数ではないので候補にありませんが、商を因数分解すると見つかります。' }
+};
+let mode=1, C=CASES[1];
+let tried, posX, moving, aView, found, divK, s3p, stage, searching=false, animId=null, Q=[], task=null, tStart=0, cache={};
 
-  function buildDivSteps() {
-    divSteps = [
-      { label: "割られる式と割る式を並べる", rows: [
-        { q: "", top: "x+1 \\;\\overline{\\;\\; x^3 + 0x^2 - 7x - 6 \\;\\;}" }
-      ]},
-      { label: "商の第1項を立てる", rows: [
-        { q: "x^2", note: "x^3 \\div x = x^2" }
-      ]},
-      { label: "掛けて引く", rows: [
-        { mul: "x^2(x+1) = x^3 + x^2" },
-        { sub: "x^3 + 0x^2 - (x^3 + x^2) = -x^2" }
-      ]},
-      { label: "商の第2項を立てる", rows: [
-        { q: "-x", note: "-x^2 \\div x = -x" }
-      ]},
-      { label: "掛けて引く", rows: [
-        { mul: "-x(x+1) = -x^2 - x" },
-        { sub: "-x^2 - 7x - (-x^2 - x) = -6x" }
-      ]},
-      { label: "商の第3項を立てる", rows: [
-        { q: "-6", note: "-6x \\div x = -6" }
-      ]},
-      { label: "掛けて引く", rows: [
-        { mul: "-6(x+1) = -6x - 6" },
-        { sub: "-6x - 6 - (-6x - 6) = 0" }
-      ]},
-      { label: "割り算完了", rows: [
-        { result: "(x^3 - 7x - 6) \\div (x+1) = x^2 - x - 6" }
-      ]}
-    ];
-  }
-
-  function renderDivision() {
-    var root = document.getElementById('division');
-    var html = '';
-    for (var i = 0; i <= curDiv; i++) {
-      var s = divSteps[i];
-      var delay = i * 0.1;
-      html += '<div class="div-row" style="animation-delay:' + delay + 's"><span style="color:var(--muted);font-size:.8rem;margin-right:.5rem;">' + s.label + '</span></div>';
-      for (var j = 0; j < s.rows.length; j++) {
-        var r = s.rows[j];
-        delay += 0.05;
-        if (r.top) html += '<div class="div-row" style="animation-delay:' + delay + 's">' + T(r.top) + '</div>';
-        if (r.q) html += '<div class="div-row" style="animation-delay:' + delay + 's">商: ' + T(r.q) + (r.note ? ' <span style="color:var(--muted);font-size:.85rem;margin-left:.5rem;">(' + T(r.note) + ')</span>' : '') + '</div>';
-        if (r.mul) html += '<div class="div-row" style="animation-delay:' + delay + 's">' + T(r.mul) + '</div>';
-        if (r.sub) {
-          html += '<div class="div-sep" style="animation-delay:' + delay + 's;max-width:350px"></div>';
-          html += '<div class="div-row" style="animation-delay:' + delay + 's">' + T(r.sub) + '</div>';
-        }
-        if (r.result) html += '<div class="div-row" style="animation-delay:' + delay + 's"><div class="result-badge yes">' + T(r.result) + '</div></div>';
-      }
-    }
-    root.innerHTML = html;
-    tex(String(curDiv + 1), document.getElementById('step-cur'));
-    tex(String(divSteps.length), document.getElementById('step-tot'));
-    document.getElementById('prev').disabled = curDiv === 0;
-    document.getElementById('next').disabled = curDiv === divSteps.length - 1;
-  }
-
-  function init() {
-    buildDivSteps();
-
-    tex("x^3 - 7x - 6", document.getElementById('problem'));
-
-    // Step 1: find factor
-    var findHTML = '';
-    findHTML += '<div class="step current" style="animation-delay:0s"><div class="label">' + T("P(x) = x^3 - 7x - 6") + ' とおく</div></div>';
-    findHTML += '<div class="step" style="animation-delay:0.1s"><div class="label">定数項の約数 ' + T("\\pm 1, \\pm 2, \\pm 3, \\pm 6") + ' を試す</div></div>';
-    findHTML += '<div class="step" style="animation-delay:0.2s"><div class="label">' + T("P(1) = 1 - 7 - 6 = -12 \\neq 0") + '</div></div>';
-    findHTML += '<div class="step" style="animation-delay:0.3s"><div class="label">' + T("P(-1) = -1 + 7 - 6 = 0") + ' <span class="result-badge yes">因数 ' + T("(x+1)") + ' を発見</span></div></div>';
-    document.getElementById('find-factor').innerHTML = findHTML;
-
-    // Step 3: final result
-    var finalHTML = '';
-    finalHTML += '<div class="step" style="animation-delay:0s"><div class="formula-line">' + T("x^3 - 7x - 6 = (x+1)(x^2 - x - 6)") + '</div></div>';
-    finalHTML += '<div class="step current" style="animation-delay:0.15s"><div class="label">' + T("x^2 - x - 6") + ' をさらに因数分解する</div>';
-    finalHTML += '<div class="formula-line">' + T("= (x+1)(x+2)(x-3)") + '</div></div>';
-    document.getElementById('final-result').innerHTML = finalHTML;
-
-    renderDivision();
-
-    document.getElementById('prev').addEventListener('click', function() {
-      if (curDiv > 0) { curDiv--; renderDivision(); }
-    });
-    document.getElementById('next').addEventListener('click', function() {
-      if (curDiv < divSteps.length - 1) { curDiv++; renderDivision(); }
-    });
-  }
-
-  if (window.katex) init();
-  else window.addEventListener("DOMContentLoaded", function() {
-    if (window.katex) init();
-    else { var w = setInterval(function() { if (window.katex) { clearInterval(w); init(); } }, 30); }
+function P(x){ const a=C.a; return ((a[0]*x+a[1])*x+a[2])*x+a[3]; }
+function quo(al){ const a=C.a, q2=a[0], q1=a[1]+al*q2, q0=a[2]+al*q1; return [q2,q1,q0]; }
+function Qf(x){ const q=quo(found); return (q[0]*x+q[1])*x+q[2]; }
+function fac(al){ return al<0 ? 'x+'+(-al) : 'x-'+al; }
+function mono(c,d,first){
+  if(c===0) return '';
+  const s=c<0?'-':(first?'':'+'), a=Math.abs(c);
+  return s+(d===0 ? String(a) : (a===1?'':String(a))+(d===1?'x':'x^'+d));
+}
+function ptex(terms){ let o='', f=true; for(const [c,d] of terms){ if(c===0) continue; o+=mono(c,d,f); f=false; } return o||'0'; }
+function par(terms){ const n=terms.filter(t=>t[0]!==0).length, s=ptex(terms); return n>1?'('+s+')':s; }
+function wrap(m){ return m.charAt(0)==='-' ? '('+m+')' : m; }
+function polyTex(){ const a=C.a; return ptex([[a[0],3],[a[1],2],[a[2],1],[a[3],0]]); }
+function subst(c){
+  const a=C.a, b=c<0?'('+c+')':String(c); let o='';
+  [3,2,1,0].forEach((d,i)=>{
+    const k=a[i]; if(k===0) return;
+    const pw=d===0?'':(d===1?b:b+'^'+d), ab=Math.abs(k);
+    const body=d===0?String(ab):(ab===1?pw:ab+'\\cdot '+pw);
+    o+=(o===''?(k<0?'-':''):(k<0?'-':'+'))+body;
   });
+  return o;
+}
+function divisors(){ const n=Math.abs(C.a[3]), r=[]; for(let i=1;i<=n;i++) if(n%i===0) r.push(i); return r; }
+
+function init(){
+  $('subtitle').innerHTML='定数項の約数を代入して '+N('P(\\alpha)=0')+' となる '+T('\\alpha')+' を見つけ、'+N('x-\\alpha')+' で割った商をさらに分けて、3 次式を 1 次式の積にします。';
+  $('p-thm').innerHTML='多項式 '+T('P(x)')+' を '+N('x-\\alpha')+' で割った余りは '+T('P(\\alpha)')+' です。余りが 0 なら割り切れるので、次の因数定理が成り立ちます。';
+  tex('P(x) \\text{ が } x-\\alpha \\text{ を因数にもつ} \\iff P(\\alpha)=0', $('f-thm'), true);
+  $('p-cand').innerHTML='係数が整数の 3 次式 '+T('P(x)')+' が、整数 '+T('\\alpha')+' について '+N('P(x)=(x-\\alpha)(ax^2+bx+c)')+' と表せるとき、'+T('a,\\,b,\\,c')+' も整数で、定数項どうしを比べると '+T('-\\alpha c')+' が '+T('P(x)')+' の定数項に等しくなります。そこで、定数項の約数を '+T('\\alpha')+' の候補にして、'+N('P(\\alpha)=0')+' となるものを探します。';
+  tex('\\text{定数項が } {-6} \\text{ のとき、}\\alpha \\text{ の候補は } \\pm 1,\\ \\pm 2,\\ \\pm 3,\\ \\pm 6', $('f-cand'), true);
+  $('p-ex').innerHTML='例えば '+N('P(x)=x^3-7x-6')+' では '+N('P(-1)=(-1)^3-7\\cdot(-1)-6=0')+' なので '+N('x+1')+' を因数にもちます。'+N('x+1')+' で割った商 '+N('x^2-x-6')+' をさらに因数分解します。';
+  tex('\\begin{aligned}x^3-7x-6&=(x+1)(x^2-x-6)\\\\&=(x+1)(x+2)(x-3)\\end{aligned}', $('f-ex'), true);
+  tex('\\begin{aligned}&\\text{次の式を因数分解せよ。}\\\\&\\text{(1) } x^3-6x^2+11x-6\\\\&\\text{(2) } x^3+3x^2-4\\\\&\\text{(3) } 3x^3+4x^2-17x-6\\end{aligned}', $('f-problem'), true);
+  tex('\\begin{aligned}&\\text{(1) } (x-1)(x-2)(x-3)\\\\&\\text{(2) } (x-1)(x+2)^2\\\\&\\text{(3) } (x-2)(x+3)(3x+1)\\end{aligned}', $('result-box'), true);
+  [1,2,3].forEach(m=>{ C=CASES[m]; $('tab'+m).innerHTML='('+m+') '+T(polyTex()); });
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 方針を立てる（因数定理を使う）', formula:'\\begin{aligned}&P(\\alpha)=0 \\text{ となる } \\alpha \\text{ を定数項の約数の中から探す}\\\\&\\text{見つかったら } P(x) \\text{ を } x-\\alpha \\text{ で割り、商をさらに因数分解する}\\end{aligned}' },
+    { label:'Step 2: (1) $P(x)=x^3-6x^2+11x-6$ とおき、$x=1$ を代入する', formula:'P(1)=1^3-6\\cdot 1^2+11\\cdot 1-6=0 \\quad \\text{よって } x-1 \\text{ を因数にもつ}' },
+    { label:'Step 3: (1) $x-1$ で割り、商をさらに因数分解する（筆算は下の「動かして確かめよう」で、ボタン「割り算する」を押すと 1 段ずつ確かめられます）', formula:'\\begin{aligned}&\\text{割ると商は } x^2-5x+6 \\text{、余りは } 0\\\\&x^3-6x^2+11x-6=(x-1)(x^2-5x+6)\\\\&\\hphantom{x^3-6x^2+11x-6}=(x-1)(x-2)(x-3)\\end{aligned}' },
+    { label:'Step 4: (2) $P(x)=x^3+3x^2-4$ とおき、$x=1$ を代入する', formula:'P(1)=1^3+3\\cdot 1^2-4=0 \\quad \\text{よって } x-1 \\text{ を因数にもつ}' },
+    { label:'Step 5: (2) $x-1$ で割り、商をさらに因数分解する', formula:'\\begin{aligned}&\\text{割ると商は } x^2+4x+4 \\text{、余りは } 0\\\\&x^3+3x^2-4=(x-1)(x^2+4x+4)\\\\&\\hphantom{x^3+3x^2-4}=(x-1)(x+2)^2\\end{aligned}' },
+    { label:'Step 6: (3) $P(x)=3x^3+4x^2-17x-6$ とおき、候補を順に代入する', formula:'\\begin{aligned}&P(1)=3+4-17-6=-16,\\quad P(-1)=-3+4+17-6=12\\\\&P(2)=3\\cdot 2^3+4\\cdot 2^2-17\\cdot 2-6=0 \\quad \\text{よって } x-2 \\text{ を因数にもつ}\\end{aligned}' },
+    { label:'Step 7: (3) $x-2$ で割り、商をたすきがけで因数分解する', formula:'\\begin{aligned}&\\text{割ると商は } 3x^2+10x+3 \\text{、余りは } 0\\\\&3x^3+4x^2-17x-6=(x-2)(3x^2+10x+3)\\\\&\\hphantom{3x^3+4x^2-17x-6}=(x-2)(x+3)(3x+1)\\end{aligned}' },
+    { label:'Step 8: 図の上での意味（各タブで最後までボタンを押したあとの図。1 次の因数が 0 になる $x$ で、グラフが $x$ 軸と交わる・接する）', formula:'\\begin{aligned}&\\text{(1) } x=1,\\ 2,\\ 3 \\text{ で交わる}\\\\&\\text{(2) } x=1 \\text{ で交わり、} x=-2 \\text{ で接する}\\\\&\\text{(3) } x=2,\\ -3,\\ -\\dfrac{1}{3} \\text{ で交わる}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=$('walkthrough'), cnt=$('counter'), pv=$('prev'), nx=$('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+/* ---------- animation: a queue of timed tasks ---------- */
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } Q=[]; task=null; searching=false; }
+function run(list,srch){ stopAnim(); searching=!!srch; Q=list; animId=requestAnimationFrame(tick); draw(); }
+function tick(){
+  const now=performance.now();
+  if(!task){
+    task=Q.shift();
+    if(!task){ animId=null; draw(); return; }
+    tStart=now; if(task.start) task.start();
+  }
+  const p=task.dur>0 ? Math.min((now-tStart)/task.dur,1) : 1;
+  if(task.upd) task.upd(p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2);
+  if(p>=1){ if(task.end) task.end(); task=null; }
+  draw();
+  animId=requestAnimationFrame(tick);
+}
+function moveTask(c){
+  let from;
+  return { dur:0,
+    start(){ from=posX===null?c:posX; this.dur=from===c?220:Math.min(950,300+160*Math.abs(c-from)); moving=c; },
+    upd(e){ posX=from+(c-from)*e; },
+    end(){ posX=c; moving=null; aView=c; tried[c]=P(c); } };
+}
+function searchTasks(){
+  const L=[];
+  for(const c of C.cands){
+    L.push(moveTask(c));
+    if(P(c)===0){ L.push({dur:550, end(){ found=c; stage=1; }}); break; }
+    L.push({dur:650});
+  }
+  return L;
+}
+function divTasks(){
+  const L=[];
+  for(let k=1;k<=9;k++) L.push({dur:k===9?600:950, start(){ divK=k; if(k===9) stage=2; }});
+  return L;
+}
+function factorTasks(){
+  const L=[{dur:600, start(){ stage=3; s3p=0; }}];
+  C.qr.forEach((r,i)=>L.push({dur:650, upd(e){ s3p=i+e; }, end(){ s3p=i+1; }}));
+  return L;
+}
+
+/* ---------- drawing ---------- */
+function setHtml(id,h){ if(cache[id]!==h){ cache[id]=h; $(id).innerHTML=h; } }
+function minus(v){ return v<0 ? '\u2212'+(-v) : String(v); }
+
+function draw(){
+  const [X0,X1]=C.X, [Y0,Y1]=C.Y;
+  const px=x=>mL+(x-X0)/(X1-X0)*PW, py=y=>TT+TH-(y-Y0)/(Y1-Y0)*TH;
+  const inX=x=>x>=X0-1e-9&&x<=X1+1e-9, inY=y=>y>=Y0-1e-9&&y<=Y1+1e-9;
+  const f2=v=>v.toFixed(2);
+  function pathOf(fn){
+    let d='', pen=false;
+    for(let i=0;i<=300;i++){
+      const x=X0+(X1-X0)*i/300, y=fn(x);
+      if(y<Y0||y>Y1){ pen=false; continue; }
+      d+=(pen?'L':'M')+f2(px(x))+' '+f2(py(y))+' '; pen=true;
+    }
+    return d.trim();
+  }
+  const fl={};
+  let s='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  for(let i=Math.ceil(X0);i<=X1;i++) s+='<line x1="'+px(i)+'" y1="'+TT+'" x2="'+px(i)+'" y2="'+(TT+TH)+'" stroke="#eee"/>';
+  for(let v=Math.ceil(Y0/C.yst)*C.yst;v<=Y1;v+=C.yst) s+='<line x1="'+mL+'" y1="'+f2(py(v))+'" x2="'+(mL+PW)+'" y2="'+f2(py(v))+'" stroke="#eee"/>';
+  s+='<line x1="'+mL+'" y1="'+py(0)+'" x2="'+(mL+PW)+'" y2="'+py(0)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+px(0)+'" y1="'+TT+'" x2="'+px(0)+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  // roots found so far: dashed drop lines to the tick row
+  const hot={};
+  if(found!==null) hot[found]='var(--c-red)';
+  if(stage>=3) C.qr.forEach((r,i)=>{ if(s3p>i) hot[r]='var(--c-green)'; });
+  for(const r in hot) s+='<line x1="'+f2(px(+r))+'" y1="'+py(0)+'" x2="'+f2(px(+r))+'" y2="'+(TT+TH)+'" stroke="'+hot[r]+'" stroke-width="1.5" stroke-dasharray="4 4"/>';
+  if(stage>=2){ s+='<path d="'+pathOf(Qf)+'" fill="none" stroke="var(--c-green)" stroke-width="2.5" stroke-dasharray="7 5"/>'; fl.q=1; }
+  s+='<path d="'+pathOf(P)+'" fill="none" stroke="var(--c-blue)" stroke-width="3"/>';
+  if(found!==null){ s+='<circle cx="'+px(found)+'" cy="'+py(0)+'" r="14" fill="none" stroke="var(--c-red)" stroke-width="2.5"/>'; fl.f=1; }
+  if(stage>=3) C.qr.forEach((r,i)=>{
+    const rr=14*Math.max(0,Math.min(1,s3p-i));
+    if(rr>0.5){ s+='<circle cx="'+f2(px(r))+'" cy="'+py(0)+'" r="'+f2(rr)+'" fill="none" stroke="var(--c-green)" stroke-width="2.5"/>'; fl.g=1; }
+  });
+  for(const k in tried){
+    const c=+k, v=tried[k];
+    if(!inX(c)||!inY(v)) continue;
+    s+='<circle cx="'+px(c)+'" cy="'+f2(py(v))+'" r="'+(v===0?5:4.5)+'" fill="'+(v===0?'var(--c-red)':'#9a9a9a')+'"/>';
+    fl[v===0?'z':'n']=1;
+  }
+  if(posX!==null){
+    const x=posX, y=P(x);
+    if(inX(x)&&inY(y)){
+      s+='<line x1="'+f2(px(x))+'" y1="'+py(0)+'" x2="'+f2(px(x))+'" y2="'+f2(py(y))+'" stroke="var(--c-orange)" stroke-width="2" stroke-dasharray="5 4"/>';
+      s+='<circle cx="'+f2(px(x))+'" cy="'+f2(py(y))+'" r="8.5" fill="none" stroke="var(--c-orange)" stroke-width="3"/>';
+      fl.p=1;
+    } else {
+      let ex,ey,dx=0,dy=0;
+      if(!inX(x)){ dx=x<X0?-1:1; ex=dx<0?mL+12:mL+PW-12; ey=Math.max(TT+12,Math.min(TT+TH-12,py(Math.max(Y0,Math.min(Y1,y))))); }
+      else { dy=y>Y1?-1:1; ex=px(x); ey=dy<0?TT+12:TT+TH-12; }
+      const tx=ex+dx*8, ty=ey+dy*8, bx=ex-dx*5, by=ey-dy*5;
+      s+='<polygon points="'+f2(tx)+','+f2(ty)+' '+f2(bx-dy*7)+','+f2(by+dx*7)+' '+f2(bx+dy*7)+','+f2(by-dx*7)+'" fill="var(--c-orange)"/>';
+      fl.o=dx<0?'l':(dx>0?'r':(dy<0?'u':'d'));
+    }
+  }
+  // tick labels in the margins
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke"';
+  for(let i=Math.ceil(X0);i<=X1;i++){
+    const h=hot[i];
+    s+='<text x="'+px(i)+'" y="'+(TT+TH+18)+'" text-anchor="middle" font-size="'+(h?14:12)+'"'+(h?' font-weight="700" fill="'+h+'"':' fill="#999"')+HALO+'>'+minus(i)+'</text>';
+  }
+  if(stage>=3) C.qr.forEach((r,i)=>{
+    if(Number.isInteger(r)||s3p<=i) return;
+    s+='<foreignObject x="'+f2(px(r)-24)+'" y="'+(TT+TH+3)+'" width="48" height="46"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:13px;white-space:nowrap;font-weight:700;color:var(--c-green)">'+T(C.qrt[i])+'</div></foreignObject>';
+  });
+  for(let v=Math.ceil(Y0/C.yst)*C.yst;v<=Y1;v+=C.yst) s+='<text x="'+(mL-6)+'" y="'+f2(py(v)+4)+'" text-anchor="end" font-size="12" fill="#999"'+HALO+'>'+minus(v)+'</text>';
+  const AXL='font-size:14px;color:#999;display:inline-block';
+  s+='<foreignObject x="'+(mL+PW-22)+'" y="'+(py(0)+1)+'" width="22" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('x')+'</div></foreignObject>';
+  s+='<foreignObject x="'+(px(0)+5)+'" y="'+(TT+1)+'" width="22" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('y')+'</div></foreignObject>';
+  $('graph').innerHTML=s;
+
+  // legend: only the marks that are on the figure now
+  let lg='<span><i style="background:var(--c-blue)"></i><span>'+T('y=P(x)')+'</span></span>';
+  if(fl.q) lg+='<span><i class="dash"></i><span>商のグラフ '+T('y=Q(x)')+'</span></span>';
+  if(fl.p) lg+='<span><b class="ring" style="border-color:var(--c-orange)"></b><span>代入している点 '+T('(\\alpha,\\,P(\\alpha))')+'</span></span>';
+  if(fl.o) lg+='<span><b class="tri tri-'+fl.o+'"></b><span>代入している点は図の外（三角の向きの先）</span></span>';
+  if(fl.n) lg+='<span><b class="dot" style="background:#9a9a9a"></b><span>'+T('P(\\alpha)\\neq 0')+' だった候補</span></span>';
+  if(fl.z) lg+='<span><b class="dot" style="background:var(--c-red)"></b><span>'+T('P(\\alpha)=0')+' となった候補</span></span>';
+  if(fl.f) lg+='<span><b class="ring" style="border-color:var(--c-red)"></b><span>割り算に使う因数 '+T(fac(found))+' が 0 になる点</span></span>';
+  if(fl.g) lg+='<span><b class="ring" style="border-color:var(--c-green)"></b><span>商の因数が 0 になる点</span></span>';
+  setHtml('legend',lg);
+
+  setHtml('live-calc',calcHtml());
+  const db=$('div-box');
+  db.style.display=divK>0?'':'none';
+  setHtml('div-box',divK>0?divHtml():'');
+  let r1='<tr><th class="rowhead">'+T('\\alpha')+'</th>', r2='<tr><th class="rowhead">'+T('P(\\alpha)')+'</th>';
+  C.cands.forEach(c=>{
+    const t=c in tried;
+    r1+='<td>'+T(String(c))+'</td>';
+    r2+='<td'+(t&&tried[c]===0?' class="mark"':'')+'>'+(t?T(String(tried[c])):'')+'</td>';
+  });
+  setHtml('cand-table',r1+'</tr>'+r2+'</tr>');
+  syncButtons();
+}
+
+function calcHtml(){
+  let h;
+  if(moving!==null) h='<div>候補 '+N('\\alpha='+moving)+' を代入した点へ動かしています。</div>';
+  else if(aView!==null){
+    const v=P(aView), out=!(aView>=C.X[0]&&aView<=C.X[1]&&v>=C.Y[0]&&v<=C.Y[1]);
+    h='<div>'+T('P('+aView+')='+subst(aView)+'='+v)+'</div><div>'+
+      (v===0 ? N('P('+aView+')=0')+' なので、'+N(fac(aView))+' を因数にもちます。'
+             : N(String(v))+' は 0 でないので、'+N(fac(aView))+' は因数ではありません。'+(out?'（この点は図の外にあります。）':''))+'</div>';
+  } else h='<div>まだ何も代入していません。</div>';
+  if(found===null){
+    h+='<div>'+(animId&&searching?'定数項 '+N(String(C.a[3]))+' の約数を順に代入しています。'
+                       :'候補は定数項 '+N(String(C.a[3]))+' の約数 '+N(divisors().map(d=>'\\pm '+d).join(',\\ '))+' です。')+'</div>';
+  } else if(divK===0){
+    h+='<div>上のボタンで、'+T('P(x)')+' を '+N(fac(found))+' で割る筆算に進みます。</div>';
+  } else if(stage<3){
+    h+='<div>'+divText(divK)+'</div>';
+    if(divK===9) h+='<div>'+T('P(x)=('+fac(found)+')('+qTex()+')')+'</div><div>商を '+T('Q(x)')+' として、'+N('y=Q(x)')+' のグラフを緑の破線でかきました。</div>';
+  } else {
+    h+='<div>'+lab(C.why)+'、'+N(qTex()+'='+C.qf)+' と因数分解できます。</div>'+
+       '<div>'+T('P(x)=('+fac(found)+')('+qTex()+')='+'('+fac(found)+')'+C.qf)+'</div>';
+    if(!animId) h+='<div>'+lab(C.roots)+'</div>';
+  }
+  return h;
+}
+function qTex(){ const q=quo(found); return ptex([[q[0],2],[q[1],1],[q[2],0]]); }
+
+function divText(k){
+  const al=found, a=C.a, [q2,q1,q0]=quo(al), F='('+fac(al)+')\\times ';
+  switch(k){
+    case 1: return '先頭の項どうしを割って、'+N(mono(a[0],3,true)+'\\div x='+mono(q2,2,true))+' を商に立てます。';
+    case 2: return N(F+wrap(mono(q2,2,true))+'='+ptex([[q2,3],[-al*q2,2]]))+' を下に書きます。';
+    case 3: return '引き算して '+N(par([[a[0],3],[a[1],2]])+'-'+par([[q2,3],[-al*q2,2]])+'='+mono(q1,2,true),'。')+
+                   (a[2]!==0 ? '次の項 '+N(mono(a[2],1,true))+' をおろします。' : T('x')+' の項は 0 なので、おろす項はありません。');
+    case 4: return N(mono(q1,2,true)+'\\div x='+mono(q1,1,true))+' を商に立てます。';
+    case 5: return N(F+wrap(mono(q1,1,true))+'='+ptex([[q1,2],[-al*q1,1]]))+' を下に書きます。';
+    case 6: return '引き算して '+N(par([[q1,2],[a[2],1]])+'-'+par([[q1,2],[-al*q1,1]])+'='+mono(q0,1,true),'。')+'次の項 '+N(mono(a[3],0,true))+' をおろします。';
+    case 7: return N(mono(q0,1,true)+'\\div x='+mono(q0,0,true))+' を商に立てます。';
+    case 8: return N(F+wrap(mono(q0,0,true))+'='+ptex([[q0,1],[-al*q0,0]]))+' を下に書きます。';
+    default: return '引き算すると '+N(par([[q0,1],[a[3],0]])+'-'+par([[q0,1],[-al*q0,0]])+'=0')+' で、余りが 0 になり割り切れました。';
+  }
+}
+
+function divHtml(){
+  const al=found, a=C.a, [q2,q1,q0]=quo(al), nz=v=>v===0?null:v;
+  const rows=[
+    {c:[null,q2,q1,q0], st:[0,1,4,7], q:true},
+    {c:[a[0],nz(a[1]),nz(a[2]),a[3]], st:0, top:true},
+    {c:[q2,-al*q2,null,null], st:2, ul:[0,1]},
+    {c:[null,q1,nz(a[2]),null], st:3},
+    {c:[null,q1,-al*q1,null], st:5, ul:[1,2]},
+    {c:[null,null,q0,a[3]], st:6},
+    {c:[null,null,q0,-al*q0], st:8, ul:[2,3]},
+    {c:[null,null,null,0], st:9, rem:true}
+  ];
+  const srcCol=divK===3&&a[2]!==0?2:(divK===6?3:-1);
+  let h='<table class="ldiv">';
+  rows.forEach(r=>{
+    h+='<tr'+(r.q?' class="q"':'')+'><td class="dv">'+(r.top?T(fac(al)+'\\;\\big)'):'')+'</td>';
+    let first=true;
+    for(let k=0;k<4;k++){
+      const v=r.c[k], st=Array.isArray(r.st)?r.st[k]:r.st, show=v!==null&&divK>=st&&(r.top||st>0);
+      const cls=[];
+      if(r.top) cls.push('top');
+      if(r.ul&&r.ul.includes(k)&&divK>=st) cls.push('ul');
+      if(show&&st===divK&&!r.top&&animId) cls.push('cur');
+      if(r.top&&k===srcCol) cls.push('src');
+      if(r.rem) cls.push('rem');
+      const t=v===null?'':(r.rem?'0':mono(v,3-k,first));
+      if(v!==null) first=false;
+      h+='<td'+(cls.length?' class="'+cls.join(' ')+'"':'')+'>'+(show?T(t):'')+'</td>';
+    }
+    h+='</tr>';
+  });
+  return h+'</table>';
+}
+
+function syncButtons(){
+  const go=$('anim-go');
+  const t=found===null?'因数を探す':(stage<2?'割り算する':(stage<3?'商を因数分解する':'因数分解できました'));
+  if(go.textContent!==t) go.textContent=t;
+  go.disabled=!!animId||(stage>=3);
+  $('anim-reset').disabled=!animId&&found===null&&Object.keys(tried).length===0;
+  document.querySelectorAll('#chips .cand').forEach(b=>{
+    b.disabled=!!animId;
+    b.classList.toggle('on',+b.dataset.c===aView&&moving===null);
+  });
+}
+
+function resetState(){ tried={}; posX=null; moving=null; aView=null; found=null; divK=0; s3p=0; stage=0; }
+
+function applyMode(){
+  stopAnim();
+  C=CASES[mode];
+  [1,2,3].forEach(m=>$('tab'+m).className='tab'+(m===mode?' active':''));
+  resetState(); cache={};
+  const order=C.cands.slice(0,4).map(String).join(',\\ ')+',\\ \\cdots';
+  $('mode-desc').innerHTML=N('P(x)='+polyTex())+' の定数項は '+N(String(C.a[3]),'。')+
+    'ボタンを押すと、その約数を '+N(order)+' の順に代入し、'+N('P(\\alpha)=0')+' になったところで止まります。'+
+    '続けて押すと、'+T('P(x)')+' を '+N('x-\\alpha')+' で割る筆算が 1 段ずつ進み、最後に商を因数分解します。';
+  $('cand-cap').innerHTML='候補の数をタップすると、その値を代入した点 '+N('(\\alpha,\\,P(\\alpha))')+' を調べられます。';
+  $('chips').innerHTML=C.cands.map(c=>'<button class="btn cand" data-c="'+c+'">'+T(String(c))+'</button>').join('');
+  document.querySelectorAll('#chips .cand').forEach(b=>b.addEventListener('click',()=>{ if(!animId) run([moveTask(+b.dataset.c)]); }));
+  $('note-box').innerHTML=lab(C.note);
+  draw();
+}
+
+function setupControls(){
+  [1,2,3].forEach(m=>$('tab'+m).addEventListener('click',()=>{ mode=m; applyMode(); }));
+  $('anim-go').addEventListener('click',()=>{
+    if(animId) return;
+    if(found===null) run(searchTasks(),true);
+    else if(stage<2) run(divTasks());
+    else if(stage<3) run(factorTasks());
+  });
+  $('anim-reset').addEventListener('click',()=>{ stopAnim(); resetState(); draw(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
 </script>
 </body>
 </html>

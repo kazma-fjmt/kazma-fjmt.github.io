@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>x 軸の下側にある部分の面積</title>
@@ -24,11 +24,13 @@
   .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
   h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
   p { margin: .75rem 0; }
+  /* 本文の短い式は途中で折り返さない */
+  main p > span[id^="f-"] { white-space: nowrap; }
 
   .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
   .formula-box .katex { font-size: 1.2rem; }
 
-  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: none; position: relative; }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
   .svg-container svg { display: block; width: 100%; height: auto; }
   /* draw() replaces the SVG contents, which would orphan a touch sequence that
      started on a child; keep hit-testing on the wrapper so the drag survives */
@@ -86,8 +88,8 @@
 </head>
 <body>
 <main>
-  <h1>x 軸の下側にある部分の面積</h1>
-  <p class="subtitle">グラフが x 軸より下にあるときの面積を、折り返しの図で確かめましょう。</p>
+  <h1><span id="f-h1x"></span> 軸の下側にある部分の面積</h1>
+  <p class="subtitle">グラフが <span id="f-sx"></span> 軸より下にあるときの面積を、折り返しの図で確かめましょう。</p>
 
   <h2>基本の考え方</h2>
   <p>区間 <span id="f-ab"></span> で <span id="f-fneg"></span> のとき、定積分 <span id="f-int"></span> は負の値になります。面積は必ず正なので、そのままでは面積になりません。</p>
@@ -107,7 +109,7 @@
 
   <h2>動かして確かめよう</h2>
   <div class="tabs">
-    <button class="tab active" id="tab1">(1) x 軸で折り返す</button>
+    <button class="tab active" id="tab1"></button>
     <button class="tab" id="tab2">(2) 上端を動かす</button>
   </div>
   <p id="mode-desc"></p>
@@ -124,7 +126,7 @@
   </div>
 
   <div class="anim-btn-row">
-    <button class="btn primary" id="anim-btn">x 軸で折り返す</button>
+    <button class="btn primary" id="anim-btn"></button>
     <button class="btn" id="reset-btn">はじめに戻す</button>
   </div>
 
@@ -146,6 +148,7 @@ function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
 function T(l){return katex.renderToString(l,{throwOnError:false});}
 
 const W=600,H=510,mL=54,mR=26,PW=W-mL-mR;
+const FC='var(--c-orange)';      /* 下段の y=F(x) の色 */
 const TT=26, TH=280;            /* 上段: y=f(x) と折り返し */
 const BT=340, BH=140;           /* 下段: y=F(x) */
 const XMIN=-0.5, XMAX=3.5, AA=0, BB=3;
@@ -168,10 +171,26 @@ function fmt(v){
   if(s==='-0') s='0';
   return s;
 }
-/* 表示は小数第 3 位まで。丸めが入るときは = ではなく ≒ を使う */
-function rnd(v){ return Math.round(v*1000)/1000; }
-function rel(v){ return Math.abs(rnd(v)-v)<1e-12 ? '=' : '\\fallingdotseq'; }
-function sv(v){ return fmt(rnd(v)); }
+/* SVG の文字や読みの負号は KaTeX と同じ U+2212 にする */
+function tk(v){ return fmt(v).replace('-','\u2212'); }
+/* b=n/20 のとき F(b)-F(0)=(n^3-90n^2-4800n)/24000。分子が 3 の倍数なら有限小数 */
+function intExact(b){ const n=Math.round(b*20); return (n*n*n-90*n*n-4800*n)%3===0; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<9){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d);
+  const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+function relv(v,ex){ return ex ? '= '+fmt(v) : '\\fallingdotseq '+apx(v); }
 
 function niceStep(span){
   const raw=span/5, p=Math.pow(10,Math.floor(Math.log10(raw))), n=raw/p;
@@ -202,10 +221,16 @@ function areaPath(fn,x0,x1){
 }
 
 function init(){
-  const spans={'f-ab':'a\\le x\\le b','f-fneg':'f(x)\\le 0','f-int':'\\int_a^b f(x)\\,dx',
+  const spans={'f-ab':'a\\leqq x\\leqq b','f-fneg':'f(x)\\leqq 0','f-int':'\\int_a^b f(x)\\,dx',
     'f-y1':'y=f(x)','f-y2':'y=-f(x)','f-y2b':'y=-f(x)','f-xax':'x','f-xax2':'x',
-    'f-npos':'-f(x)\\ge 0','lbl-b':'b'};
+    'f-npos':'-f(x)\\geqq 0','lbl-b':'b','f-h1x':'x','f-sx':'x'};
   for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  document.getElementById('tab1').innerHTML='(1) '+T('x')+' 軸で折り返す';
+  /* 点の脈動は図の作り直しと切り離し、ドラッグ中もアニメが最初に戻らないようにする */
+  document.getElementById('graph').innerHTML='<g id="g-main"></g><g id="g-live">'+
+    '<circle id="pulse-r" r="9" fill="none" stroke="var(--c-red)" stroke-width="2" opacity="0.5"><animate attributeName="r" values="9;17;9" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>'+
+    '<circle id="dot-F" r="8" fill="'+FC+'" stroke="#fff" stroke-width="2.5"><animate attributeName="r" values="8;11;8" dur="1.6s" repeatCount="indefinite"/></circle>'+
+    '<circle id="ring-0" r="6" fill="#fff" stroke="#555" stroke-width="3"/></g>';
   tex('S=\\int_a^b\\{-f(x)\\}\\,dx=-\\int_a^b f(x)\\,dx',document.getElementById('f-key'),true);
   tex('y=x^2-3x-4 \\ \\text{と } x \\text{ 軸、} y \\text{ 軸、直線 } x=3 \\text{ で囲まれた面積 } S',document.getElementById('f-problem'),true);
   tex('S=\\dfrac{33}{2}',document.getElementById('result-box'),true);
@@ -220,9 +245,9 @@ function init(){
 
 function initWalkthrough(){
   const steps=[
-    { label:'Step 1: 積分する区間を読み取る', formula:'y \\text{ 軸は } x=0 \\text{ だから、区間は } 0\\le x\\le 3' },
+    { label:'Step 1: 積分する区間を読み取る', formula:'y \\text{ 軸は } x=0 \\text{ だから、区間は } 0\\leqq x\\leqq 3' },
     { label:'Step 2: 区間での符号を調べる', formula:'x^2-3x-4=(x-4)(x+1)' },
-    { label:'Step 3: 区間内では負であることを確かめる', formula:'0\\le x\\le 3 \\text{ では } x-4<0,\\ x+1>0 \\ \\Longrightarrow\\ y\\le 0' },
+    { label:'Step 3: 区間内では負であることを確かめる', formula:'0\\leqq x\\leqq 3 \\text{ では } x-4<0,\\ x+1>0 \\text{ なので } y\\leqq 0' },
     { label:'Step 4: 面積は定積分の符号を反転する', formula:'S=-\\int_0^3 (x^2-3x-4)\\,dx' },
     { label:'Step 5: 原始関数を 1 つ求める', formula:'F(x)=\\dfrac{1}{3}x^3-\\dfrac{3}{2}x^2-4x' },
     { label:'Step 6: 上端と下端を代入する', formula:'\\left[\\dfrac{1}{3}x^3-\\dfrac{3}{2}x^2-4x\\right]_{0}^{3}=\\left(9-\\dfrac{27}{2}-12\\right)-0=-\\dfrac{33}{2}' },
@@ -249,8 +274,9 @@ function initWalkthrough(){
 
 function draw(){
   const b=bVal, u=uVal, k=Math.cos(Math.PI*u);   /* k=1 で元の位置、k=-1 で折り返した位置 */
+  const uS=uShown();
   const g=x=>k*f(x);
-  const sig=F(b)-F(AA), area=-sig;
+  const sig=F(b)-F(AA), area=-sig, ex=intExact(b);
   let s='', ticks='';
   const HALO2=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
   const LBL='font-size:13px;color:#999;display:inline-block;background:#fff';
@@ -260,6 +286,7 @@ function draw(){
   function hidden(x0,y0,w,h){
     return !!sBox && x0<sBox.x+sBox.w+3 && x0+w>sBox.x-3 && y0<sBox.y+sBox.h+3 && y0+h>sBox.y-3;
   }
+  const lg={};   /* いま図に描いた印。凡例はこれだけから作る */
 
   /* ===== 上段 ===== */
   s+=`<rect x="${mL}" y="${TT}" width="${PW}" height="${TH}" fill="#fff" stroke="#e3e3e3"/>`;
@@ -275,26 +302,38 @@ function draw(){
     const nx=Math.max(x0,Math.min(rp.x,x0+w)), ny=Math.max(y0,Math.min(rp.y,y0+h));
     return Math.hypot(rp.x-nx,rp.y-ny) < rp.r;
   }
+  /* 赤い縦線が目盛りの数を通るときは軸の反対側へ移し、両側ともふさがるときは出さない */
+  const ry0=Math.min(pyT(0),pyT(g(b))), ry1=Math.max(pyT(0),pyT(g(b)));
+  function onRed(x0,y0,w,h){ return pxc(b)>x0-3 && pxc(b)<x0+w+3 && ry1>y0 && ry0<y0+h; }
   xt.forEach(v=>{
-    const tw=fmt(v).length*6.5;
-    if(covered(pxc(v)-tw/2, pyT(0)+7, tw, 12)) return;
-    ticks+=`<text x="${pxc(v)}" y="${pyT(0)+16}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${fmt(v)}</text>`;
+    const t=tk(v), tw=t.length*6.5;
+    /* x=3 には紫の破線と赤い縦線が通るので、数は線の右に置く */
+    const right=Math.abs(v-BB)<1e-9, x0=right ? pxc(v)+5 : pxc(v)-tw/2;
+    const anc=right ? 'start' : 'middle', tx=right ? pxc(v)+5 : pxc(v);
+    for(const [yy,top] of [[pyT(0)+16,pyT(0)+6],[pyT(0)-6,pyT(0)-17]]){
+      if(covered(x0,top,tw,12) || onRed(x0,top,tw,12)) continue;
+      ticks+=`<text x="${tx}" y="${yy}" text-anchor="${anc}" font-size="11" fill="#aaa"${HALO2}>${t}</text>`;
+      break;
+    }
   });
-  yt.forEach(v=>{ ticks+=`<text x="${mL-8}" y="${pyT(v)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${fmt(v)}</text>`; });
+  yt.forEach(v=>{ ticks+=`<text x="${mL-8}" y="${pyT(v)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${tk(v)}</text>`; });
+  if(!covered(pxc(0)-14, pyT(0)+6, 8, 12)) ticks+=`<text x="${pxc(0)-6}" y="${pyT(0)+16}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>0</text>`;
 
   /* 折り返しの行き先と元の位置をうすく残す */
-  if(u>0.02) s+=`<path d="${curveD(f,pyT,YT0,YT1)}" fill="none" stroke="#d9c9ff" stroke-width="2" stroke-dasharray="6 5"/>`;
-  if(u<0.98) s+=`<path d="${curveD(x=>-f(x),pyT,YT0,YT1)}" fill="none" stroke="#bfe6c9" stroke-width="2" stroke-dasharray="6 5"/>`;
+  if(u>0.02){ s+=`<path d="${curveD(f,pyT,YT0,YT1)}" fill="none" stroke="#d9c9ff" stroke-width="2" stroke-dasharray="6 5"/>`; lg.fDash=1; }
+  if(u<0.98){ s+=`<path d="${curveD(x=>-f(x),pyT,YT0,YT1)}" fill="none" stroke="#bfe6c9" stroke-width="2" stroke-dasharray="6 5"/>`; lg.nDash=1; }
   const ap=areaPath(g,AA,b);
-  if(ap) s+=`<path d="${ap}" fill="${k>=0?'rgba(217,83,79,0.24)':'rgba(40,167,69,0.24)'}" stroke="none"/>`;
+  if(ap){ s+=`<path d="${ap}" fill="${k>=0?'rgba(217,83,79,0.24)':'rgba(40,167,69,0.24)'}" stroke="none"/>`; if(Math.abs(k)>0.05) lg.area=k>=0?'r':'g'; }
   s+=`<path d="${curveD(g,pyT,YT0,YT1)}" fill="none" stroke="${k>=0?'var(--c-purple)':'var(--c-green)'}" stroke-width="2.5"/>`;
+  lg.cur = u<0.02 ? 'f' : (u>0.98 ? 'n' : (k>=0?'mp':'mg'));
   /* 目盛りラベルは直線の後に描く。この区間では f<=0 で赤い縦線が軸の下へ伸び、
      ラベルの位置を通るため、先に描くと数字が線で切られる */
   s+=`<line x1="${pxc(b)}" y1="${pyT(0)}" x2="${pxc(b)}" y2="${pyT(g(b))}" stroke="var(--c-red)" stroke-width="2.5"/>`;
   s+=ticks;
   s+=`<circle cx="${pxc(b)}" cy="${pyT(g(b))}" r="9" fill="var(--c-red)" stroke="#fff" stroke-width="2.5"/>`;
-  s+=`<circle cx="${pxc(b)}" cy="${pyT(g(b))}" r="9" fill="none" stroke="var(--c-red)" stroke-width="2" opacity="0.5"><animate attributeName="r" values="9;17;9" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>`;
   const curLabel = u<0.02 ? T('y=x^2-3x-4') : (u>0.98 ? T('y=-x^2+3x+4') : '折り返しの途中');
+  /* 曲線の名前は左上（どちらの位置でも曲線より上）、軸名 y はその下で y 軸の左に置く */
+  s+=`<foreignObject x="${pxc(0)-20}" y="${TT+28}" width="20" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="${LBL}">${T('y')}</div></foreignObject>`;
   s+=`<foreignObject x="${mL+8}" y="${TT+4}" width="180" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;color:${k>=0?'#7b61ff':'#28a745'};font-weight:600;display:inline-block;background:#fff;white-space:nowrap">${curLabel}</div></foreignObject>`;
   s+=`<foreignObject x="${pxc(BB)+5}" y="${TT+4}" width="52" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;color:var(--c-purple);font-weight:600;display:inline-block;background:#fff;white-space:nowrap">${T('x=3')}</div></foreignObject>`;
   s+=`<foreignObject x="${mL+PW-24}" y="${pyT(0)+2}" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="${LBL}">${T('x')}</div></foreignObject>`;
@@ -306,50 +345,69 @@ function draw(){
   bt.forEach(v=>{ s+=`<line x1="${mL}" y1="${pyB(v)}" x2="${mL+PW}" y2="${pyB(v)}" stroke="#eee" stroke-width="1"/>`; });
   s+=`<line x1="${pxc(0)}" y1="${BT}" x2="${pxc(0)}" y2="${BT+BH}" stroke="#999" stroke-width="1.5"/>`;
   s+=`<line x1="${mL}" y1="${pyB(0)}" x2="${mL+PW}" y2="${pyB(0)}" stroke="#999" stroke-width="1.5"/>`;
-  let tickB='';
+  let tickB='', gapV=false;
   xt.forEach(v=>{
-    const tw=fmt(v).length*6.5;
+    const t=tk(v), tw=t.length*6.5;
     if(hidden(pxc(v)-tw/2, pyB(0)+6, tw, 12)) return;
-    tickB+=`<text x="${pxc(v)}" y="${pyB(0)+15}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${fmt(v)}</text>`;
+    if(Math.abs(pxc(b)-pxc(v))<tw/2+3) gapV=true;
+    tickB+=`<text x="${pxc(v)}" y="${pyB(0)+15}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${t}</text>`;
   });
-  bt.forEach(v=>{ tickB+=`<text x="${mL-8}" y="${pyB(v)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${fmt(v)}</text>`; });
+  bt.forEach(v=>{ tickB+=`<text x="${mL-8}" y="${pyB(v)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${tk(v)}</text>`; });
+  tickB+=`<text x="${pxc(0)-12}" y="${pyB(0)+17}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>0</text>`;
 
-  s+=`<line x1="${pxc(b)}" y1="${BT}" x2="${pxc(b)}" y2="${BT+BH}" stroke="#c9d3e8" stroke-width="1.5" stroke-dasharray="5 5"/>`;
+  /* x=b の破線は目盛りの数の所で切る */
+  const VL=`x1="${pxc(b)}" x2="${pxc(b)}" stroke="#c9d3e8" stroke-width="1.5" stroke-dasharray="5 5"`;
+  if(gapV) s+=`<line ${VL} y1="${BT}" y2="${pyB(0)+4}"/><line ${VL} y1="${pyB(0)+20}" y2="${BT+BH}"/>`;
+  else s+=`<line ${VL} y1="${BT}" y2="${BT+BH}"/>`;
   s+=`<line x1="${mL}" y1="${pyB(F(b))}" x2="${mL+PW}" y2="${pyB(F(b))}" stroke="#bbb" stroke-width="1.5" stroke-dasharray="6 4"/>`;
-  s+=`<path d="${curveD(F,pyB,YB0,YB1)}" fill="none" stroke="var(--c-green)" stroke-width="2.5"/>`;
+  s+=`<path d="${curveD(F,pyB,YB0,YB1)}" fill="none" stroke="${FC}" stroke-width="2.5"/>`;
   if(sBox){
     /* 白い下敷きを 1 本引いて、F のグラフと重なっても矢印が読めるようにする */
     s+=`<line x1="${ax}" y1="${yA}" x2="${ax}" y2="${yB2}" stroke="#fff" stroke-width="8"/>`;
     s+=`<line x1="${ax}" y1="${yA}" x2="${ax}" y2="${yB2}" stroke="var(--c-blue)" stroke-width="3"/>`;
     s+=`<path d="M ${ax} ${yB2} L ${ax-5} ${yB2-9} L ${ax+5} ${yB2-9} Z" fill="var(--c-blue)"/>`;
     s+=`<foreignObject x="${sBox.x}" y="${sBox.y}" width="${sBox.w}" height="${sBox.h}"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;color:var(--c-blue);font-weight:700;display:inline-block;background:#fff;padding:2px 3px">${T('S')}</div></foreignObject>`;
+    lg.arrow=1;
   }
   s+=tickB;
-  s+=`<circle cx="${pxc(AA)}" cy="${pyB(0)}" r="6" fill="#fff" stroke="var(--c-orange)" stroke-width="3"/>`;
-  s+=`<circle cx="${pxc(b)}" cy="${pyB(F(b))}" r="8" fill="var(--c-green)" stroke="#fff" stroke-width="2.5"><animate attributeName="r" values="8;11;8" dur="1.6s" repeatCount="indefinite"/></circle>`;
-  s+=`<foreignObject x="${mL+8}" y="${BT+BH-32}" width="130" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;color:var(--c-green);font-weight:600;display:inline-block;background:#fff;white-space:nowrap">${T('y=F(x)')}</div></foreignObject>`;
+  s+=`<foreignObject x="${mL+8}" y="${BT+BH-32}" width="130" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;color:${FC};font-weight:600;display:inline-block;background:#fff;white-space:nowrap">${T('y=F(x)')}</div></foreignObject>`;
   s+=`<foreignObject x="${mL+PW-24}" y="${pyB(0)+2}" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="${LBL}">${T('x')}</div></foreignObject>`;
 
-  document.getElementById('graph').innerHTML=s;
+  document.getElementById('g-main').innerHTML=s;
+  const pr=document.getElementById('pulse-r'), dF=document.getElementById('dot-F'), r0=document.getElementById('ring-0');
+  pr.setAttribute('cx',pxc(b)); pr.setAttribute('cy',pyT(g(b)));
+  dF.setAttribute('cx',pxc(b)); dF.setAttribute('cy',pyB(F(b)));
+  r0.setAttribute('cx',pxc(AA)); r0.setAttribute('cy',pyB(0));
+  buildLegend(lg);
 
   const full=Math.abs(b-BB)<1e-9, zero=Math.abs(sig)<1e-12;
   document.getElementById('live-calc').innerHTML=
-    `<div>${T('\\text{上端 } b = '+fmt(b))}${mode===1 ? '　折り返し '+fmt(uVal) : ''}</div>`+
-    `<div style="color:var(--c-red)">${T('\\int_0^{b}(x^2-3x-4)\\,dx=F(b)-F(0) '+rel(sig)+' '+sv(sig))}${zero?'　（区間の幅が 0）':'　（負の値）'}</div>`+
-    `<div style="color:var(--c-green)">${T('S=-\\int_0^{b}(x^2-3x-4)\\,dx '+rel(area)+' '+sv(area))}${zero?'　（面積も 0）':'　（面積は正）'}</div>`+
+    `<div>${T('\\text{上端 } b = '+fmt(b))}${mode===1 ? '　折り返し '+fmt(uS) : ''}</div>`+
+    `<div style="color:var(--c-red)">${T('\\int_0^{b}(x^2-3x-4)\\,dx=F(b)-F(0) '+relv(sig,ex))}${zero?'　（区間の幅が 0）':'　（負の値）'}</div>`+
+    `<div style="color:var(--c-green)">${T('S=-\\int_0^{b}(x^2-3x-4)\\,dx '+relv(area,ex))}${zero?'　（面積も 0）':'　（面積は正）'}</div>`+
     `<div style="color:var(--c-blue)">${full ? T('b=3 \\text{ なので } S=\\dfrac{33}{2}') : T('\\text{上端を } 3 \\text{ まで動かしましょう}')}</div>`;
 }
 
-function buildLegend(){
-  const L=document.getElementById('legend');
-  let h='<span><i style="background:var(--c-purple)"></i>'+T('y=x^2-3x-4')+'</span>'+
-        '<span><i style="background:var(--c-green)"></i>'+T('y=-x^2+3x+4')+'</span>';
-  if(mode===1) h+='<span><u style="background:rgba(217,83,79,0.4)"></u>折り返す前</span>'+
-                  '<span><u style="background:rgba(40,167,69,0.4)"></u>折り返した後</span>';
-  else h+='<span><u style="background:rgba(217,83,79,0.4)"></u>'+T('x')+' 軸との間の部分</span>';
-  h+='<span><i style="background:var(--c-blue)"></i>'+T('|\\,F(b)-F(0)\\,|=S')+'</span>'+
-     '<span><b style="background:var(--c-red)"></b>'+T('(b,\\ y)')+'</span>';
-  L.innerHTML=h;
+let legendKey='';
+function buildLegend(lg){
+  const key=mode+JSON.stringify(lg);
+  if(key===legendKey) return;
+  legendKey=key;
+  const dash=c=>`<i style="background:repeating-linear-gradient(90deg,${c} 0 6px,transparent 6px 11px)"></i>`;
+  let h='';
+  if(lg.cur==='f') h+='<span><i style="background:var(--c-purple)"></i><span>'+T('y=x^2-3x-4')+'</span></span>';
+  else if(lg.cur==='n') h+='<span><i style="background:var(--c-green)"></i><span>'+T('y=-x^2+3x+4')+'</span></span>';
+  else h+='<span><i style="background:'+(lg.cur==='mp'?'var(--c-purple)':'var(--c-green)')+'"></i><span>折り返しの途中の曲線</span></span>';
+  if(lg.fDash) h+='<span>'+dash('#d9c9ff')+'<span>'+T('y=x^2-3x-4')+'（元の位置）</span></span>';
+  if(lg.nDash) h+='<span>'+dash('#bfe6c9')+'<span>'+T('y=-x^2+3x+4')+'（折り返した位置）</span></span>';
+  if(lg.area==='r') h+='<span><u style="background:rgba(217,83,79,0.4)"></u><span>'+(mode===1?'折り返す前の図形':T('x')+' 軸との間の部分')+'</span></span>';
+  if(lg.area==='g') h+='<span><u style="background:rgba(40,167,69,0.4)"></u><span>折り返した後の図形</span></span>';
+  h+='<span><b style="background:var(--c-red)"></b><span>'+T('(b,\\ y)')+'</span></span>';
+  h+='<span><i style="background:'+FC+'"></i><span>'+T('y=F(x)')+'（下段）</span></span>';
+  h+='<span><b style="background:'+FC+'"></b><span>'+T('(b,\\ F(b))')+'</span></span>';
+  h+='<span><b style="background:#fff;border:3px solid #555;box-sizing:border-box"></b><span>'+T('(0,\\ F(0))')+'</span></span>';
+  if(lg.arrow) h+='<span><i style="background:var(--c-blue)"></i><span>'+T('|\\,F(b)-F(0)\\,|=S')+'</span></span>';
+  document.getElementById('legend').innerHTML=h;
 }
 
 function applyMode(){
@@ -357,15 +415,14 @@ function applyMode(){
   document.getElementById('tab2').classList.toggle('active',mode===2);
   document.getElementById('u-row').style.display = mode===1 ? '' : 'none';
   document.getElementById('mode-desc').innerHTML = mode===1
-    ? '「折り返し」を 0 から 1 まで動かすと、'+T('y=x^2-3x-4')+' が '+T('x')+' 軸で裏返っていき、1 で '+T('y=-x^2+3x+4')+' にぴったり重なります。途中は裏返る様子で、折り返しきった図形は元の図形と '+T('x')+' 軸に関して対称なので、面積は同じです。'
-    : '上端 '+T('b')+' を 0 から 3 まで動かします。下段の緑の点は下へ進み、'+T('F(b)-F(0)')+' は負の値になっていきます。その絶対値が面積です。';
+    ? '「折り返し」を 0 から 1 まで動かすと、'+T('y=x^2-3x-4')+' のグラフが '+T('x')+' 軸に向かってつぶれていき（0.5 で '+T('x')+' 軸に重なります）、反対側に出て、1 で '+T('y=-x^2+3x+4')+' にぴったり重なります。折り返しきった図形は元の図形と '+T('x')+' 軸に関して対称なので、面積は同じです。'
+    : '上端 '+T('b')+' を 0 から 3 まで動かします。下段のオレンジの点は下へ進み、'+T('F(b)-F(0)')+' は負の値になっていきます。その絶対値が面積です。';
   document.getElementById('drag-hint').innerHTML='図を横にドラッグするか、スライダーで上端 '+T('b')+' を変えましょう。';
-  document.getElementById('anim-btn').textContent = mode===1 ? 'x 軸で折り返す' : '面積を塗る';
+  document.getElementById('anim-btn').innerHTML = mode===1 ? T('x')+' 軸で折り返す' : '面積を塗る';
   document.getElementById('note-box').innerHTML = mode===1
-    ? T('y=x^2-3x-4')+' と '+T('y=-x^2+3x+4')+' は '+T('x')+' 軸に関して対称なので、囲まれた図形の面積は同じです。折り返した後は '+T('-f(x)\\ge 0')+' なので '+T('S=\\int_0^3\\{-f(x)\\}\\,dx=-\\int_0^3 f(x)\\,dx')+' と書けます。'
+    ? T('y=x^2-3x-4')+' と '+T('y=-x^2+3x+4')+' は '+T('x')+' 軸に関して対称なので、囲まれた図形の面積は同じです。折り返した後は '+T('-f(x)\\geqq 0')+' なので '+T('S=\\int_0^3\\{-f(x)\\}\\,dx=-\\int_0^3 f(x)\\,dx')+' と書けます。'
     : '定積分 '+T('\\int_0^3 f(x)\\,dx')+' は '+T('-\\dfrac{33}{2}')+' で負の値です。定積分は符号つきの量、面積は必ず正の量、という違いに注意しましょう。面積はその符号を反転した '+T('\\dfrac{33}{2}')+' です。';
   if(mode===1){ setB(3); setU(0); } else { setB(0); setU(0); }
-  buildLegend();
   draw();
 }
 
@@ -374,10 +431,12 @@ function setB(v){
   document.getElementById('b-slider').value=bVal;
   document.getElementById('b-value').textContent=fmt(bVal);
 }
+/* 折り返しのアニメは内部値を丸めずに動かし、読みとスライダーだけ 0.05 刻みにする */
+function uShown(){ return Math.floor(uVal*20+1e-9)/20; }
 function setU(v){
-  uVal=Math.round(Math.max(0,Math.min(1,v))*20)/20;
-  document.getElementById('u-slider').value=uVal;
-  document.getElementById('u-value').textContent=fmt(uVal);
+  uVal=Math.max(0,Math.min(1,v));
+  document.getElementById('u-slider').value=uShown();
+  document.getElementById('u-value').textContent=fmt(uShown());
 }
 
 function setupTabs(){
@@ -396,7 +455,8 @@ function setupButtons(){
   });
   document.getElementById('reset-btn').addEventListener('click',()=>{ stopAnim(); applyMode(); });
 }
-function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+/* 止めたときは折り返しを読みの値にそろえる（呼び出し側で描き直す） */
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; setU(uShown()); } }
 function sweep(what,from,to,duration){
   stopAnim();
   let t0=null;
@@ -432,9 +492,13 @@ function setupDrag(){
   wrap.addEventListener('mousedown',e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
   window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
   window.addEventListener('mouseup',endDrag);
-  wrap.addEventListener('touchstart',e=>{ const t=e.touches[0]; startDrag(t.clientX,t.clientY); },{passive:true});
-  wrap.addEventListener('touchmove',e=>{ if(dragging){ e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX); } },{passive:false});
-  wrap.addEventListener('touchend',endDrag);
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
 }
 
 if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>剰余の定理で定数を求める</title>
@@ -10,159 +10,452 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
 <style>
   :root {
-    --bg: #fafafa; --fg: #333; --muted: #888;
-    --accent: #2a6df4; --c-a: #d9534f; --c-b: #2a6df4;
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
   }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
-    background: var(--bg); color: var(--fg); line-height: 1.7;
-    -webkit-text-size-adjust: 100%;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
   }
   main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
   h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
   .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
-  h2 {
-    font-size: 1.15rem; margin: 2.25rem 0 .75rem;
-    border-left: 4px solid var(--accent); padding-left: .6rem;
-  }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
   p { margin: .75rem 0; }
+  .nw { white-space: nowrap; }
 
-  .problem-box {
-    background: #e3f2fd; border: 2px solid #2196f3; border-radius: 10px;
-    padding: 1rem 1.25rem; margin: 1rem 0;
-  }
-  .problem-box .title { font-weight: 700; color: #1565c0; margin-bottom: .5rem; }
-  .problem-box .katex { font-size: 1.15rem; }
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
 
-  .walkthrough {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 9rem; overflow-x: auto;
-  }
-  .step {
-    padding: .75rem .25rem; border-bottom: 1px dashed #eee;
-    animation: fadeIn .35s ease;
-  }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container > .drag-band { position: absolute; touch-action: none; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: .75rem 0; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; }
+  .step.fresh { animation: fadeIn .3s ease; }
   .step:last-child { border-bottom: none; }
   .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
-  .step .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
-  .step .formula-line { text-align: left; overflow-x: auto; }
-  .step .formula-line .katex { font-size: 1.2rem; }
-  .step.current .formula-line .katex { font-size: 1.35rem; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .label .katex { font-size: .95rem; color: var(--fg); }
+  .step > .formula-line { text-align: left; overflow-x: auto; padding: .15rem 0; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+  .step.result-step.fresh > .formula-line { animation: pulse 1s ease .3s; border-radius: 6px; }
 
-  .controls-row {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: .75rem; margin: 1rem 0 0;
-  }
+  /* the buttons sit above the walkthrough so they stay put while steps are added below */
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
   .btn {
     appearance: none; border: 1px solid #d4dbeb; background: #fff;
     color: var(--accent); font-size: 1rem; font-weight: 600;
     padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
-    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none; touch-action: manipulation;
   }
   .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .btn:disabled { opacity: .3; cursor: not-allowed; }
   .btn:active:not(:disabled) { transform: scale(.97); }
   .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
 
-  .result-box {
-    background: #e8f5e9; border: 2px solid #4caf50; border-radius: 10px;
-    padding: 1rem; text-align: center; margin: 1rem 0;
-    animation: pulse .5s ease;
-  }
-  .result-box .katex { font-size: 1.4rem; }
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .35rem 0; }
+  .ok { color: var(--c-green); font-weight: 700; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 14px; height: 14px; border-radius: 3px; }
 
   @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-  @keyframes pulse { 0%,100%{ transform: scale(1); } 50%{ transform: scale(1.03); } }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(42,109,244,.45); } 70% { box-shadow: 0 0 0 14px rgba(42,109,244,0); } 100% { box-shadow: 0 0 0 0 rgba(42,109,244,0); } }
 </style>
 </head>
 <body>
 <main>
   <h1>剰余の定理で定数を求める</h1>
-  <p class="subtitle">余りの条件から、多項式に含まれる未知の定数を求めます。</p>
+  <p class="subtitle" id="sub1"></p>
 
-  <div class="problem-box" id="problem"></div>
+  <h2>基本の考え方</h2>
+  <p id="idea-1"></p>
+  <div class="formula-box" id="f-rule"></div>
+  <p id="idea-2"></p>
+  <div class="formula-box" id="f-ex"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
 
   <h2>解法ウォークスルー</h2>
-  <p class="subtitle">「次へ」をタップして、1ステップずつ解いていきましょう。</p>
-
-  <div class="walkthrough" id="walkthrough"></div>
   <div class="controls-row">
     <button class="btn" id="prev">&larr; 戻る</button>
-    <div class="step-counter">ステップ <span id="step-cur"></span> / <span id="step-tot"></span></div>
+    <span class="step-counter" id="counter"></span>
     <button class="btn primary" id="next">次へ &rarr;</button>
   </div>
+  <div class="walkthrough" id="walkthrough" aria-live="polite"></div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs" id="ftabs">
+    <button class="tab active" data-idx="0"></button>
+    <button class="tab" data-idx="1"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label for="s-a"><span id="lbl-a"></span> =</label>
+    <input type="range" id="s-a" min="-1" max="5" step="0.1" value="-1" aria-label="定数 a の値（0.1 刻み）">
+    <span class="slider-val" id="v-a"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-a"></button>
+    <button class="btn" id="go-ans"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 372" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="drag-band" id="drag-band" aria-hidden="true"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc" aria-live="polite"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
 </main>
 
 <script>
-const C_A = "#d9534f";
-const C_B = "#2a6df4";
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+const nw = s => '<span class="nw">' + s + '</span>';
+// replace $...$ with KaTeX; an opening bracket before it and a punctuation mark after it stay on the same line
+function md(s){ return s.replace(/([（「]?)\$([^$]+)\$([、。，．）」]?)/g, (_, p, l, q) => (p || q) ? '<span style="white-space:nowrap">' + p + T(l) + q + '</span>' : T(l)); }
+const C_R = '#d9534f', C_B = '#2a6df4', C_G = '#28a745', C_O = '#e67e22', C_P = '#7b61ff';
 
-function tex(latex, target, displayMode) {
-  katex.render(latex, target, { throwOnError: false, displayMode: !!displayMode });
-}
-function T(l) { return katex.renderToString(l, { throwOnError: false }); }
+const steps = [
+  { title: '割る式 $x+3$ を $x-\\alpha$ の形に書き直すと、$\\alpha=-3$ である', tex: 'x+3=x-(-3)' },
+  { title: '剰余の定理により、$P(x)$ を $x+3$ で割ったときの余りは $P(-3)$ である。余りが $-5$ なので', tex: 'P(-3)=-5' },
+  { title: '$P(x)=x^3-3ax+4$ の $x$ に $-3$ を代入して、余り $P(-3)$ を $a$ の式で表す', tex: 'P(-3)=(-3)^3-3a\\cdot(-3)+4=-27+9a+4=9a-23' },
+  { title: '$P(-3)=-5$ に入れると、$a$ についての 1 次方程式になる', tex: '9a-23=-5' },
+  { title: '方程式を解く', tex: '9a=18 \\quad\\text{よって}\\quad a=2', res: true },
+  { title: '確かめ: $a=2$ のとき $P(x)=x^3-6x+4$ なので、$x=-3$ を代入すると', tex: 'P(-3)=(-3)^3-6\\cdot(-3)+4=-27+18+4=-5' },
+  { title: '実際に $x+3$ で割ると、商は $x^2-3x+3$、余りは $-5$ になり、一致する', tex: 'x^3-6x+4=(x+3)(x^2-3x+3)-5' },
+  { title: '図で見ると、$y=P(x)$ のグラフが点 $(-3,\\,-5)$ を通るような $a$ を求めたことになる（「動かして確かめよう」の問題のタブ）', tex: 'P(-3)=-5 \\iff \\text{点 } (-3,\\,-5) \\text{ が } y=P(x) \\text{ のグラフ上にある}' }
+];
 
-let steps = [];
-let curStep = 0;
-
-function renderWalkthrough() {
-  const root = document.getElementById('walkthrough');
-  let html = '';
-  for (let i = 0; i <= curStep; i++) {
-    const s = steps[i];
-    const isCurrent = i === curStep;
-    html += `<div class="step ${isCurrent ? 'current' : ''}">
-      <div class="label">${s.title}</div>
-      <div class="formula-line">${T(s.tex)}</div>
-    </div>`;
+// cumulative walkthrough: only the newly shown step fades in, and a result step pulses once
+function makeWalk() {
+  let c = 0;
+  const box = document.getElementById('walkthrough'), cnt = document.getElementById('counter');
+  const pv = document.getElementById('prev'), nx = document.getElementById('next');
+  function render(fresh) {
+    let html = '';
+    for (let i = 0; i <= c; i++) {
+      html += '<div class="step' + (i === c ? ' current' : '') + (i === c && fresh ? ' fresh' : '') + (steps[i].res ? ' result-step' : '') + '">' +
+        '<div class="label">' + md(steps[i].title) + '</div><div class="formula-line">' + T(steps[i].tex) + '</div></div>';
+    }
+    box.innerHTML = html;
+    cnt.textContent = 'ステップ ' + (c + 1) + ' / ' + steps.length;
+    pv.disabled = c === 0; nx.disabled = c === steps.length - 1;
   }
-  root.innerHTML = html;
-  tex(String(curStep + 1), document.getElementById('step-cur'));
-  tex(String(steps.length), document.getElementById('step-tot'));
-  document.getElementById('prev').disabled = curStep === 0;
-  document.getElementById('next').disabled = curStep === steps.length - 1;
+  pv.addEventListener('click', () => { if (c > 0) { c--; render(false); } });
+  nx.addEventListener('click', () => { if (c < steps.length - 1) { c++; render(true); } });
+  render(false);
+}
+
+// ---- 動かして確かめよう ----
+// a moves on a 0.1 grid and is kept as the integer q = 10a, so every value shown is an exact decimal.
+// The remainder P(alpha) is 9a + c in both cases, kept as the integer 10 * P(alpha).
+const minus = s => s.replace(/-/g, '−');
+function dec(N, k) {
+  const s = String(Math.abs(N)).padStart(k + 1, '0');
+  const fr = s.slice(-k).replace(/0+$/, '');
+  return (N < 0 ? '-' : '') + s.slice(0, -k) + (fr ? '.' + fr : '');
+}
+const d1 = N => dec(N, 1);
+const par = s => s.charAt(0) === '-' ? '(' + s + ')' : s;
+const sgnD = N => (N < 0 ? '-' : '+') + d1(Math.abs(N));
+// a term with the coefficient N / 10 in front of v (dropped when the coefficient is 0, "1" omitted)
+const term = (N, v) => N === 0 ? '' : (N < 0 ? '-' : '+') + (Math.abs(N) === 10 ? '' : d1(Math.abs(N))) + v;
+const CASES = [
+  { div: 'x+3', al: -3, tg: -5, ans: 20, qr: [-10, 50], xr: [-4.5, 3], yr: [-40, 30], pt: 'x^3-3ax+4', rf: '9a-23',
+    f: (a, x) => x * x * x - 3 * a * x + 4, R: q => 9 * q - 230,
+    sub: q => 'x^3' + term(-3 * q, 'x') + '+4',
+    rows: (v, q) => ['P(-3)=(-3)^3-3\\cdot ' + par(v) + '\\cdot(-3)+4', '=-27' + sgnD(9 * q) + '+4=' + d1(9 * q - 230)] },
+  { div: 'x-3', al: 3, tg: 1, ans: -50, qr: [-80, -20], xr: [-2, 4.5], yr: [-30, 40], pt: '2x^3+ax^2-8', rf: '9a+46',
+    f: (a, x) => 2 * x * x * x + a * x * x - 8, R: q => 9 * q + 460,
+    sub: q => '2x^3' + term(q, 'x^2') + '-8',
+    rows: (v, q) => ['P(3)=2\\cdot 3^3+' + par(v) + '\\cdot 3^2-8', '=54' + sgnD(9 * q) + '-8=' + d1(9 * q + 460)] }
+];
+let mode = 0, aq = -10, anim = null, btnKey = null;
+const C = () => CASES[mode];
+const W = 600, H = 372, TT = 26, TH = 320, YB = TT + TH;
+const L0 = 44, L1 = 364, R0 = 408, R1 = 566, BAND = 30;
+// the a-axis shows a little more than the slider range so the moving point never sits on the frame
+const AR = () => { const [a, b] = C().qr, m = (b - a) * 0.05; return [(a - m) / 10, (b + m) / 10]; };
+const px = x => L0 + (x - C().xr[0]) / (C().xr[1] - C().xr[0]) * (L1 - L0);
+const qx = a => R0 + (a - AR()[0]) / (AR()[1] - AR()[0]) * (R1 - R0);
+const py = y => YB - (y - C().yr[0]) / (C().yr[1] - C().yr[0]) * TH;
+const alTex = () => String(C().al);
+const key = () => mode + '|' + aq;
+
+function setA(v) {
+  const [lo, hi] = C().qr;
+  aq = Math.round(Math.max(lo, Math.min(hi, v * 10)));
+  document.getElementById('s-a').value = aq / 10;
+  document.getElementById('v-a').innerHTML = T(d1(aq));
+}
+
+function pathOf(fn, x0, x1, X) {
+  const [y0, y1] = C().yr;
+  let d = '', pen = false;
+  for (let i = 0; i <= 280; i++) {
+    const x = x0 + (x1 - x0) * i / 280, y = fn(x);
+    if (y < y0 - 2 || y > y1 + 2) { pen = false; continue; }
+    d += (pen ? 'L' : 'M') + X(x).toFixed(2) + ' ' + py(y).toFixed(2) + ' ';
+    pen = true;
+  }
+  return d.trim();
+}
+const HALO = 'text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff';
+const fo = (x, y, w, h, l, c, fs) => '<foreignObject x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w + '" height="' + h + '">' +
+  '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;font-size:' + (fs || 14) + 'px;color:' + c + ';' + HALO + '">' + l + '</div></foreignObject>';
+const line = (x1, y1, x2, y2, st, sw, dash) => '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="' + st + '" stroke-width="' + sw + '"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + '/>';
+const txt = (x, y, s, anchor, c) => '<text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="12" fill="' + (c || '#888') + '"' + (c ? ' font-weight="700"' : '') + ' paint-order="stroke" stroke="#fff" stroke-width="3">' + minus(String(s)) + '</text>';
+const ring = (cx, cy, r, c, pulse) => '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + r + '" fill="none" stroke="' + c + '" stroke-width="2.5">' +
+  (pulse ? '<animate attributeName="r" values="' + r + ';' + (r + 5) + ';' + r + '" dur="1.2s" repeatCount="indefinite"/>' : '') + '</circle>';
+const dot = (cx, cy) => '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="6" fill="' + C_B + '" stroke="#fff" stroke-width="1.5"/>';
+
+function drawGraph() {
+  const c = C(), a = aq / 10, Rv = c.R(aq) / 10, hit = c.R(aq) === c.tg * 10;
+  const [x0, x1] = c.xr, [y0, y1] = c.yr, [a0, a1] = AR(), y0p = py(0), yR = py(Rv), yT = py(c.tg);
+  let h = '<defs><clipPath id="clipL"><rect x="' + L0 + '" y="' + TT + '" width="' + (L1 - L0) + '" height="' + TH + '"/></clipPath>' +
+    '<clipPath id="clipR"><rect x="' + R0 + '" y="' + TT + '" width="' + (R1 - R0) + '" height="' + TH + '"/></clipPath></defs>';
+  // grids: both panels share the vertical scale
+  for (let k = Math.ceil(x0); k <= x1; k++) h += line(px(k), TT, px(k), YB, '#eee', 1);
+  for (let k = Math.ceil(a0); k <= a1; k++) h += line(qx(k), TT, qx(k), YB, '#eee', 1);
+  for (let k = Math.ceil(y0 / 10) * 10; k <= y1; k += 10) h += line(L0, py(k), L1, py(k), '#eee', 1) + line(R0, py(k), R1, py(k), '#eee', 1);
+  h += '<rect x="' + L0 + '" y="' + TT + '" width="' + (L1 - L0) + '" height="' + TH + '" fill="none" stroke="#ddd"/>';
+  h += '<rect x="' + R0 + '" y="' + TT + '" width="' + (R1 - R0) + '" height="' + TH + '" fill="none" stroke="#ddd"/>';
+  h += line(L0, y0p, L1, y0p, '#999', 1.5) + line(px(0), TT, px(0), YB, '#999', 1.5) + line(R0, y0p, R1, y0p, '#999', 1.5);
+  if (a0 < 0 && a1 > 0) h += line(qx(0), TT, qx(0), YB, '#999', 1.5);
+  // the condition on the remainder, drawn across both panels
+  h += line(L0, yT, R1, yT, C_R, 2, '7 5');
+  h += line(px(c.al), TT, px(c.al), YB + 2, C_O, 1.6, '4 3');
+  h += '<g clip-path="url(#clipL)"><path d="' + pathOf(x => c.f(a, x), x0, x1, px) + '" fill="none" stroke="' + C_P + '" stroke-width="3"/></g>';
+  h += '<g clip-path="url(#clipR)"><path d="' + pathOf(t => c.R(t * 10) / 10, a0, a1, qx) + '" fill="none" stroke="' + C_G + '" stroke-width="2.5"/></g>';
+  // the remainder P(alpha) sits at the same height in both panels
+  h += line(px(c.al) + 7, yR, qx(a) - 7, yR, C_B, 1.5, '2 4');
+  h += ring(px(c.al), yT, 10, C_R, hit) + ring(qx(c.ans / 10), yT, 10, C_R, hit);
+  h += dot(px(c.al), yR) + dot(qx(a), yR);
+  // tick numbers sit outside the frames so the curves never cover them
+  for (let k = Math.ceil(y0 / 10) * 10; k <= y1; k += 10) if (Math.abs(k - c.tg) > 3) h += txt(L0 - 6, py(k) + 4, k, 'end');
+  h += txt(L0 - 6, yT + 4, c.tg, 'end', C_R);
+  for (let k = Math.ceil(x0); k <= x1; k++) if (k !== 0) h += txt(px(k), YB + 16, k, 'middle', k === c.al ? C_O : null);
+  for (let k = Math.ceil(a0); k <= a1; k++) h += txt(qx(k), YB + 16, k, 'middle', k * 10 === c.ans ? C_R : null);
+  // the x-axis name sits in the gap between the panels, which the dashed lines cross; keep it off them
+  const xl = [y0p - 12, y0p + 2, y0p - 26, y0p + 16, y0p - 40, y0p + 30].find(t => [yT, yR].every(y => y < t - 3 || y > t + 27)) || y0p + 2;
+  h += fo(L1 + 2, xl, 24, 24, T('x'), '#999', 15);
+  h += fo(px(0) + 3, 1, 24, 24, T('y'), '#999', 15);
+  // the origin name goes below-left of O unless the blue connector or the red dashed line runs through it; then above-left, clear of the curve
+  const ox = px(0) - 23, gx = [];
+  for (let X = ox + 4; X <= ox + 18; X += 2) gx.push(py(c.f(a, x0 + (X - L0) / (L1 - L0) * (x1 - x0))));
+  const lns = [yT].concat(px(c.al) + 7 < ox + 18 ? [yR] : []);
+  const oy = [y0p + 1, y0p - 23].find(t => lns.every(y => y < t + 3 || y > t + 20) && gx.every(y => y + 1.5 < t + 3 || y - 1.5 > t + 20)) || y0p + 1;
+  h += fo(ox, oy, 22, 22, T('\\mathrm{O}'), '#999', 14);
+  h += fo(R1 + 2, y0p - 12, 24, 24, T('a'), '#999', 15);
+  h += fo(R0 - 4, 1, 72, 24, T('P(' + alTex() + ')'), '#999', 14);
+  document.getElementById('graph').innerHTML = h;
+  // the left panel is dragged up and down, so only a strip along the orange line takes the finger at once
+  const bs = document.getElementById('drag-band').style, bx = px(c.al) - BAND;
+  bs.left = (bx / W * 100).toFixed(3) + '%'; bs.width = (2 * BAND / W * 100).toFixed(3) + '%';
+  bs.top = ((TT - 10) / H * 100).toFixed(3) + '%'; bs.height = ((TH + 20) / H * 100).toFixed(3) + '%';
+
+  document.getElementById('legend').innerHTML =
+    '<span><i style="background:' + C_P + '"></i>' + nw(T('y=' + c.sub(aq))) + '</span>' +
+    '<span><i style="background:repeating-linear-gradient(90deg,' + C_O + ' 0 4px,transparent 4px 7px)"></i>' + nw(T('x=' + alTex()) + '（' + T(c.div + '=0') + ' となる ' + T('x') + '）') + '</span>' +
+    '<span><b style="background:' + C_B + ';border-radius:50%"></b>' + nw('いまの余り ' + T('P(' + alTex() + ')') + '（左右で同じ高さ）') + '</span>' +
+    '<span><i style="background:' + C_G + '"></i>' + nw('余りと ' + T('a') + ' の関係 ' + T('P(' + alTex() + ')=' + c.rf)) + '</span>' +
+    '<span><i style="background:repeating-linear-gradient(90deg,' + C_R + ' 0 7px,transparent 7px 12px)"></i>' + nw('余りの条件 ' + T('P(' + alTex() + ')=' + c.tg)) + '</span>' +
+    '<span><b style="background:#fff;border:2.5px solid ' + C_R + ';border-radius:50%"></b>' + nw('条件を満たす位置') + '</span>';
+}
+
+function drawCalc() {
+  const c = C(), v = d1(aq), r = c.R(aq), al = alTex(), g = r - c.tg * 10;
+  let h = '<div>' + nw(T('a=' + v) + ' のとき') + ' ' + nw(T('P(x)=' + c.sub(aq))) + '</div>';
+  const rows = c.rows(v, aq);
+  h += '<div>' + nw(T(rows[0])) + '</div><div>' + nw(T(rows[1])) + '</div>';
+  if (g === 0) h += '<div class="ok">' + md(nw('余り $P(' + al + ')$ がちょうど $' + c.tg + '$ になり、') + '条件を満たします。') + '</div>';
+  else h += '<div>' + md('余り $' + d1(r) + '$ は条件の $' + c.tg + '$ より $' + d1(Math.abs(g)) + '$ だけ' + (g > 0 ? '大きい' : '小さい') + 'ので、$a$ をもっと' + (g > 0 ? '小さく' : '大きく') + 'します。') + '</div>';
+  document.getElementById('live-calc').innerHTML = h;
+}
+
+// the main button sends a to the farther end (a tap while moving turns back) and stops at the answer on the way
+function target() {
+  const [lo, hi] = C().qr;
+  if (anim && anim.end) return anim.to === lo ? hi : lo;
+  return aq >= (lo + hi) / 2 ? lo : hi;
+}
+function syncButtons() {
+  const t = target(), at = aq === C().ans && !anim;
+  const k = mode + '|' + t + '|' + at;
+  if (k === btnKey) return;
+  btnKey = k;
+  document.getElementById('anim-a').innerHTML = T('a') + ' を ' + T(d1(t)) + ' まで動かす';
+  const g = document.getElementById('go-ans');
+  g.innerHTML = T('a=' + d1(C().ans)) + ' に合わせる';
+  g.disabled = at;
+}
+function draw() { drawGraph(); drawCalc(); syncButtons(); }
+function stopAnim() { if (anim) { cancelAnimationFrame(anim.id); anim = null; } }
+function run(to, end) {
+  const from = aq, dir = Math.sign(to - from), r = C().ans;
+  stopAnim();
+  const pts = [from];
+  if (end && (r - from) * dir > 0 && (to - r) * dir > 0) pts.push(r);
+  pts.push(to);
+  const segs = [];
+  for (let i = 1; i < pts.length; i++) {
+    segs.push({ q0: pts[i - 1], q1: pts[i], dur: Math.max(600, 70 * Math.abs(pts[i] - pts[i - 1])) });
+    if (i < pts.length - 1) segs.push({ hold: pts[i], dur: 1300 });
+  }
+  anim = { id: 0, to: to, end: end };
+  let t0 = null;
+  function frame(ts) {
+    if (!anim) return;
+    if (t0 === null) t0 = ts;
+    let el = ts - t0, k = 0;
+    while (k < segs.length && el > segs[k].dur) { el -= segs[k].dur; k++; }
+    const old = key();
+    if (k >= segs.length) { setA(to / 10); anim = null; }
+    else {
+      const s = segs[k];
+      if (s.hold !== undefined) setA(s.hold / 10);
+      else { const pr = el / s.dur, e = pr < 0.5 ? 2 * pr * pr : 1 - Math.pow(-2 * pr + 2, 2) / 2; setA((s.q0 + (s.q1 - s.q0) * e) / 10); }
+      anim.id = requestAnimationFrame(frame);
+    }
+    if (key() !== old || !anim) draw();
+  }
+  anim.id = requestAnimationFrame(frame);
+  syncButtons();
+}
+
+// the right panel is dragged sideways (a itself), the left panel up and down (the height P(alpha)).
+// On touch the strip along the orange line takes the finger at once; elsewhere a sideways start on the
+// right panel drags a, an up-and-down start scrolls the screen, and a tap without moving jumps there.
+function setupDrag() {
+  const svg = document.getElementById('graph'), wrap = document.getElementById('svg-wrap'), band = document.getElementById('drag-band');
+  let zone = null, lastTouch = 0, tp = null;
+  const toS = (cx, cy) => { const r = svg.getBoundingClientRect(); return [(cx - r.left) / r.width * W, (cy - r.top) / r.height * H]; };
+  function zoneAt(cx, cy) {
+    const [sx, sy] = toS(cx, cy);
+    if (sy < TT - 10 || sy > YB + 10) return null;
+    if (sx > R0 - 10 && sx < R1 + 10) return 'a';
+    if (sx > L0 - 10 && sx < L1 + 10) return 'h';
+    return null;
+  }
+  function apply(cx, cy) {
+    const [sx, sy] = toS(cx, cy), c = C();
+    if (zone === 'a') { const [a0, a1] = AR(); setA(a0 + (sx - R0) / (R1 - R0) * (a1 - a0)); }
+    else { const y = c.yr[0] + (YB - sy) / TH * (c.yr[1] - c.yr[0]); setA((10 * y - c.R(0)) / 90); }
+  }
+  function startDrag(cx, cy) {
+    zone = zoneAt(cx, cy);
+    if (!zone) return;
+    stopAnim(); apply(cx, cy); draw();
+  }
+  function moveDrag(cx, cy) { if (zone) { const old = key(); apply(cx, cy); if (key() !== old) draw(); } }
+  function endDrag() { zone = null; }
+  wrap.addEventListener('mousedown', e => { e.preventDefault(); if (Date.now() - lastTouch < 800) return; startDrag(e.clientX, e.clientY); });
+  window.addEventListener('mousemove', e => { if (zone) { e.preventDefault(); moveDrag(e.clientX, e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e => {
+    lastTouch = Date.now(); tp = null; endDrag();
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (e.target === band) startDrag(t.clientX, t.clientY); else tp = { x: t.clientX, y: t.clientY, dir: '' };
+  }, { passive: true });
+  wrap.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    if (tp && !tp.dir) {
+      const dx = t.clientX - tp.x, dy = t.clientY - tp.y;
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      tp.dir = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
+      if (tp.dir === 'h' && zoneAt(tp.x, tp.y) === 'a') startDrag(tp.x, tp.y);
+    }
+    if (zone) { if (e.cancelable) e.preventDefault(); moveDrag(t.clientX, t.clientY); }
+  }, { passive: false });
+  wrap.addEventListener('touchend', e => {
+    lastTouch = Date.now();
+    if (tp && !tp.dir) { startDrag(tp.x, tp.y); if (zone && e.cancelable) e.preventDefault(); }
+    tp = null; endDrag();
+  }, { passive: false });
+  wrap.addEventListener('touchcancel', () => { lastTouch = Date.now(); tp = null; endDrag(); });
+}
+
+function applyMode() {
+  stopAnim();
+  const c = C(), al = alTex(), sa = document.getElementById('s-a');
+  document.querySelectorAll('#ftabs .tab').forEach(t => t.classList.toggle('active', parseInt(t.dataset.idx, 10) === mode));
+  sa.min = c.qr[0] / 10; sa.max = c.qr[1] / 10;
+  setA(c.qr[0] / 10);
+  btnKey = null;
+  document.getElementById('mode-desc').innerHTML = md('$P(x)=' + c.pt + '$ の定数 $a$ を変えると、左の紫のグラフ $y=P(x)$ が変わり、$x=' + al + '$（オレンジの線）での高さ $P(' + al + ')$（青い点）が上下します。この高さが $' + c.div + '$ で割ったときの余りです。右の図は横に $a$、縦に余り $P(' + al + ')$ をとったもので、縦の目盛りは左の図と同じです。青い点が赤い破線 $P(' + al + ')=' + c.tg + '$ に乗る $a$ を見つけましょう。');
+  document.getElementById('note-box').innerHTML = md('余り $P(' + al + ')=' + c.rf + '$ は $a$ の 1 次式なので、右の図では緑の直線になります。$a$ を $0.1$ 増やすと、余りは $0.9$ ずつ増えます。この直線が赤い破線と交わる所の $a$ が答えで、方程式 $' + c.rf + '=' + c.tg + '$ を解くことは、この交点を求めることと同じです（$a=' + d1(c.ans) + '$）。' +
+    (mode === 0 ? '割る式が $x+3$ なので、代入するのは $x=3$ ではなく $x=-3$ です。' : '割る式が $x-3$ なので、$x=3$ を代入します。'));
+  draw();
 }
 
 function init() {
-  const prob = document.getElementById('problem');
-  prob.innerHTML = `<div class="title">例題3</div>
-    <p>多項式 ${T('P(x) = 2x^3 + \\textcolor{' + C_A + '}{a}x^2 - 8')} を ${T('x - 3')} で割ったときの余りが ${T('1')} であるような定数 ${T('\\textcolor{' + C_A + '}{a}')} の値を求めよ。</p>`;
+  document.getElementById('sub1').innerHTML = md('剰余の定理で余りを定数 $a$ の式に表し、余りの条件から $a$ についての方程式を作って解きます。');
+  document.getElementById('idea-1').innerHTML = md('多項式 $P(x)$ を 1 次式 $x-\\alpha$ で割ったときの商を $Q(x)$、余りを $R$ とすると、次の等式が成り立ちます。$x$ に $\\alpha$ を代入すると、割る式 $x-\\alpha$ が $0$ になって商の部分が消え、余りが $P(\\alpha)$ であることがわかります（剰余の定理）。');
+  tex('P(x)=(x-\\alpha)Q(x)+R \\quad\\Longrightarrow\\quad R=P(\\alpha)', document.getElementById('f-rule'), true);
+  document.getElementById('idea-2').innerHTML = md('多項式に定数 $a$ がふくまれていても、余りは $P(\\alpha)$ を計算すれば $a$ の式で表せます。余りの値が分かっていれば、それと等しいとおいて $a$ を求めます。例えば、$P(x)=2x^3+ax^2-8$ を $x-3$ で割ったときの余りが $1$ であるとき、$P(3)=1$ であるから');
+  tex('2\\cdot 3^3+a\\cdot 3^2-8=1 \\quad\\text{より}\\quad 9a=-45 \\quad\\text{よって}\\quad a=-5', document.getElementById('f-ex'), true);
+  tex('\\begin{aligned} &\\text{多項式 } P(x)=x^3-3ax+4 \\text{ を } x+3 \\text{ で割ったときの余りが } {-5} \\\\ &\\text{であるような定数 } a \\text{ の値を求めよ。} \\end{aligned}', document.getElementById('f-problem'), true);
+  tex('a=2 \\qquad \\left(\\text{このとき } P(x)=x^3-6x+4,\\ \\ P(-3)=-5\\right)', document.getElementById('result-box'), true);
 
-  steps = [
-    { title: '剰余の定理を適用する',
-      tex: `\\text{余り} = P(\\textcolor{${C_B}}{3}) = 1` },
-    { title: `${T('x')} に ${T('\\textcolor{' + C_B + '}{3}')} を代入する`,
-      tex: `P(\\textcolor{${C_B}}{3}) = 2 \\cdot \\textcolor{${C_B}}{3}^3 + \\textcolor{${C_A}}{a} \\cdot \\textcolor{${C_B}}{3}^2 - 8` },
-    { title: 'べき乗を計算する',
-      tex: `P(3) = 2 \\cdot 27 + \\textcolor{${C_A}}{a} \\cdot 9 - 8` },
-    { title: '掛け算を計算する',
-      tex: `P(3) = 54 + 9\\textcolor{${C_A}}{a} - 8` },
-    { title: '定数項をまとめる',
-      tex: `P(3) = 46 + 9\\textcolor{${C_A}}{a}` },
-    { title: `${T('P(3) = 1')} を使って方程式を立てる`,
-      tex: `46 + 9\\textcolor{${C_A}}{a} = 1` },
-    { title: '移項する',
-      tex: `9\\textcolor{${C_A}}{a} = 1 - 46 = -45` },
-    { title: '両辺を 9 で割る',
-      tex: `\\boxed{\\textcolor{${C_A}}{a} = -5}` }
-  ];
+  makeWalk();
 
-  document.getElementById('prev').addEventListener('click', () => {
-    if (curStep > 0) { curStep--; renderWalkthrough(); }
+  const tabs = document.querySelectorAll('#ftabs .tab');
+  tabs.forEach(tab => {
+    const i = parseInt(tab.dataset.idx, 10);
+    tab.innerHTML = T(CASES[i].div) + ' で割る（' + (i === 0 ? '問題' : '例') + '）';
+    tab.addEventListener('click', () => { mode = i; applyMode(); });
   });
-  document.getElementById('next').addEventListener('click', () => {
-    if (curStep < steps.length - 1) { curStep++; renderWalkthrough(); }
-  });
-
-  renderWalkthrough();
+  document.getElementById('lbl-a').innerHTML = T('a');
+  document.getElementById('drag-hint').innerHTML = md('右の図は横に、左の図はオレンジの線の上を縦にドラッグしても $a$ が動きます。タップした位置にも動きます。図のほかの所を上下になぞると、画面がスクロールします。');
+  const sa = document.getElementById('s-a');
+  sa.addEventListener('input', () => { const v = parseFloat(sa.value); stopAnim(); setA(v); draw(); });
+  document.getElementById('anim-a').addEventListener('click', () => run(target(), true));
+  document.getElementById('go-ans').addEventListener('click', () => { if (aq !== C().ans || anim) run(C().ans, false); });
+  setupDrag();
+  applyMode();
 }
 
-if (window.katex) init();
-else window.addEventListener("DOMContentLoaded", () => {
-  if (window.katex) init();
-  else { const w = setInterval(() => { if (window.katex) { clearInterval(w); init(); } }, 30); }
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
 });
 </script>
 </body>

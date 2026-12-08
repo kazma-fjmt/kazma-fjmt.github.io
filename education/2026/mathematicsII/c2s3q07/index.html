@@ -2,569 +2,452 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
-<title>領域から不等式を読み取る</title>
+<title>円の内部・外部を表す不等式</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
 <style>
   :root {
-    --bg: #fafafa;
-    --fg: #333;
-    --muted: #888;
-    --accent: #2a6df4;
-    --c-red: #d9534f;
-    --c-blue: #2a6df4;
-    --c-green: #28a745;
-    --c-orange: #e67e22;
-    --c-purple: #7b61ff;
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * { box-sizing: border-box; }
   html, body {
+    margin: 0; padding: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
-    background: var(--bg); color: var(--fg);
-    line-height: 1.7;
-    -webkit-text-size-adjust: 100%;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
   }
-  main {
-    max-width: 800px;
-    margin: 0 auto;
-    padding: 2.5rem 1.5rem 4rem;
-  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
   h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
   .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
-  h2 {
-    font-size: 1.15rem;
-    margin: 2.25rem 0 .75rem;
-    border-left: 4px solid var(--accent);
-    padding-left: .6rem;
-  }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
   p { margin: .75rem 0; }
 
-  .formula-box {
-    background: #fff;
-    border: 1px solid #e3e3e3;
-    border-radius: 10px;
-    padding: 1rem 1.25rem;
-    margin: 1rem 0;
-    text-align: center;
-    overflow-x: auto;
-  }
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
   .formula-box .katex { font-size: 1.2rem; }
 
-  .concept-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: .75rem;
-    margin: 1rem 0;
-  }
-  .concept-card {
-    background: #eef4ff;
-    border: 1.5px solid var(--accent);
-    border-radius: 10px;
-    padding: .75rem 1rem;
-  }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+  .svg-container.fig-static { touch-action: auto; }
+  .prob-figs { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: .75rem 0; }
+  .prob-figs > .svg-container { margin: 0; }
 
-  .tabs {
-    display: flex;
-    gap: .5rem;
-    margin: 1rem 0 .5rem;
-    flex-wrap: wrap;
-  }
-  .tab-btn {
-    padding: .5rem 1.25rem;
-    border: 2px solid var(--accent);
-    border-radius: 8px;
-    background: #fff;
-    color: var(--accent);
-    font-size: .95rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all .2s;
-  }
-  .tab-btn.active {
-    background: var(--accent);
-    color: #fff;
-  }
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
 
-  .svg-container {
-    background: #fff;
-    border: 1px solid #e3e3e3;
-    border-radius: 10px;
-    padding: .5rem;
-    margin: 1rem 0;
-    text-align: center;
-    overflow: hidden;
-    touch-action: none;
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
   }
-  .svg-container svg {
-    width: 100%;
-    max-width: 500px;
-    height: auto;
-  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
 
-  .point-info {
-    background: #fff;
-    border: 1px solid #e3e3e3;
-    border-radius: 10px;
-    padding: .75rem 1rem;
-    margin: .75rem 0;
-    text-align: center;
-    font-size: .95rem;
-    min-height: 3rem;
-    transition: background .3s, border-color .3s;
-  }
-  .point-info.inside { background: #e8f5e9; border-color: var(--c-green); }
-  .point-info.outside { background: #fce4ec; border-color: var(--c-red); }
-  .point-info.on-boundary { background: #e3f2fd; border-color: var(--c-blue); }
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
 
-  .walkthrough {
-    background: #fff;
-    border: 1px solid #e3e3e3;
-    border-radius: 10px;
-    padding: 1.25rem;
-    margin: 1rem 0;
-  }
-  .step {
-    display: none;
-    animation: fadeIn .4s ease;
-  }
-  .step.active { display: block; }
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, var(--c-blue) 0 7px, transparent 7px 11px); }
+  .legend > span > i.gdash { height: 2px; background: repeating-linear-gradient(90deg, #888 0 5px, transparent 5px 9px); }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.hatch { width: 18px; height: 14px; border-radius: 2px; border: 1px solid #f0c9a4; background: repeating-linear-gradient(45deg, var(--c-orange) 0 1.5px, #fdf1e6 1.5px 5px); }
+  .ok-line { color: var(--c-green); font-weight: 600; }
+  .pt-line { color: var(--c-purple); font-weight: 600; }
+  .ng-line { color: var(--c-red); font-weight: 600; }
+  .nw { white-space: nowrap; }
+
   @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-
-  .step-indicator {
-    text-align: center;
-    color: var(--muted);
-    font-size: .85rem;
-    margin-bottom: .5rem;
-  }
-
-  .controls-row {
-    display: flex;
-    justify-content: center;
-    gap: .75rem;
-    margin-top: 1rem;
-  }
-  .controls-row button {
-    padding: .5rem 1.5rem;
-    border: 2px solid var(--accent);
-    border-radius: 8px;
-    background: #fff;
-    color: var(--accent);
-    font-size: .95rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all .2s;
-  }
-  .controls-row button:disabled {
-    opacity: .4;
-    cursor: default;
-  }
-  .controls-row button.primary {
-    background: var(--accent);
-    color: #fff;
-  }
-
-  .note {
-    background: #fffde7;
-    border-left: 4px solid var(--c-orange);
-    border-radius: 0 10px 10px 0;
-    padding: .75rem 1rem;
-    margin: 1rem 0;
-    font-size: .9rem;
-  }
-
-  .answer-box {
-    background: #e8f5e9;
-    border: 2px solid var(--c-green);
-    border-radius: 10px;
-    padding: 1rem;
-    margin: .75rem 0;
-    text-align: center;
-    font-size: 1.1rem;
-    display: none;
-    animation: fadeIn .5s ease;
-  }
-  .answer-box.show { display: block; }
 </style>
 </head>
 <body>
 <main>
-  <h1>領域から不等式を読み取る</h1>
-  <p class="subtitle">塗られた領域を見て、対応する不等式を書けるようになろう</p>
+  <h1>円の内部・外部を表す不等式</h1>
+  <p class="subtitle" id="subtitle"></p>
 
-  <h2>読み取りの手順</h2>
-  <div class="concept-card" id="method-card" style="margin:1rem 0;background:#eef4ff;border:1.5px solid var(--accent);border-radius:10px;padding:.75rem 1rem;"></div>
+  <h2>基本の考え方</h2>
+  <p id="p-ex"></p>
+  <div class="formula-box" id="f-ex"></div>
+  <p id="p-rule"></p>
+  <div class="formula-box" id="f-rule"></div>
+  <p id="p-bd"></p>
+  <div class="table-wrap"><table class="compare-table" id="sign-table"></table></div>
 
-  <div class="note" id="note-boundary"></div>
-
-  <h2>例題</h2>
-  <p>次の領域を表す不等式を求めよ。</p>
-
-  <div class="tabs" id="main-tabs">
-    <button class="tab-btn active" data-tab="0">問題 1</button>
-    <button class="tab-btn" data-tab="1">問題 2</button>
-    <button class="tab-btn" data-tab="2">問題 3</button>
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+  <div class="prob-figs">
+    <div class="svg-container fig-static"><svg id="fig1" viewBox="0 0 300 232" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <div class="svg-container fig-static"><svg id="fig2" viewBox="0 0 300 232" xmlns="http://www.w3.org/2000/svg"></svg></div>
   </div>
 
-  <div class="svg-container" id="graph-container">
-    <svg id="coord-svg" viewBox="0 0 500 500" xmlns="http://www.w3.org/2000/svg"></svg>
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
   </div>
 
-  <div class="point-info" id="point-info">テスト点をドラッグして、領域内か確認しよう</div>
-
-  <div class="walkthrough" id="walkthrough">
-    <div class="step-indicator" id="step-indicator"></div>
-    <div id="steps-container"></div>
-    <div class="controls-row">
-      <button id="btn-prev" disabled>前へ</button>
-      <button id="btn-next" class="primary">次へ</button>
-    </div>
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
   </div>
+  <p id="mode-desc"></p>
+  <p id="common-desc"></p>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-p"></button>
+    <button class="btn" id="anim-c">境界の円をかく</button>
+  </div>
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 430" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
 
-  <div class="answer-box" id="answer-box"></div>
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
 </main>
-
 <script>
 function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
 function T(l){return katex.renderToString(l,{throwOnError:false});}
+const $=id=>document.getElementById(id);
+// $...$ becomes KaTeX; a formula is kept on one line with an opening bracket before it or punctuation after it
+function md(s){ return s.replace(/([（「]?)\$([^$]+)\$([。、，．）」]?)/g,(_,a,x,p)=>(a||p)?'<span class="nw">'+a+T('{'+x+'}')+p+'</span>':T('{'+x+'}')); }
+const W=600,H=430,mL=40,PW=520,TT=12,TH=406,HOLD=900,T1=1700;
+// coordinates of P are kept as integers in units of 0.01, so every square below is an exact decimal
+const CASES={
+  1:{ A:0, B:0, R2:5, rt:'\\sqrt{5}', U:52, V:[0,0], out:true, incl:false, ray:[2,1], K:160, P0:[300,150], th0:0,
+      eq:'x^2+y^2=5', ineq:'x^2+y^2>5', lhs:'x^2+y^2', dist:'\\mathrm{OP}', cen:'\\mathrm{O}', start:'点 $(\\sqrt{5},\\,0)$',
+      desc:'(1) の図です。境界の円は原点 $\\mathrm{O}$ を中心とし、$x$ 軸・$y$ 軸と $\\pm\\sqrt{5}$ で交わるので、半径は $\\sqrt{5}$ です。斜線部分は円の外部で、境界線は含みません（この図では境界線を破線でかいています）。左のボタンでは、点 $\\mathrm{P}$ が点 $(2,\\,1)$ の向きに動きます。',
+      note:'境界の円の上の点、例えば $(2,\\,1)$ では $x^2+y^2=2^2+1^2=5$ となり、$x^2+y^2>5$ は成り立ちません。境界線を含まないことが、等号のない不等号 $>$ に表れています。' },
+  2:{ A:200, B:300, R2:13, rt:'\\sqrt{13}', U:48, V:[2,2.8], out:false, incl:true, ray:[-2,-3], K:130, P0:[400,400], th0:Math.atan2(-3,-2),
+      eq:'(x-2)^2+(y-3)^2=13', ineq:'(x-2)^2+(y-3)^2\\leqq 13', lhs:'(x-2)^2+(y-3)^2', dist:'\\mathrm{CP}', cen:'\\mathrm{C}', start:'原点 $\\mathrm{O}$',
+      desc:'(2) の図です。境界の円は点 $\\mathrm{C}(2,\\,3)$ を中心とし、原点 $\\mathrm{O}$ を通ります。斜線部分は円の内部で、境界線を含みます（実線）。左のボタンでは、点 $\\mathrm{P}$ が原点 $\\mathrm{O}$ の向きに動き、$\\mathrm{O}$ を通るときに少し止まります。',
+      note:'原点 $\\mathrm{O}$ は境界の円の上の点で、$(0-2)^2+(0-3)^2=13$ です。境界線を含むので、$\\mathrm{O}$ のような円周上の点も斜線部分に入るように、等号のついた $\\leqq$ を使います。' }
+};
+let mode=1, C=CASES[1], PX=300, PY=150, cu=1, pAnim=null, cAnim=null, BPTS=[], BOX=[], legendKey=null, calcKey=null;
+function ease(p){ return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+// exact decimal N / 10^k
+function dec(N,k){
+  const a=String(Math.abs(N)).padStart(k+1,'0');
+  let s=(a.slice(0,a.length-k)+'.'+a.slice(a.length-k)).replace(/0+$/,'').replace(/\.$/,'');
+  return s==='0'?'0':(N<0?'-':'')+s;
+}
+function sqv(N){ return (N<0?'('+dec(N,2)+')':dec(N,2))+'^2'; }
+function px(x){ return mL+PW/2+(x-C.V[0])*C.U; } function py(y){ return TT+TH/2-(y-C.V[1])*C.U; }
+function sc(p){ return [px(p[0]),py(p[1])]; }
+function stat(){
+  const N=(PX-C.A)*(PX-C.A)+(PY-C.B)*(PY-C.B), M=C.R2*10000, cmp=Math.sign(N-M);
+  const ok=C.out ? (cmp>0||(C.incl&&cmp===0)) : (cmp<0||(C.incl&&cmp===0));
+  return {N,cmp,ok};
+}
+function init(){
+  $('subtitle').innerHTML=md('図の斜線部分から、境界の円の中心と半径、内部か外部か、境界線を含むかを読み取り、不等式で表しましょう。');
+  $('p-ex').innerHTML=md('例えば、円 $(x+3)^2+(y-4)^2=10$ は点 $\\mathrm{C}(-3,\\,4)$ を中心とする半径 $\\sqrt{10}$ の円です。その内部の点 $\\mathrm{P}(x,\\,y)$ は $\\mathrm{CP}<\\sqrt{10}$ を満たすので、次のように円の内部を表す不等式が得られます。');
+  tex('\\begin{gathered}\\mathrm{CP}<\\sqrt{10} \\;\\text{ すなわち }\\; \\mathrm{CP}^2<10 \\;\\text{ より }\\; (x+3)^2+(y-4)^2<10\\\\ \\text{同様にして、円の外部は }\\; (x+3)^2+(y-4)^2>10\\end{gathered}', $('f-ex'), true);
+  $('p-rule').innerHTML=md('一般に、円 $(x-a)^2+(y-b)^2=r^2$ について、次のことが分かります。');
+  tex('\\begin{aligned}&(x-a)^2+(y-b)^2<r^2 \\text{ の表す領域は 円の内部}\\\\ &(x-a)^2+(y-b)^2>r^2 \\text{ の表す領域は 円の外部}\\end{aligned}', $('f-rule'), true);
+  $('p-bd').innerHTML=md('不等号が $<$ や $>$ のときは境界の円（境界線）を含まず、$\\leqq$ や $\\geqq$ のときは境界線を含みます。図から不等式を読み取るときは、① 境界の円の中心と半径、② 内部か外部か、③ 境界線を含むか、の 3 つを読み取り、次の表から不等号を選びます。');
+  $('sign-table').innerHTML='<tr><th class="rowhead"></th><th class="rowhead">境界線を含まない</th><th class="rowhead">境界線を含む</th></tr>'+
+    '<tr><td class="rowhead">円の内部</td><td>'+T('(x-a)^2+(y-b)^2<r^2')+'</td><td>'+T('(x-a)^2+(y-b)^2\\leqq r^2')+'</td></tr>'+
+    '<tr><td class="rowhead">円の外部</td><td>'+T('(x-a)^2+(y-b)^2>r^2')+'</td><td>'+T('(x-a)^2+(y-b)^2\\geqq r^2')+'</td></tr>';
+  tex('\\text{次の図の斜線部分はどのような不等式で表されるか。}', $('f-problem'), true);
+  tex('(1)\\ \\ x^2+y^2>5 \\qquad (2)\\ \\ (x-2)^2+(y-3)^2\\leqq 13', $('result-box'), true);
+  $('tab1').textContent='(1) 円の外部'; $('tab2').textContent='(2) 円の内部';
+  $('anim-p').innerHTML=T('\\mathrm{P}')+' を中心から外へ動かす';
+  $('common-desc').innerHTML=md('左のボタンでは、点 $\\mathrm{P}$ が中心から外へまっすぐ動き、境界の円の上で少し止まります。右のボタンでは、中心と円周上の 1 点から半径を決めて、コンパスで境界の円をかき直します（かき終わると斜線部分が現れます）。');
+  $('drag-hint').innerHTML=md('図の中をタップすると、点 $\\mathrm{P}$ がその位置へ動きます。$\\mathrm{P}$ の近くからはどの向きにもドラッグでき、ほかの所では横に動かし始めるとドラッグになります。上下に動かすと画面がスクロールします。座標は $0.05$ きざみで、境界の円の近くでは、座標が $0.05$ の倍数になる円周上の点に吸い付きます。');
+  drawFigs(); initWalkthrough(); setupControls(); setupDrag(); applyMode();
+}
+function fo(cx,cy,w,h,inner,col,size){
+  return '<foreignObject x="'+(cx-w/2).toFixed(1)+'" y="'+(cy-h/2).toFixed(1)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;font-size:'+size+'px;color:'+col+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(inner)+'</div></foreignObject>';
+}
+function seg(x1,y1,x2,y2,col,w,dash){ return '<line x1="'+x1.toFixed(2)+'" y1="'+y1.toFixed(2)+'" x2="'+x2.toFixed(2)+'" y2="'+y2.toFixed(2)+'" stroke="'+col+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="'+dash+'"':'')+'/>'; }
+function txt(x,y,s,col,size,anchor,bold){ return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+(anchor||'middle')+'" font-size="'+size+'"'+(bold?' font-weight="700"':'')+' fill="'+col+'" stroke="#fff" stroke-width="'+(bold?3.5:3)+'" paint-order="stroke">'+s+'</text>'; }
+function hatchDef(id){ return '<pattern id="'+id+'" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="9" fill="#fdf1e6"/><line x1="0" y1="0" x2="0" y2="9" stroke="var(--c-orange)" stroke-width="1.4"/></pattern>'; }
+function circD(cx,cy,r){ return 'M '+(cx-r).toFixed(2)+' '+cy.toFixed(2)+' a '+r.toFixed(2)+' '+r.toFixed(2)+' 0 1 0 '+(2*r).toFixed(2)+' 0 a '+r.toFixed(2)+' '+r.toFixed(2)+' 0 1 0 '+(-2*r).toFixed(2)+' 0 Z'; }
+function axes(ox,oy){
+  return seg(14,oy,284,oy,'#555',1.3)+'<polygon points="290,'+oy+' 282,'+(oy-4)+' 282,'+(oy+4)+'" fill="#555"/>'+
+         seg(ox,226,ox,12,'#555',1.3)+'<polygon points="'+ox+',6 '+(ox-4)+',14 '+(ox+4)+',14" fill="#555"/>';
+}
+// the two figures of the problem, drawn as in the question
+function drawFigs(){
+  let g='<defs>'+hatchDef('hs1')+'</defs>', ox=150, oy=116, r=Math.sqrt(5)*36;
+  g+='<path d="M 14 10 h 270 v 214 h -270 Z '+circD(ox,oy,r)+'" fill="url(#hs1)" fill-rule="evenodd"/>';
+  g+='<circle cx="'+ox+'" cy="'+oy+'" r="'+r.toFixed(2)+'" fill="none" stroke="var(--c-blue)" stroke-width="2"/>'+axes(ox,oy);
+  g+=txt(ox-10,oy+16,'O','#333',13)+fo(ox+r+18,oy+15,30,22,'\\sqrt{5}','#333',13)+fo(ox-r-20,oy+15,40,22,'-\\sqrt{5}','#333',13);
+  g+=fo(ox+18,oy-r-13,30,22,'\\sqrt{5}','#333',13)+fo(ox+22,oy+r+12,40,22,'-\\sqrt{5}','#333',13);
+  g+=fo(280,oy+14,20,22,'x','#333',14)+fo(ox-13,12,20,22,'y','#333',14);
+  g+=txt(282,30,'境界線は','#333',13,'end')+txt(282,48,'含まない','#333',13,'end')+txt(12,24,'(1)','#333',13,'start');
+  $('fig1').innerHTML=g;
+  const U=24, cx=70+2*U, cy=192-3*U, R=Math.sqrt(13)*U;
+  ox=70; oy=192;
+  g='<defs>'+hatchDef('hs2')+'</defs><path d="'+circD(cx,cy,R)+'" fill="url(#hs2)"/>';
+  g+='<circle cx="'+cx+'" cy="'+cy+'" r="'+R.toFixed(2)+'" fill="none" stroke="var(--c-blue)" stroke-width="2"/>'+axes(ox,oy);
+  g+=seg(cx,cy,cx,oy,'#555',1,'4 3')+seg(cx,cy,ox,cy,'#555',1,'4 3')+'<circle cx="'+cx+'" cy="'+cy+'" r="3" fill="#333"/>';
+  g+=txt(ox-10,oy+16,'O','#333',13)+fo(cx-4,cy-15,52,22,'(2,\\,3)','#333',13)+fo(280,oy-14,20,22,'x','#333',14)+fo(ox-13,12,20,22,'y','#333',14);
+  g+=txt(282,40,'境界線','#333',13,'end')+txt(282,58,'を含む','#333',13,'end')+txt(12,24,'(2)','#333',13,'start');
+  $('fig2').innerHTML=g;
+}
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: (1) 境界の円の中心と半径を図から読む', formula:'\\text{中心は原点 }\\mathrm{O},\\ \\text{軸と }\\pm\\sqrt{5}\\text{ で交わるから半径 }\\sqrt{5} \\qquad x^2+y^2=5' },
+    { label:'Step 2: (1) 斜線部分は円の外部。外部の点 $\\mathrm{P}(x,\\,y)$ は半径より遠い', formula:'\\mathrm{OP}>\\sqrt{5} \\;\\text{ すなわち }\\; \\mathrm{OP}^2>5' },
+    { label:'Step 3: (1) 境界線は含まないので、等号のない不等号のまま $x,\\,y$ で表す', formula:'\\mathrm{OP}^2=x^2+y^2 \\;\\text{ より }\\; x^2+y^2>5' },
+    { label:'Step 4: (2) 境界の円の中心と半径を図から読む（原点を通る）', formula:'\\text{中心 }\\mathrm{C}(2,\\,3),\\quad \\text{半径 }\\mathrm{CO}=\\sqrt{2^2+3^2}=\\sqrt{13}' },
+    { label:'Step 5: (2) 境界の円の方程式', formula:'(x-2)^2+(y-3)^2=13' },
+    { label:'Step 6: (2) 斜線部分は円の内部と境界線。点 $\\mathrm{P}(x,\\,y)$ は半径以下の距離にある', formula:'\\mathrm{CP}\\leqq\\sqrt{13} \\;\\text{ すなわち }\\; \\mathrm{CP}^2\\leqq 13' },
+    { label:'Step 7: (2) 境界線を含むので、等号のついた $\\leqq$ を使って $x,\\,y$ で表す', formula:'(x-2)^2+(y-3)^2\\leqq 13' },
+    { label:'Step 8: 図の上での意味（下の図で点 $\\mathrm{P}$ を斜線部分の点に置いて代入する）', formula:'\\begin{aligned}&(1)\\ \\ \\text{点 }(3,\\,0):\\ 3^2+0^2=9>5\\\\ &(2)\\ \\ \\text{点 }(2,\\,3):\\ (2-2)^2+(3-3)^2=0\\leqq 13\\end{aligned}' }
+  ];
+  let c=0;
+  const box=$('walkthrough'), cnt=$('counter'), pv=$('prev'), nx=$('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+'</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html; cnt.textContent=(c+1)+' / '+steps.length; pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+// boxes [x0,y0,x1,y1]
+function overlaps(b){ return BOX.some(o=>b[0]<o[2]+2&&o[0]<b[2]+2&&b[1]<o[3]+2&&o[1]<b[3]+2); }
+function hitsCircle(b,cen,R,gap){
+  const nx=Math.max(b[0]-cen[0],0,cen[0]-b[2]), ny=Math.max(b[1]-cen[1],0,cen[1]-b[3]);
+  const fx=Math.max(Math.abs(b[0]-cen[0]),Math.abs(b[2]-cen[0])), fy=Math.max(Math.abs(b[1]-cen[1]),Math.abs(b[3]-cen[1]));
+  return Math.hypot(nx,ny)<R+gap && Math.hypot(fx,fy)>R-gap;
+}
+function outside(b){ return b[0]<mL+2||b[2]>mL+PW-2||b[1]<TT+2||b[3]>TT+TH-2; }
+function draw(){
+  const U=C.U, cen=sc([C.A/100,C.B/100]), R=Math.sqrt(C.R2)*U, O=sc([0,0]), P=sc([PX/100,PY/100]), st=stat(), done=cu>=1;
+  const xmin=C.V[0]-PW/2/U, xmax=C.V[0]+PW/2/U, ymin=C.V[1]-TH/2/U, ymax=C.V[1]+TH/2/U;
+  BOX=[]; let CE=null;
+  let g='<defs>'+hatchDef('hm')+'<clipPath id="cm"><rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'"/></clipPath></defs>';
+  g+='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  for(let i=Math.ceil(xmin);i<=xmax;i++) g+=seg(px(i),TT,px(i),TT+TH,'#eee',1);
+  for(let j=Math.ceil(ymin);j<=ymax;j++) g+=seg(mL,py(j),mL+PW,py(j),'#eee',1);
+  if(done){ const rg=(C.out?'M '+mL+' '+TT+' h '+PW+' v '+TH+' h '+(-PW)+' Z ':'')+circD(cen[0],cen[1],R);
+    g+='<path d="'+rg+'" fill="#fdf1e6" fill-rule="evenodd" clip-path="url(#cm)"/><path d="'+rg+'" fill="url(#hm)" fill-rule="evenodd" clip-path="url(#cm)"/>'; }
+  g+=seg(mL,O[1],mL+PW,O[1],'#999',1.5)+seg(O[0],TT,O[0],TT+TH,'#999',1.5);
+  if(mode===2) g+=seg(cen[0],cen[1],cen[0],O[1],'#888',1.2,'5 4')+seg(cen[0],cen[1],O[0],cen[1],'#888',1.2,'5 4');
+  const dash=C.incl?'':' stroke-dasharray="9 6"';
+  if(done) g+='<circle cx="'+cen[0].toFixed(2)+'" cy="'+cen[1].toFixed(2)+'" r="'+R.toFixed(2)+'" fill="none" stroke="var(--c-blue)" stroke-width="2.5"'+dash+'/>';
+  else{
+    // compass: the arc drawn so far and the radius that sweeps it
+    const n=Math.max(1,Math.ceil(120*cu)); let d='';
+    for(let k=0;k<=n;k++){ const th=C.th0+2*Math.PI*cu*k/n; d+=(k?' L ':'M ')+(cen[0]+R*Math.cos(th)).toFixed(2)+' '+(cen[1]-R*Math.sin(th)).toFixed(2); }
+    g+='<path d="'+d+'" fill="none" stroke="var(--c-blue)" stroke-width="2.5"'+dash+'/>';
+    const th=C.th0+2*Math.PI*cu, E=[cen[0]+R*Math.cos(th),cen[1]-R*Math.sin(th)], S=[cen[0]+R*Math.cos(C.th0),cen[1]-R*Math.sin(C.th0)]; CE=E;
+    g+=seg(cen[0],cen[1],E[0],E[1],'var(--c-purple)',2.5)+'<circle cx="'+S[0].toFixed(2)+'" cy="'+S[1].toFixed(2)+'" r="4" fill="var(--c-purple)"/>';
+    g+='<circle cx="'+E[0].toFixed(2)+'" cy="'+E[1].toFixed(2)+'" r="5" fill="#fff" stroke="var(--c-purple)" stroke-width="2.5"/>';
+    const m=[(cen[0]+E[0])/2+18*Math.sin(th),(cen[1]+E[1])/2+18*Math.cos(th)];
+    g+=fo(m[0],m[1],46,28,C.rt,'var(--c-purple)',15); BOX.push([m[0]-17,m[1]-12,m[0]+17,m[1]+12]);
+  }
+  g+='<circle cx="'+cen[0].toFixed(2)+'" cy="'+cen[1].toFixed(2)+'" r="3.5" fill="#555"/>';
+  // values on the axes where the boundary crosses them (1), then axis names and point names
+  if(mode===1){
+    const r5=R;
+    [[O[0]+r5+21,O[1]+16,30,'\\sqrt{5}'],[O[0]-r5-25,O[1]+16,40,'-\\sqrt{5}'],[O[0]+19,O[1]-r5-16,30,'\\sqrt{5}'],[O[0]+24,O[1]+r5+16,40,'-\\sqrt{5}']].forEach(a=>{
+      g+=fo(a[0],a[1],a[2],24,a[3],'#555',14); BOX.push([a[0]-a[2]/2+3,a[1]-10,a[0]+a[2]/2-3,a[1]+10]); });
+  }
+  const xn=[mL+PW-12,O[1]-14], yn=[O[0]+14,TT+13];
+  g+=fo(xn[0],xn[1],22,24,'x','#999',14)+fo(yn[0],yn[1],22,24,'y','#999',14);
+  BOX.push([xn[0]-8,xn[1]-10,xn[0]+8,xn[1]+10],[yn[0]-8,yn[1]-10,yn[0]+8,yn[1]+10]);
+  const nearP=b=>{ const x=Math.max(b[0],Math.min(P[0],b[2])), y=Math.max(b[1],Math.min(P[1],b[3])); return Math.hypot(x-P[0],y-P[1])<11; };
+  // the dashed segment from the centre to P, and the sweeping radius of the compass, must not run through a name
+  const onSeg=(b,Q)=>{ for(let i=0;i<=60;i++){ const x=cen[0]+(Q[0]-cen[0])*i/60, y=cen[1]+(Q[1]-cen[1])*i/60; if(x>b[0]-3&&x<b[2]+3&&y>b[1]-3&&y<b[3]+3) return true; } return false; };
+  const onCP=b=>onSeg(b,P)||(CE!==null&&onSeg(b,CE));
+  const putName=(pt,cands,name)=>{
+    let best=null, bc=Infinity;
+    cands.forEach((c,ci)=>{ const b=[pt[0]+c[0]-6,pt[1]+c[1]-12,pt[0]+c[0]+6,pt[1]+c[1]+2];
+      const k=(outside(b)?20:0)+(overlaps(b)?10:0)+(onCP(b)?6:0)+(nearP(b)?3:0)+ci*0.01; if(k<bc){ bc=k; best=b; } });
+    BOX.push(best); g+=txt((best[0]+best[2])/2,best[3]-1,name,'#555',14,'middle',true);
+  };
+  if(mode===1) putName(O,[[-11,17],[-11,-7],[11,17],[11,-7]],'O');
+  else{ putName(O,[[-11,17],[-22,14],[9,31],[-13,-8]],'O'); putName(cen,[[11,-8],[-11,-8],[12,18],[-12,18]],'C'); }
+  // the label of P is placed before the ticks, so the numbers give way to it
+  const col=st.ok?'var(--c-green)':'var(--c-red)', dd=Math.hypot(P[0]-cen[0],P[1]-cen[1]), ring=st.cmp===0?18:9;
+  const a0=dd>1?Math.atan2(P[1]-cen[1],P[0]-cen[0]):-Math.PI/4, rr=st.cmp===0?20:16;
+  let pb=null, pc=Infinity;
+  [0,1,-1,2,-2,3,-3,4].forEach((k,ki)=>[0,8,16].forEach((dr,ri)=>{ const a=a0+k*Math.PI/4, q=[P[0]+(rr+dr)*Math.cos(a),P[1]+(rr+dr)*Math.sin(a)], b=[q[0]-6,q[1]-9,q[0]+6,q[1]+9];
+    const c=(overlaps(b)?10:0)+(outside(b)?20:0)+(hitsCircle(b,cen,R,2)?4:0)+((dd>1&&onSeg(b,P))||(CE!==null&&onSeg(b,CE))?3:0)+ki*0.1+ri*0.6; if(c<pc){ pc=c; pb=b; } }));
+  BOX.push(pb);
+  // integer ticks: below (left of) the axis, else the other side, else left out
+  const offP=b=>{ const x=Math.max(b[0],Math.min(P[0],b[2])), y=Math.max(b[1],Math.min(P[1],b[3])); return Math.hypot(x-P[0],y-P[1])>ring; };
+  const free=b=>!overlaps(b)&&!hitsCircle(b,cen,R,3)&&!outside(b)&&offP(b)&&!(CE!==null&&onSeg(b,CE));
+  for(let i=Math.ceil(xmin+0.4);i<=xmax-0.4;i++){ if(i===0) continue; const X=px(i), w=i<0?14:8;
+    for(const y of [O[1]+16,O[1]-6]){ const b=[X-w/2,y-10,X+w/2,y+1]; if(free(b)){ g+=txt(X,y,String(i).replace('-','−'),'#aaa',11); BOX.push(b); break; } } }
+  for(let j=Math.ceil(ymin+0.4);j<=ymax-0.4;j++){ if(j===0) continue; const Y=py(j), w=j<0?14:8;
+    const L=[O[0]-8-w,Y-6,O[0]-8,Y+6], Rt=[O[0]+8,Y-6,O[0]+8+w,Y+6];
+    if(free(L)){ g+=txt(O[0]-8,Y+4,String(j).replace('-','−'),'#aaa',11,'end'); BOX.push(L); }
+    else if(free(Rt)){ g+=txt(O[0]+8,Y+4,String(j).replace('-','−'),'#aaa',11,'start'); BOX.push(Rt); } }
+  // the point P last, on top of the numbers
+  if(dd>1) g+=seg(cen[0],cen[1],P[0],P[1],'#777',1.8,'6 4');
+  if(st.cmp===0) g+='<circle cx="'+P[0].toFixed(2)+'" cy="'+P[1].toFixed(2)+'" r="9" fill="none" stroke="'+col+'" stroke-width="2"><animate attributeName="r" values="9;17;9" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.8;0;0.8" dur="1.4s" repeatCount="indefinite"/></circle>';
+  g+='<circle cx="'+P[0].toFixed(2)+'" cy="'+P[1].toFixed(2)+'" r="6.5" fill="'+col+'" stroke="#fff" stroke-width="2"/>';
+  g+=txt((pb[0]+pb[2])/2,pb[3]-3,'P',col,15,'middle',true);
+  $('graph').innerHTML=g;
+  updateLegend(st,done); updateCalc(st,done);
+}
+function updateLegend(st,done){
+  const key=mode+'|'+st.ok+'|'+done; if(key===legendKey) return; legendKey=key;
+  const it=(sw,s)=>'<span>'+sw+'<span>'+md(s)+'</span></span>';
+  let h='';
+  if(done) h+=it('<b class="hatch"></b>','斜線部分（$'+C.ineq+'$ の表す領域）');
+  h+=it(C.incl?'<i style="background:var(--c-blue)"></i>':'<i class="dash"></i>','境界の円 $'+C.eq+'$（'+(C.incl?'含む・実線':'含まない・破線')+'）');
+  h+=it('<b class="dot" style="background:#555"></b>','中心 $'+C.cen+(mode===2?'(2,\\,3)':'')+'$');
+  if(mode===2) h+=it('<i class="gdash"></i>','中心の座標を読む線');
+  if(!done) h+=it('<i style="background:var(--c-purple)"></i>','コンパスの半径（長さ $'+C.rt+'$）');
+  h+=it('<b class="dot" style="background:'+(st.ok?'var(--c-green)':'var(--c-red)')+'"></b>','点 $\\mathrm{P}$：'+(st.ok?'不等式を満たす（斜線部分にある）':'不等式を満たさない（斜線部分にない）'));
+  $('legend').innerHTML=h;
+}
+function updateCalc(st,done){
+  const key=mode+'|'+PX+'|'+PY+'|'+done; if(key===calcKey) return; calcKey=key;
+  const L=s=>'<div>'+s+'</div>', x=dec(PX,2), y=dec(PY,2), val=dec(st.N,4), r2=String(C.R2), d=C.dist;
+  let h='';
+  if(!done) h+='<div class="pt-line">'+md('境界の円をかいています。中心 $'+C.cen+'$ から'+C.start+'までの長さ $'+C.rt+'$ を半径にします。')+'</div>';
+  h+=L(md('いまの点は $\\mathrm{P}('+x+',\\,'+y+')$ です。'));
+  const sub=mode===1 ? sqv(PX)+'+'+sqv(PY) : '('+x+'-2)^2+('+y+'-3)^2='+sqv(PX-200)+'+'+sqv(PY-300);
+  h+=L(T(d+'^2='+C.lhs+'='+sub+'='+val));
+  let v;
+  const pos=st.cmp<0?'内部':'外部', rel=st.cmp<0?'<':'>';
+  if(st.cmp===0) v='$'+d+'^2='+r2+'$ なので $'+d+'='+C.rt+'$ です。点 $\\mathrm{P}$ は境界の円の上にあります。'+(C.incl?'境界線を含むので、等号のついた不等式 $'+C.ineq+'$ を満たします。':'境界線は含まないので、等号のない不等式 $'+C.ineq+'$ を満たしません。');
+  else v='$'+val+rel+r2+'$ なので $'+d+rel+C.rt+'$ です。点 $\\mathrm{P}$ は円の'+pos+'にあり、斜線部分に入って'+(st.ok?'います。':'いません。')+'不等式 $'+C.ineq+'$ を満たし'+(st.ok?'ます。':'ません。');
+  h+='<div class="'+(st.ok?'ok-line':'ng-line')+'">'+md(v)+'</div>';
+  $('live-calc').innerHTML=h;
+}
+function setP(X,Y){
+  const U=C.U, lo=k=>Math.ceil((C.V[k]-(k?TH:PW)/2/U+0.15)*20)*5, hi=k=>Math.floor((C.V[k]+(k?TH:PW)/2/U-0.15)*20)*5;
+  PX=Math.max(lo(0),Math.min(hi(0),X)); PY=Math.max(lo(1),Math.min(hi(1),Y));
+}
+function stopAll(){
+  if(pAnim){ cancelAnimationFrame(pAnim); pAnim=null; }
+  if(cAnim){ cancelAnimationFrame(cAnim); cAnim=null; }
+  cu=1;
+}
+// P runs from the centre along a ray through a lattice point of the boundary (k=100) and pauses there
+function sweepP(){
+  stopAll();
+  const T2=T1*(C.K-100)/100; let t0=null, lastK=-1;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const t=ts-t0; let k, end=false;
+    if(t<T1) k=Math.round(100*t/T1);
+    else if(t<T1+HOLD) k=100;
+    else{ const q=Math.min(1,(t-T1-HOLD)/T2); k=100+Math.round((C.K-100)*q); end=q>=1; }
+    pAnim=end?null:requestAnimationFrame(frame);
+    if(k!==lastK||end){ lastK=k; setP(C.A+C.ray[0]*k,C.B+C.ray[1]*k); draw(); }
+  }
+  pAnim=requestAnimationFrame(frame);
+}
+function sweepC(){
+  stopAll(); cu=0; let t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const pr=Math.min(1,(ts-t0)/2600);
+    cu=pr<1?ease(pr):1; cAnim=pr<1?requestAnimationFrame(frame):null; draw();
+  }
+  cAnim=requestAnimationFrame(frame); draw();
+}
+// lattice points (multiples of 0.05) on the boundary, for snapping
+function boundaryPts(){
+  BPTS=[];
+  const U=C.U, x0=Math.ceil((C.V[0]-PW/2/U)*20)*5, x1=Math.floor((C.V[0]+PW/2/U)*20)*5, M=C.R2*10000;
+  for(let X=x0;X<=x1;X+=5){
+    const d=M-(X-C.A)*(X-C.A); if(d<0) continue;
+    const s=Math.round(Math.sqrt(d)); if(s*s!==d) continue;
+    [C.B+s,C.B-s].forEach((Y,i)=>{ if((i===0||s>0)&&Y%5===0) BPTS.push([X,Y]); });
+  }
+}
+function applyMode(){
+  stopAll(); C=CASES[mode]; legendKey=null; calcKey=null;
+  for(let i=1;i<=2;i++) $('tab'+i).classList.toggle('active',mode===i);
+  $('mode-desc').innerHTML=md(C.desc); $('note-box').innerHTML=md(C.note);
+  boundaryPts(); setP(C.P0[0],C.P0[1]); draw();
+}
+function setupControls(){
+  $('anim-p').addEventListener('click',sweepP);
+  $('anim-c').addEventListener('click',sweepC);
+  for(let i=1;i<=2;i++) $('tab'+i).addEventListener('click',()=>{ mode=i; applyMode(); });
+}
+function setupDrag(){
+  const svg=$('graph'), wrap=$('svg-wrap'), GRAB=40;
+  let dragging=false, lastTouch=0, tp=null;
+  function toS(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  function apply(cx,cy){
+    const [sX,sY]=toS(cx,cy);
+    let best=null, bd=12;
+    BPTS.forEach(p=>{ const q=sc([p[0]/100,p[1]/100]), e=Math.hypot(q[0]-sX,q[1]-sY); if(e<bd){ bd=e; best=p; } });
+    if(best) setP(best[0],best[1]);
+    else setP(Math.round((C.V[0]+(sX-mL-PW/2)/C.U)*20)*5, Math.round((C.V[1]-(sY-TT-TH/2)/C.U)*20)*5);
+    draw();
+  }
+  // near (touch only): grab at once only within GRAB of P; elsewhere a touch scrolls, or drags when it starts sideways, or moves P on a tap
+  function startDrag(cx,cy,near){
+    const [sX,sY]=toS(cx,cy); if(sX<mL||sX>mL+PW||sY<TT||sY>TT+TH) return;
+    if(near){ const q=sc([PX/100,PY/100]); if(Math.hypot(sX-q[0],sY-q[1])>GRAB) return; }
+    stopAll(); dragging=true; apply(cx,cy);
+  }
+  function moveDrag(cx,cy){ if(dragging) apply(cx,cy); }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  wrap.addEventListener('touchstart',e=>{
+    lastTouch=Date.now(); if(e.touches.length!==1){ tp=null; endDrag(); return; }
+    const t=e.touches[0]; tp={x:t.clientX,y:t.clientY,dir:''}; startDrag(t.clientX,t.clientY,true);
+    if(dragging){ tp.dir='g'; if(e.cancelable) e.preventDefault(); }
+  },{passive:false});
+  wrap.addEventListener('touchmove',e=>{
+    if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir!=='v'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); }
+  },{passive:false});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
 if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
   if(window.katex)init();
   else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
 });
-
-function init(){
-  document.getElementById('method-card').innerHTML =
-    '<b>手順</b><br>' +
-    '1. 境界の図形（円・直線）の方程式を確認する<br>' +
-    '2. 領域が内部か外部か（上側か下側か）を判定する<br>' +
-    '3. 境界線が実線（含む：' + T('\\le, \\ge') + '）か破線（含まない：' + T('<, >') + '）かを確認する<br>' +
-    '4. 不等式を書く';
-
-  document.getElementById('note-boundary').innerHTML =
-    '<b>ポイント：</b>境界が<b>実線</b>なら等号を含む（' + T('\\le') + ' や ' + T('\\ge') + '）、<b>破線</b>なら等号を含まない（' + T('<') + ' や ' + T('>') + '）。';
-
-  var SVG_NS = 'http://www.w3.org/2000/svg';
-  var W = 500, H = 500, margin = 40;
-  var xMin = -5, xMax = 5, yMin = -5, yMax = 5;
-
-  function toX(x){ return margin + (x - xMin)/(xMax - xMin)*(W-2*margin); }
-  function toY(y){ return H - margin - (y - yMin)/(yMax - yMin)*(H-2*margin); }
-  function fromX(sx){ return xMin + (sx - margin)/(W-2*margin)*(xMax - xMin); }
-  function fromY(sy){ return yMax - (sy - margin)/(H-2*margin)*(yMax - yMin); }
-
-  function createEl(tag, attrs){
-    var el = document.createElementNS(SVG_NS, tag);
-    for(var k in attrs) el.setAttribute(k, attrs[k]);
-    return el;
-  }
-
-  function drawGrid(svg){
-    for(var x = xMin; x <= xMax; x++){
-      svg.appendChild(createEl('line',{x1:toX(x),y1:margin,x2:toX(x),y2:H-margin,stroke:'#e0e0e0','stroke-width':1}));
-    }
-    for(var y = yMin; y <= yMax; y++){
-      svg.appendChild(createEl('line',{x1:margin,y1:toY(y),x2:W-margin,y2:toY(y),stroke:'#e0e0e0','stroke-width':1}));
-    }
-    svg.appendChild(createEl('line',{x1:margin,y1:toY(0),x2:W-margin,y2:toY(0),stroke:'#333','stroke-width':2}));
-    svg.appendChild(createEl('line',{x1:toX(0),y1:margin,x2:toX(0),y2:H-margin,stroke:'#333','stroke-width':2}));
-    // Arrows
-    var ax = W - margin;
-    svg.appendChild(createEl('polygon',{points:(ax-6)+','+(toY(0)-4)+' '+ax+','+toY(0)+' '+(ax-6)+','+(toY(0)+4),fill:'#333'}));
-    svg.appendChild(createEl('polygon',{points:(toX(0)-4)+','+(margin+6)+' '+toX(0)+','+margin+' '+(toX(0)+4)+','+(margin+6),fill:'#333'}));
-    var xl = document.createElementNS(SVG_NS,'foreignObject');
-    xl.setAttribute('x', Math.min(ax+2, W-26));
-    xl.setAttribute('y', toY(0)-12);
-    xl.setAttribute('width', '24');
-    xl.setAttribute('height', '24');
-    xl.innerHTML = '<div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#333">'+T('x')+'</div>';
-    svg.appendChild(xl);
-    var yl = document.createElementNS(SVG_NS,'foreignObject');
-    yl.setAttribute('x', toX(0)+6);
-    yl.setAttribute('y', Math.max(margin-18, 2));
-    yl.setAttribute('width', '24');
-    yl.setAttribute('height', '24');
-    yl.innerHTML = '<div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#333">'+T('y')+'</div>';
-    svg.appendChild(yl);
-    for(var x = xMin; x <= xMax; x++){
-      if(x===0) continue;
-      var t = createEl('text',{x:toX(x),y:toY(0)+18,'text-anchor':'middle','font-size':'11',fill:'#888'});
-      t.textContent = x; svg.appendChild(t);
-    }
-    for(var y = yMin; y <= yMax; y++){
-      if(y===0) continue;
-      var t = createEl('text',{x:toX(0)-12,y:toY(y)+4,'text-anchor':'end','font-size':'11',fill:'#888'});
-      t.textContent = y; svg.appendChild(t);
-    }
-    var o = createEl('text',{x:toX(0)-8,y:toY(0)+16,'font-size':'11',fill:'#888'}); o.textContent='O'; svg.appendChild(o);
-  }
-
-  // Tab definitions
-  var problems = [
-    {
-      title: '問題 1：円の内部（境界含む）',
-      answer: 'x^2 + y^2 \\le 4',
-      answerText: '答え',
-      // circle x²+y²=4, center (0,0), r=2, interior, boundary included (solid)
-      ca: 0, cb: 0, r: 2, r2: 4,
-      boundaryStyle: 'solid', // solid = included
-      regionType: 'interior',
-      testFn: function(x,y){ return x*x + y*y <= 4.01; },
-      steps: [
-        '塗られた領域を観察します。原点を中心とする円の<b>内部</b>が塗られています。',
-        '円の方程式を確認します。中心 ' + T('(0,0)') + '、半径 ' + T('2') + ' なので：<br>' + T('x^2 + y^2 = 4'),
-        '境界線は<b>実線</b>です。境界を<b>含む</b>ことを意味します。',
-        '内部かつ境界含む → 不等式は ' + T('\\le') + ' を使います。'
-      ]
-    },
-    {
-      title: '問題 2：円の外部（境界含まない）',
-      answer: '(x-2)^2 + (y+1)^2 > 1',
-      answerText: '答え',
-      ca: 2, cb: -1, r: 1, r2: 1,
-      boundaryStyle: 'dashed',
-      regionType: 'exterior',
-      testFn: function(x,y){ return (x-2)*(x-2) + (y+1)*(y+1) > 1.01; },
-      steps: [
-        '塗られた領域を観察します。ある円の<b>外部</b>が塗られています。',
-        '円の中心と半径を読み取ります。中心 ' + T('(2, -1)') + '、半径 ' + T('1') + ' なので：<br>' + T('(x-2)^2 + (y+1)^2 = 1'),
-        '境界線は<b>破線</b>です。境界を<b>含まない</b>ことを意味します。',
-        '外部かつ境界含まない → 不等式は ' + T('>') + ' を使います。'
-      ]
-    },
-    {
-      title: '問題 3：環状領域（2つの円の間）',
-      answer: '1 < x^2 + y^2 < 4',
-      answerText: '答え',
-      // annulus: 1 < x²+y² < 4
-      ca: 0, cb: 0, r: 2, r2: 4, rInner: 1, r2Inner: 1,
-      boundaryStyle: 'dashed',
-      regionType: 'annulus',
-      testFn: function(x,y){ var d2=x*x+y*y; return d2 > 1.01 && d2 < 3.99; },
-      steps: [
-        '塗られた領域を観察します。原点中心の<b>2つの円の間</b>（環状領域）が塗られています。',
-        '外側の円：半径 ' + T('2') + ' → ' + T('x^2+y^2=4') + '<br>内側の円：半径 ' + T('1') + ' → ' + T('x^2+y^2=1'),
-        '両方の境界線が<b>破線</b>なので、どちらの境界も<b>含みません</b>。',
-        '内側の円の外部 かつ 外側の円の内部なので、連立不等式で表せます。<br>これを1つにまとめると：'
-      ]
-    }
-  ];
-
-  var currentTab = 0, currentStep = 0;
-  var testPX = 1, testPY = 0.5;
-  var svg = document.getElementById('coord-svg');
-
-  function drawScene(){
-    svg.innerHTML = '';
-    drawGrid(svg);
-
-    var defs = createEl('defs',{});
-    var clip = createEl('clipPath',{id:'gClip'});
-    clip.appendChild(createEl('rect',{x:margin,y:margin,width:W-2*margin,height:H-2*margin}));
-    defs.appendChild(clip);
-    svg.appendChild(defs);
-
-    var g = createEl('g',{'clip-path':'url(#gClip)'});
-    var p = problems[currentTab];
-    var cx = toX(p.ca), cy = toY(p.cb);
-    var rPx = p.r / (xMax - xMin) * (W - 2*margin);
-    var dash = p.boundaryStyle === 'dashed' ? '8,5' : 'none';
-
-    // Draw region
-    if(p.regionType === 'interior'){
-      var reg = createEl('circle',{cx:cx,cy:cy,r:0,fill:'rgba(42,109,244,0.18)',stroke:'none'});
-      g.appendChild(reg);
-      // Animate
-      setTimeout(function(){
-        reg.setAttribute('r', rPx);
-        reg.style.transition = 'r .6s ease';
-      }, 100);
-      // Use CSS animation since SVG transition on r may not work
-      reg.setAttribute('r', rPx);
-      reg.style.opacity = '0';
-      reg.style.transition = 'opacity .6s ease';
-      setTimeout(function(){ reg.style.opacity = '1'; }, 100);
-    } else if(p.regionType === 'exterior'){
-      var mask = createEl('mask',{id:'regMask'});
-      mask.appendChild(createEl('rect',{x:margin,y:margin,width:W-2*margin,height:H-2*margin,fill:'white'}));
-      mask.appendChild(createEl('circle',{cx:cx,cy:cy,r:rPx,fill:'black'}));
-      defs.appendChild(mask);
-      var reg = createEl('rect',{x:margin,y:margin,width:W-2*margin,height:H-2*margin,fill:'rgba(42,109,244,0.18)',mask:'url(#regMask)'});
-      reg.style.opacity = '0';
-      reg.style.transition = 'opacity .6s ease';
-      g.appendChild(reg);
-      setTimeout(function(){ reg.style.opacity = '1'; }, 100);
-    } else if(p.regionType === 'annulus'){
-      var rInPx = p.rInner / (xMax - xMin) * (W - 2*margin);
-      // Annulus: outer circle minus inner circle
-      var mask = createEl('mask',{id:'annMask'});
-      mask.appendChild(createEl('circle',{cx:cx,cy:cy,r:rPx,fill:'white'}));
-      mask.appendChild(createEl('circle',{cx:cx,cy:cy,r:rInPx,fill:'black'}));
-      defs.appendChild(mask);
-      var reg = createEl('rect',{x:margin,y:margin,width:W-2*margin,height:H-2*margin,fill:'rgba(42,109,244,0.18)',mask:'url(#annMask)'});
-      reg.style.opacity = '0';
-      reg.style.transition = 'opacity .6s ease';
-      g.appendChild(reg);
-      setTimeout(function(){ reg.style.opacity = '1'; }, 100);
-    }
-
-    // Draw boundary circle(s)
-    if(p.regionType === 'annulus'){
-      var rInPx = p.rInner / (xMax - xMin) * (W - 2*margin);
-      g.appendChild(createEl('circle',{cx:cx,cy:cy,r:rPx,fill:'none',stroke:'var(--c-blue)','stroke-width':2.5,'stroke-dasharray':dash}));
-      g.appendChild(createEl('circle',{cx:cx,cy:cy,r:rInPx,fill:'none',stroke:'var(--c-blue)','stroke-width':2.5,'stroke-dasharray':dash}));
-      // Labels
-      var lbl1 = document.createElementNS(SVG_NS,'foreignObject');
-      lbl1.setAttribute('x', cx+rPx+5);
-      lbl1.setAttribute('y', cy-20);
-      lbl1.setAttribute('width', '60');
-      lbl1.setAttribute('height', '24');
-      lbl1.innerHTML = '<div xmlns="http://www.w3.org/1999/xhtml" style="font-size:12px;color:var(--c-blue);font-weight:bold;white-space:nowrap">'+T('r=2')+'</div>';
-      g.appendChild(lbl1);
-      var lbl2 = document.createElementNS(SVG_NS,'foreignObject');
-      lbl2.setAttribute('x', cx+rInPx+5);
-      lbl2.setAttribute('y', cy+2);
-      lbl2.setAttribute('width', '60');
-      lbl2.setAttribute('height', '24');
-      lbl2.innerHTML = '<div xmlns="http://www.w3.org/1999/xhtml" style="font-size:12px;color:var(--c-blue);font-weight:bold;white-space:nowrap">'+T('r=1')+'</div>';
-      g.appendChild(lbl2);
-    } else {
-      g.appendChild(createEl('circle',{cx:cx,cy:cy,r:rPx,fill:'none',stroke:'var(--c-blue)','stroke-width':2.5,'stroke-dasharray':dash}));
-    }
-
-    // Center dot
-    g.appendChild(createEl('circle',{cx:cx,cy:cy,r:4,fill:'var(--c-blue)'}));
-    if(p.ca !== 0 || p.cb !== 0){
-      var cLbl = createEl('text',{x:cx+8,y:cy-8,'font-size':'12',fill:'var(--c-blue)','font-weight':'bold'});
-      cLbl.textContent = 'C('+p.ca+','+p.cb+')';
-      g.appendChild(cLbl);
-    }
-
-    // Test point
-    var inside = p.testFn(testPX, testPY);
-    var tColor = inside ? 'var(--c-green)' : 'var(--c-red)';
-
-    // Distance line
-    g.appendChild(createEl('line',{x1:cx,y1:cy,x2:toX(testPX),y2:toY(testPY),stroke:tColor,'stroke-width':1.5,'stroke-dasharray':'4,3',opacity:'.5'}));
-    g.appendChild(createEl('circle',{cx:toX(testPX),cy:toY(testPY),r:12,fill:tColor,opacity:.85,stroke:'#fff','stroke-width':2}));
-    var tpL = createEl('text',{x:toX(testPX),y:toY(testPY)-16,'text-anchor':'middle','font-size':'12',fill:tColor,'font-weight':'bold',id:'tp-label'});
-    tpL.textContent = 'P('+testPX.toFixed(1)+','+testPY.toFixed(1)+')';
-    g.appendChild(tpL);
-
-    svg.appendChild(g);
-    updateInfo();
-    setupDrag();
-  }
-
-  function updateInfo(){
-    var p = problems[currentTab];
-    var d2;
-    if(p.regionType === 'annulus'){
-      d2 = testPX*testPX + testPY*testPY;
-    } else {
-      d2 = (testPX-p.ca)*(testPX-p.ca) + (testPY-p.cb)*(testPY-p.cb);
-    }
-    var d = Math.sqrt(d2);
-    var inside = p.testFn(testPX, testPY);
-    var info = document.getElementById('point-info');
-
-    var detail;
-    if(p.regionType === 'annulus'){
-      detail = T('x^2+y^2 = '+d2.toFixed(2));
-      detail += '<br>' + (inside ? '<span style="color:var(--c-green);font-weight:bold">✓ 領域内（' + T('1 < '+d2.toFixed(2)+' < 4') + '）</span>' :
-        '<span style="color:var(--c-red);font-weight:bold">✗ 領域外</span>');
-    } else {
-      var eq = p.regionType === 'interior' ? '\\le' : '>';
-      if(p.boundaryStyle === 'solid' && p.regionType === 'interior') eq = '\\le';
-      detail = 'CP = ' + d.toFixed(2) + '、r = ' + p.r;
-      detail += '<br>' + (inside ? '<span style="color:var(--c-green);font-weight:bold">✓ 領域内</span>' :
-        '<span style="color:var(--c-red);font-weight:bold">✗ 領域外</span>');
-    }
-    info.innerHTML = 'P('+testPX.toFixed(1)+', '+testPY.toFixed(1)+')　' + detail;
-    info.className = 'point-info ' + (inside ? 'inside' : 'outside');
-  }
-
-  function setupDrag(){
-    var dragging = false;
-    function getPos(e){
-      var rect = svg.getBoundingClientRect();
-      var scale = W / rect.width;
-      var cx = e.touches ? e.touches[0].clientX : e.clientX;
-      var cy = e.touches ? e.touches[0].clientY : e.clientY;
-      return { x:(cx-rect.left)*scale, y:(cy-rect.top)*scale };
-    }
-    function start(e){
-      var pos = getPos(e);
-      if(Math.hypot(pos.x - toX(testPX), pos.y - toY(testPY)) < 30){ dragging = true; e.preventDefault(); }
-    }
-    function move(e){
-      if(!dragging) return;
-      e.preventDefault();
-      var pos = getPos(e);
-      testPX = Math.round(fromX(pos.x)*2)/2;
-      testPY = Math.round(fromY(pos.y)*2)/2;
-      testPX = Math.max(xMin, Math.min(xMax, testPX));
-      testPY = Math.max(yMin, Math.min(yMax, testPY));
-      drawScene();
-    }
-    function end(){ dragging = false; }
-    svg.addEventListener('mousedown',start);
-    svg.addEventListener('mousemove',move);
-    svg.addEventListener('mouseup',end);
-    svg.addEventListener('mouseleave',end);
-    svg.addEventListener('touchstart',start,{passive:false});
-    svg.addEventListener('touchmove',move,{passive:false});
-    svg.addEventListener('touchend',end);
-  }
-
-  function renderSteps(){
-    var p = problems[currentTab];
-    var c = document.getElementById('steps-container');
-    c.innerHTML = '';
-    p.steps.forEach(function(s,i){
-      var d = document.createElement('div');
-      d.className = 'step' + (i === currentStep ? ' active' : '');
-      d.innerHTML = s;
-      c.appendChild(d);
-    });
-    document.getElementById('step-indicator').textContent = 'ステップ ' + (currentStep+1) + ' / ' + p.steps.length;
-    document.getElementById('btn-prev').disabled = currentStep === 0;
-    document.getElementById('btn-next').disabled = currentStep === p.steps.length - 1;
-
-    var ab = document.getElementById('answer-box');
-    if(currentStep === p.steps.length - 1){
-      ab.innerHTML = '<b>' + p.answerText + '：</b>' + T(p.answer);
-      ab.classList.add('show');
-    } else {
-      ab.classList.remove('show');
-    }
-  }
-
-  // Tabs
-  document.querySelectorAll('#main-tabs .tab-btn').forEach(function(btn){
-    btn.addEventListener('click',function(){
-      document.querySelectorAll('#main-tabs .tab-btn').forEach(function(b){ b.classList.remove('active'); });
-      btn.classList.add('active');
-      currentTab = parseInt(btn.getAttribute('data-tab'));
-      currentStep = 0;
-      testPX = 1; testPY = 0.5;
-      drawScene();
-      renderSteps();
-    });
-  });
-
-  document.getElementById('btn-prev').addEventListener('click',function(){
-    if(currentStep > 0){ currentStep--; renderSteps(); }
-  });
-  document.getElementById('btn-next').addEventListener('click',function(){
-    var p = problems[currentTab];
-    if(currentStep < p.steps.length - 1){ currentStep++; renderSteps(); }
-  });
-
-  drawScene();
-  renderSteps();
-}
 </script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>積分定数の決定</title>
@@ -28,7 +28,8 @@
   .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
   .formula-box .katex { font-size: 1.2rem; }
 
-  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: none; position: relative; }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .drag-pad { position: absolute; border-radius: 50%; touch-action: none; transform: translate(-50%,-50%); }
   .svg-container svg { display: block; width: 100%; height: auto; }
   /* draw() replaces the SVG contents, which would orphan a touch sequence that
      started on a child; keep hit-testing on the wrapper so the drag survives */
@@ -71,7 +72,7 @@
   .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
   .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
   .slider-row > input[type="range"] { flex: 1; min-height: 44px; }
-  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4rem; text-align: center; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
 
   .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
 
@@ -105,31 +106,32 @@
 
   <h2>動かして確かめよう</h2>
   <div class="tabs">
-    <button class="tab active" id="tab1">例で練習</button>
-    <button class="tab" id="tab2">解く問題</button>
+    <button class="tab active" id="tab1">解く問題</button>
+    <button class="tab" id="tab2">例で練習</button>
   </div>
   <p id="mode-desc"></p>
 
   <div class="slider-row">
     <label><span id="lbl-c"></span> =</label>
-    <input type="range" id="c-slider" min="-3" max="7" step="0.1" value="0">
-    <span class="slider-val" id="c-value">0</span>
+    <input type="range" id="c-slider" min="-4" max="6" step="0.1" value="-4">
+    <span class="slider-val" id="c-value"></span>
   </div>
   <div class="slider-row">
     <label><span id="lbl-x"></span> =</label>
-    <input type="range" id="x-slider" min="-1.6" max="4.6" step="0.1" value="2">
-    <span class="slider-val" id="x-value">2</span>
+    <input type="range" id="x-slider" min="-3.6" max="2.6" step="0.1" value="1.5">
+    <span class="slider-val" id="x-value"></span>
   </div>
   <div class="anim-btn-row">
-    <button class="btn" id="anim-c">C を動かす</button>
+    <button class="btn" id="anim-c"><span id="lbl-anim"></span> を動かす</button>
     <button class="btn primary" id="fit-c">条件に合わせる</button>
   </div>
 
   <div class="svg-container" id="svg-wrap">
     <svg id="graph" viewBox="0 0 600 548" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="drag-pad" id="drag-pad"></div>
   </div>
   <div class="legend" id="legend"></div>
-  <p class="drag-hint">上の図をドラッグすると、指の位置を通る曲線が選ばれます。</p>
+  <p class="drag-hint">上の図の白い丸をドラッグすると、指の位置を通る曲線が選ばれます（上下左右に動かせます）。丸から離れたところでは、横に動かし始めるとドラッグになり、タップするとその位置を通る曲線が選ばれます。<span style="white-space:nowrap">指を上下に動かすと画面がスクロールします。</span></p>
 
   <div class="live-calc" id="live-calc"></div>
   <div class="note" id="note-box"></div>
@@ -141,22 +143,14 @@
 <script>
 function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
 function T(l){return katex.renderToString(l,{throwOnError:false});}
+function md(s){return s.split('$').map((p,i)=>i%2?T(p):p).join('');}
+const vtCache={}; function VT(s){ return vtCache[s]||(vtCache[s]=T(s)); }
+function setVal(id,s){ const el=document.getElementById(id); if(el.dataset.k!==s){ el.dataset.k=s; el.innerHTML=VT(s); } }
 
 const W=600,H=548,mL=58,mR=26,PW=W-mL-mR;
-const TT=32,TH=276,BT=372,BH=148;
+const TT=32,TH=276,BT=372,BH=148,GRAB=40;
 
 const MODES=[null,
-{
-  fpTex:'x^2-3x', F0Tex:'\\dfrac{1}{3}x^3-\\dfrac{3}{2}x^2',
-  fp:x=>x*x-3*x, F0:x=>x*x*x/3-1.5*x*x,
-  x0:3, y0:-1, F0x0:-4.5,
-  F0x0Tex:'\\dfrac{1}{3}\\cdot 3^3-\\dfrac{3}{2}\\cdot 3^2',
-  Ct:3.5, CtTex:'\\dfrac{7}{2}', Cmin:-3, Cmax:7,
-  XMIN:-1.6, XMAX:4.6, YT0:-9, YT1:8.5, YB0:-3.5, YB1:8,
-  xt:2, fam:[-3,-1,1,5,7],
-  xticks:[-1,0,1,2,3,4], ytT:[-8,-4,4,8], ytB:[-2,2,4,6],
-  ansTex:'F(x)=\\dfrac{1}{3}x^3-\\dfrac{3}{2}x^2+\\dfrac{7}{2}'
-},
 {
   fpTex:'x^2+x-2', F0Tex:'\\dfrac{1}{3}x^3+\\dfrac{1}{2}x^2-2x',
   fp:x=>x*x+x-2, F0:x=>x*x*x/3+0.5*x*x-2*x,
@@ -167,14 +161,27 @@ const MODES=[null,
   xt:1.5, fam:[-4,-2,3,5],
   xticks:[-3,-2,-1,0,1,2], ytT:[-6,-3,3,6,9], ytB:[-2,2,4,6],
   ansTex:'F(x)=\\dfrac{1}{3}x^3+\\dfrac{1}{2}x^2-2x+1'
+},
+{
+  fpTex:'x^2-3x', F0Tex:'\\dfrac{1}{3}x^3-\\dfrac{3}{2}x^2',
+  fp:x=>x*x-3*x, F0:x=>x*x*x/3-1.5*x*x,
+  x0:3, y0:-1, F0x0:-4.5,
+  F0x0Tex:'\\dfrac{1}{3}\\cdot 3^3-\\dfrac{3}{2}\\cdot 3^2',
+  Ct:3.5, CtTex:'\\dfrac{7}{2}', Cmin:-3, Cmax:7,
+  XMIN:-1.6, XMAX:4.6, YT0:-9, YT1:8.5, YB0:-3.5, YB1:8,
+  xt:2, fam:[-3,-1,1,5,7],
+  xticks:[-1,0,1,2,3,4], ytT:[-8,-4,4,8], ytB:[-2,2,4,6],
+  ansTex:'F(x)=\\dfrac{1}{3}x^3-\\dfrac{3}{2}x^2+\\dfrac{7}{2}'
 }];
 
-let mode=1, cVal=0, xVal=2, animId=null;
+let mode=1, cVal=0, xVal=2, animId=null, legendKey=null;
 function M(){ return MODES[mode]; }
 
 function px(x){ const m=M(); return mL+(x-m.XMIN)/(m.XMAX-m.XMIN)*PW; }
 function pyT(y){ const m=M(); return TT+TH-(y-m.YT0)/(m.YT1-m.YT0)*TH; }
 function pyB(y){ const m=M(); return BT+BH-(y-m.YB0)/(m.YB1-m.YB0)*BH; }
+/* the handle sits on the selected curve at the x being examined (null when off the panel) */
+function knobAt(){ const m=M(), y=m.F0(xVal)+cVal; return (y>m.YT0 && y<m.YT1) ? [px(xVal),pyT(y)] : null; }
 
 function fmt(v){
   if(Math.abs(v)<5e-13) v=0;
@@ -183,11 +190,11 @@ function fmt(v){
   if(s==='-0') s='0';
   return s;
 }
-function rel(v){ return Math.abs(parseFloat(v.toFixed(6))-v)<1e-11 ? '=' : '\\fallingdotseq'; }
+function mn(v){ return String(v).replace(/^-/,'\u2212'); }
 function par(v){ return v<0 ? '('+fmt(v)+')' : fmt(v); }
 
 function init(){
-  const spans={'f-fp':"F'(x)",'f-c1':'C','f-cond':'F(0)=1','lbl-c':'C','lbl-x':'x'};
+  const spans={'f-fp':"F'(x)",'f-c1':'C','f-cond':'F(0)=1','lbl-c':'C','lbl-x':'x','lbl-anim':'C'};
   for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
   tex("F'(x)=f(x)\\ \\Longrightarrow\\ F(x)=\\int f(x)\\,dx\\quad\\text{（}C\\text{ をふくむ）}", document.getElementById('f-key'), true);
   tex("F'(x)=x^2+x-2,\\qquad F(0)=1\\ \\text{ を満たす }F(x)", document.getElementById('f-problem'), true);
@@ -207,11 +214,11 @@ function initWalkthrough(){
       formula:'F(x)=\\displaystyle\\int (x^2+x-2)\\,dx' },
     { label:'Step 2: 項ごとに積分する',
       formula:'\\displaystyle\\int x^2dx=\\dfrac{1}{3}x^3,\\quad \\int x\\,dx=\\dfrac{1}{2}x^2,\\quad \\int (-2)\\,dx=-2x' },
-    { label:'Step 3: 積分定数 C を付けて 1 つにまとめる',
+    { label:'Step 3: 積分定数 $C$ を付けて 1 つにまとめる',
       formula:'F(x)=\\dfrac{1}{3}x^3+\\dfrac{1}{2}x^2-2x+C' },
     { label:'Step 4: もう 1 つの条件を代入する',
       formula:'F(0)=\\dfrac{1}{3}\\cdot 0^3+\\dfrac{1}{2}\\cdot 0^2-2\\cdot 0+C=C' },
-    { label:'Step 5: C を決める',
+    { label:'Step 5: $C$ を決める',
       formula:'C=1' },
     { label:'Step 6: 答え',
       formula:'F(x)=\\dfrac{1}{3}x^3+\\dfrac{1}{2}x^2-2x+1' }
@@ -222,7 +229,7 @@ function initWalkthrough(){
   function render(){
     let html='';
     for(let i=0;i<=cur;i++){
-      html+=`<div class="step ${i===cur?'current':''}"><div class="label">${steps[i].label}</div><div class="formula-line">${T(steps[i].formula)}</div></div>`;
+      html+=`<div class="step ${i===cur?'current':''}"><div class="label">${md(steps[i].label)}</div><div class="formula-line">${T(steps[i].formula)}</div></div>`;
     }
     container.innerHTML=html;
     counter.textContent=`${cur+1} / ${steps.length}`;
@@ -246,7 +253,7 @@ function pathOf(fn,pyf,ylo,yhi){
 }
 
 function draw(){
-  const m=M(), C=cVal, xt=xVal, slope=m.fp(xt);
+  const m=M(), C=cVal, xt=xVal, slope=m.fp(xt), kn=knobAt();
   const HALO2=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
   const AXL='font-size:14px;color:#999;display:inline-block;background:#fff';
   const CAP='font-size:13px;font-weight:600;white-space:nowrap;display:inline-block;background:#fff;';
@@ -259,8 +266,12 @@ function draw(){
 
   /* tick labels are emitted after the curves so the curves never bury them */
   let tickTop='';
-  m.xticks.forEach(k=>{ if(k===0) return; tickTop+=`<text x="${px(k)}" y="${pyT(0)+16}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${k}</text>`; });
-  m.ytT.forEach(k=>{ tickTop+=`<text x="${mL-8}" y="${pyT(k)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${k}</text>`; });
+  /* the x tick labels sit under the panel frame: the curves sweep through every height
+     inside it, so a label on the axis would be crossed by the curve for some C */
+  /* a tick label next to the handle is left out so the handle never covers it */
+  const nearKn=(x,y)=>kn && Math.abs(x-kn[0])<22 && Math.abs(y-kn[1])<16;
+  m.xticks.forEach(k=>{ if(k===0) return; const ty=TT+TH+15; if(nearKn(px(k),ty-4)) return; tickTop+=`<text x="${px(k)}" y="${ty}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${mn(k)}</text>`; });
+  m.ytT.forEach(k=>{ if(nearKn(mL-14,pyT(k))) return; tickTop+=`<text x="${mL-8}" y="${pyT(k)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${mn(k)}</text>`; });
 
   /* the direction marks are short segments of the tangent; shorten them further
      near the edges so they never leave the plotting rect */
@@ -281,58 +292,117 @@ function draw(){
   s+=`<path d="${pathOf(x=>m.F0(x)+C,pyT,m.YT0,m.YT1)}" fill="none" stroke="var(--c-blue)" stroke-width="3"/>`;
   s+=tanMarks;
   const ySel=m.F0(xt)+C;
-  if(ySel>m.YT0 && ySel<m.YT1) s+=tanMark(ySel,'var(--c-orange)',3.5);
+  const selMark=(ySel>m.YT0 && ySel<m.YT1) ? tanMark(ySel,'var(--c-orange)',3.5) : '';
+  s+=selMark;
 
   /* the gap between the selected curve and the point it has to pass through */
   const yAtX0=m.F0(m.x0)+C, gap=yAtX0-m.y0;
-  if(Math.abs(gap)>0.02 && yAtX0>m.YT0 && yAtX0<m.YT1)
+  let gapShown=false;
+  if(Math.abs(gap)>0.02 && yAtX0>m.YT0 && yAtX0<m.YT1){
+    /* a gap shorter than the point's radius is hidden under the point */
+    gapShown=Math.abs(pyT(yAtX0)-pyT(m.y0))>12;
     s+=`<line x1="${px(m.x0)}" y1="${pyT(m.y0)}" x2="${px(m.x0)}" y2="${pyT(yAtX0)}" stroke="var(--c-red)" stroke-width="2.5" stroke-dasharray="5 4"/>`;
+  }
 
   s+=tickTop;
   s+=`<circle cx="${px(m.x0)}" cy="${pyT(m.y0)}" r="8" fill="var(--c-red)" stroke="#fff" stroke-width="2.5"/>`;
   s+=`<circle cx="${px(m.x0)}" cy="${pyT(m.y0)}" r="8" fill="none" stroke="var(--c-red)" stroke-width="2" opacity="0.55"><animate attributeName="r" values="8;16;8" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.55;0;0.55" dur="1.8s" repeatCount="indefinite"/></circle>`;
-  s+=`<text x="${px(m.x0)+13}" y="${pyT(m.y0)-9}" font-size="15" font-weight="700" fill="var(--c-red)" stroke="#fff" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round">P</text>`;
+  /* the label of P goes to the first corner around the point that the selected curve
+     the orange tangent and the axes do not run through */
+  const selY=x=>m.F0(x)+C;
+  const tanLo=Math.max(m.XMIN,xt-0.55), tanHi=Math.min(m.XMAX,xt+0.55);
+  function pBoxFree(x1,x2,y1,y2){
+    const ax=pyT(0), ay=px(0);
+    if((ax>=y1 && ax<=y2) || (ay>=x1 && ay<=x2)) return false;
+    for(let i=0;i<=24;i++){
+      const X=x1+(x2-x1)*i/24, gx=m.XMIN+(X-mL)/PW*(m.XMAX-m.XMIN);
+      const yc=pyT(selY(gx));
+      if(yc>=y1 && yc<=y2) return false;
+      if(gx>=tanLo && gx<=tanHi){ const yt=pyT(ySel+slope*(gx-xt)); if(yt>=y1-1 && yt<=y2+1) return false; }
+    }
+    return true;
+  }
+  const pX=px(m.x0), pY=pyT(m.y0);
+  const pCands=m.y0<0 ? [[13,21],[13,-9],[15,5],[-15,5],[-13,21],[-13,-9]] : [[13,-9],[13,21],[15,5],[-15,5],[-13,-9],[-13,21]];
+  let pLab=pCands[0];
+  for(const c of pCands){
+    const x1=c[0]>0 ? pX+c[0]-3 : pX+c[0]-13, y1=pY+c[1]-14;
+    if(pBoxFree(x1,x1+16,y1,y1+17)){ pLab=c; break; }
+  }
+  const pad=document.getElementById('drag-pad').style;
+  if(kn){ s+=`<circle cx="${kn[0]}" cy="${kn[1]}" r="9" fill="#fff" stroke="var(--c-orange)" stroke-width="3"/>`; pad.left=kn[0]/W*100+'%'; pad.top=kn[1]/H*100+'%'; pad.width=2*GRAB/W*100+'%'; pad.height=2*GRAB/H*100+'%'; }
+  pad.display=kn ? '' : 'none';
+  s+=`<text x="${pX+pLab[0]}" y="${pY+pLab[1]}" text-anchor="${pLab[0]>0?'start':'end'}" font-size="15" font-weight="700" fill="var(--c-red)" stroke="#fff" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round">P</text>`;
 
-  s+=`<line x1="${px(xt)}" y1="${TT}" x2="${px(xt)}" y2="${BT+BH}" stroke="#e8d5bd" stroke-width="1.5" stroke-dasharray="5 5"/>`;
-  s+=`<foreignObject x="${mL+PW-30}" y="${pyT(0)+2}" width="30" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="${AXL}">${T('x')}</div></foreignObject>`;
-  /* panel captions sit outside the plotting rect so no curve can run through them */
-  s+=`<foreignObject x="${mL}" y="0" width="330" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="${CAP}color:#2a6df4">${T('y='+m.F0Tex.replace(/dfrac/g,'tfrac')+'+C')}</div></foreignObject>`;
+  /* the guide breaks under the top panel where an x tick label sits on the same x */
+  const xGuide=(y1,y2)=>`<line x1="${px(xt)}" y1="${y1}" x2="${px(xt)}" y2="${y2}" stroke="#e8d5bd" stroke-width="1.5" stroke-dasharray="5 5"/>`;
+  if(m.xticks.some(k=>k!==0&&Math.abs(px(xt)-px(k))<12)) s+=xGuide(TT,TT+TH+2)+xGuide(TT+TH+20,BT+BH);
+  else s+=xGuide(TT,BT+BH);
+  s+=`<foreignObject x="${mL+PW+3}" y="${pyT(0)-13}" width="22" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="${AXL}">${T('x')}</div></foreignObject>`;
+  /* panel captions sit outside the plotting rect so no curve can run through them;
+     the caption uses text-style fractions so it fits the one-line box */
+  const capTop='y='+m.F0Tex.replace(/dfrac/g,'tfrac')+'+C';
+  s+=`<foreignObject x="${mL}" y="0" width="330" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="${CAP}color:#2a6df4">${T(capTop)}</div></foreignObject>`;
 
   /* ---- lower panel: the derivative, which every curve above shares ---- */
   s+=`<rect x="${mL}" y="${BT}" width="${PW}" height="${BH}" fill="#fff" stroke="#e3e3e3"/>`;
   m.xticks.forEach(k=>{ s+=`<line x1="${px(k)}" y1="${BT}" x2="${px(k)}" y2="${BT+BH}" stroke="${k===0?'#999':'#eee'}" stroke-width="${k===0?1.5:1}"/>`; });
   m.ytB.concat([0]).forEach(k=>{ s+=`<line x1="${mL}" y1="${pyB(k)}" x2="${mL+PW}" y2="${pyB(k)}" stroke="${k===0?'#999':'#eee'}" stroke-width="${k===0?1.5:1}"/>`; });
   let tickBot='';
-  m.xticks.forEach(k=>{ if(k===0) return; tickBot+=`<text x="${px(k)}" y="${pyB(0)+15}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${k}</text>`; });
-  m.ytB.forEach(k=>{ tickBot+=`<text x="${mL-8}" y="${pyB(k)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${k}</text>`; });
+  m.xticks.forEach(k=>{ if(k===0) return; tickBot+=`<text x="${px(k)}" y="${BT+BH+15}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${mn(k)}</text>`; });
+  m.ytB.forEach(k=>{ tickBot+=`<text x="${mL-8}" y="${pyB(k)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${mn(k)}</text>`; });
   s+=`<path d="${pathOf(m.fp,pyB,m.YB0,m.YB1)}" fill="none" stroke="var(--c-green)" stroke-width="3"/>`;
   /* the panel背景 covers the connector drawn above, so re-draw it here */
   s+=`<line x1="${px(xt)}" y1="${BT}" x2="${px(xt)}" y2="${BT+BH}" stroke="#e8d5bd" stroke-width="1.5" stroke-dasharray="5 5"/>`;
   s+=tickBot;
-  if(slope>m.YB0 && slope<m.YB1){
+  const dotShown=slope>m.YB0 && slope<m.YB1;
+  if(dotShown){
     s+=`<circle cx="${px(xt)}" cy="${pyB(slope)}" r="7.5" fill="var(--c-orange)" stroke="#fff" stroke-width="2.5"><animate attributeName="r" values="7.5;10.5;7.5" dur="1.6s" repeatCount="indefinite"/></circle>`;
   }
-  s+=`<foreignObject x="${mL+PW-30}" y="${pyB(0)+2}" width="30" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="${AXL}">${T('x')}</div></foreignObject>`;
+  s+=`<foreignObject x="${mL+PW+3}" y="${pyB(0)-13}" width="22" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="${AXL}">${T('x')}</div></foreignObject>`;
   s+=`<foreignObject x="${mL}" y="${BT-32}" width="330" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="${CAP}color:#28a745">${T("y=F'(x)="+m.fpTex)}</div></foreignObject>`;
 
   document.getElementById('graph').innerHTML=s;
+  drawLegend({gap:gapShown, sel:selMark!=='', fam:tanMarks!=='', dot:dotShown, knob:!!kn});
   updateLive();
+}
+
+/* the legend lists only the marks the figure actually drew */
+function drawLegend(f){
+  const m=M();
+  const key=[mode,f.gap,f.sel,f.fam,f.dot,f.knob].join('|');
+  if(key===legendKey) return;
+  legendKey=key;
+  const line=(color,w,dash)=>`<i style="border-top-color:${color};border-top-width:${w}px${dash?';border-top-style:dashed':''}"></i>`;
+  const item=(sw,body)=>'<span>'+sw+'<span>'+body+'</span></span>';
+  const dot=color=>`<b style="background:${color}"></b>`;
+  let h=item(line('#c9d3e8',2),T('C')+' を変えた原始関数')+
+    item(line('var(--c-blue)',3),'いま選んでいる '+T('y='+m.F0Tex.replace(/dfrac/g,'tfrac')+'+C'))+
+    item(dot('var(--c-red)'),'通るべき点 '+T('\\mathrm{P}('+fmt(m.x0)+',\\ '+fmt(m.y0)+')'));
+  if(f.gap) h+=item(line('var(--c-red)',3,true),'点 '+T('\\mathrm{P}')+' までのずれ');
+  if(f.sel) h+=item(line('var(--c-orange)',4),'選んだ曲線の接線');
+  if(f.knob) h+=item('<b style="background:#fff;border:3px solid var(--c-orange);box-sizing:border-box;width:16px;height:16px"></b>','ドラッグできる丸');
+  if(f.fam) h+=item(line('#9fb4d8',3),'ほかの曲線の接線（傾きは同じ）');
+  h+=item(line('#e8d5bd',2,true),'調べている '+T('x')+' の位置');
+  h+=item(line('var(--c-green)',3),T("y=F'(x)"));
+  if(f.dot) h+=item(dot('var(--c-orange)'),'その '+T('x')+' での傾き '+T("F'(x)"));
+  document.getElementById('legend').innerHTML=h;
 }
 
 function updateLive(){
   const m=M(), C=cVal, val=m.F0x0+C, gap=val-m.y0;
   document.getElementById('live-calc').innerHTML=
     `<div>${T('C='+fmt(C))}</div>`+
-    `<div style="color:var(--c-blue)">${T('F('+fmt(m.x0)+')='+m.F0x0Tex+'+C='+fmt(m.F0x0)+'+'+par(C)+' '+rel(val)+' '+fmt(val))}</div>`+
+    `<div style="color:var(--c-blue)">${T('F('+fmt(m.x0)+')='+m.F0x0Tex+'+C='+fmt(m.F0x0)+'+'+par(C)+'='+fmt(val))}</div>`+
     `<div style="color:var(--c-red)">${T('\\text{条件}\\;\\;F('+fmt(m.x0)+')='+fmt(m.y0))}</div>`+
-    `<div style="color:${Math.abs(gap)<1e-9?'var(--c-green)':'var(--c-orange)'}">${T('\\text{ずれ}\\;\\;F('+fmt(m.x0)+')-'+par(m.y0)+' '+rel(gap)+' '+fmt(gap))}</div>`;
+    `<div style="color:${Math.abs(gap)<1e-9?'var(--c-green)':'var(--c-orange)'}">${T('\\text{ずれ}\\;\\;F('+fmt(m.x0)+')-'+par(m.y0)+'='+fmt(gap))}</div>`;
   const note=document.getElementById('note-box');
   if(Math.abs(gap)<1e-9){
-    note.innerHTML='ずれが 0 になりました。曲線が点 P を通っています。この '+T('C')+' が求める積分定数で、原始関数はこの 1 本に決まります。';
+    note.innerHTML='ずれが 0 になりました。曲線が点 '+T('\\mathrm{P}')+' を通っています。この '+T('C')+' が求める積分定数で、原始関数は <span style="white-space:nowrap">'+T(m.ansTex)+'</span> の 1 本に決まります。';
   } else if(gap>0){
-    note.innerHTML='いまの曲線は点 P より上を通っています。'+T('C')+' を小さくして曲線を下げましょう。どの曲線を選んでも下の導関数のグラフは同じままです。';
+    note.innerHTML='いまの曲線は点 '+T('\\mathrm{P}')+' より上を通っています。'+T('C')+' を小さくして曲線を下げましょう。どの曲線を選んでも下の導関数のグラフは同じままです。';
   } else {
-    note.innerHTML='いまの曲線は点 P より下を通っています。'+T('C')+' を大きくして曲線を上げましょう。どの曲線を選んでも下の導関数のグラフは同じままです。';
+    note.innerHTML='いまの曲線は点 '+T('\\mathrm{P}')+' より下を通っています。'+T('C')+' を大きくして曲線を上げましょう。どの曲線を選んでも下の導関数のグラフは同じままです。';
   }
 }
 
@@ -340,13 +410,13 @@ function setC(v){
   const m=M();
   cVal=Math.round(Math.max(m.Cmin,Math.min(m.Cmax,v))*10)/10;
   document.getElementById('c-slider').value=cVal;
-  document.getElementById('c-value').textContent=fmt(cVal);
+  setVal('c-value',fmt(cVal));
 }
 function setX(v){
   const m=M();
   xVal=Math.round(Math.max(m.XMIN,Math.min(m.XMAX,v))*10)/10;
   document.getElementById('x-slider').value=xVal;
-  document.getElementById('x-value').textContent=fmt(xVal);
+  setVal('x-value',fmt(xVal));
 }
 
 function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
@@ -373,15 +443,9 @@ function applyMode(){
   cs.min=String(m.Cmin); cs.max=String(m.Cmax);
   xs.min=String(m.XMIN); xs.max=String(m.XMAX);
   document.getElementById('mode-desc').innerHTML=
-    '導関数が '+T("F'(x)="+m.fpTex)+' である原始関数を、'+T('C')+' を変えながら探します。条件は '+T('F('+fmt(m.x0)+')='+fmt(m.y0))+' なので、点 P を通る 1 本を選びましょう。'+
+    '導関数が '+T("F'(x)="+m.fpTex)+' である原始関数を、'+T('C')+' を変えながら探します。条件は '+T('F('+fmt(m.x0)+')='+fmt(m.y0))+' なので、点 '+T('\\mathrm{P}')+' を通る 1 本を選びましょう。'+
     T('x')+' のスライダーは接線の傾きを見る位置です。';
-  document.getElementById('legend').innerHTML=
-    '<span><i style="border-top-color:#c9d3e8"></i>'+T('C')+' を変えた原始関数</span>'+
-    '<span><i style="border-top-color:var(--c-blue)"></i>いま選んでいる '+T('y='+m.F0Tex.replace(/dfrac/g,'tfrac')+'+C')+'</span>'+
-    '<span><b style="background:var(--c-red)"></b>通るべき点 '+T('\\mathrm{P}('+fmt(m.x0)+',\\ '+fmt(m.y0)+')')+'</span>'+
-    '<span><i style="border-top-color:var(--c-orange)"></i>接線の向き（どの曲線も同じ）</span>'+
-    '<span><i style="border-top-color:var(--c-green)"></i>'+T("y=F'(x)")+'</span>';
-  tex(m.ansTex, document.getElementById('result-box'), true);
+  legendKey=null;
   setC(m.Cmin);
   setX(m.xt);
   draw();
@@ -404,7 +468,7 @@ function setupAnim(){
 function setupDrag(){
   const svg=document.getElementById('graph');
   const wrap=document.getElementById('svg-wrap');
-  let dragging=false;
+  let dragging=false, lastTouch=0, tp=null;
 
   function toSvg(cx,cy){
     const rect=svg.getBoundingClientRect();
@@ -427,14 +491,20 @@ function setupDrag(){
   }
   function moveDrag(cx,cy){ if(dragging) apply(toSvg(cx,cy)); }
   function endDrag(){ dragging=false; }
+  /* a finger on the handle (same constants as #drag-pad) grabs at once; elsewhere it scrolls unless it starts sideways or taps */
+  function onKnob(cx,cy){ const kn=knobAt(); if(!kn) return false; const pt=toSvg(cx,cy); return Math.hypot(pt.x-kn[0],pt.y-kn[1])<=GRAB; }
 
-  wrap.addEventListener('mousedown', e => { e.preventDefault(); startDrag(e.clientX, e.clientY); });
+  wrap.addEventListener('mousedown', e => { e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX, e.clientY); });
   window.addEventListener('mousemove', e => { if(dragging){ e.preventDefault(); moveDrag(e.clientX, e.clientY); } });
   window.addEventListener('mouseup', endDrag);
 
-  wrap.addEventListener('touchstart', e => { const t=e.touches[0]; startDrag(t.clientX, t.clientY); }, {passive:true});
-  wrap.addEventListener('touchmove', e => { if(dragging){ e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX, t.clientY); } }, {passive:false});
-  wrap.addEventListener('touchend', endDrag);
+  wrap.addEventListener('touchstart', e => { lastTouch=Date.now(); endDrag(); tp=null; if(e.touches.length!==1) return; const t=e.touches[0]; tp={x:t.clientX, y:t.clientY, dir:''};
+    if(onKnob(t.clientX, t.clientY)){ tp.dir='g'; startDrag(t.clientX, t.clientY); if(dragging && e.cancelable) e.preventDefault(); } }, {passive:false});
+  wrap.addEventListener('touchmove', e => { if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6 && Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x, tp.y); }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX, t.clientY); } }, {passive:false});
+  wrap.addEventListener('touchend', e => { lastTouch=Date.now(); if(tp && !tp.dir){ startDrag(tp.x, tp.y); if(dragging && e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', () => { lastTouch=Date.now(); tp=null; endDrag(); });
 }
 
 if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{

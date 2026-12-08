@@ -2,366 +2,470 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>座標平面上の2点間の距離</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
 <style>
-  :root {
-    --bg: #fafafa;
-    --fg: #333;
-    --muted: #888;
-    --accent: #2a6df4;
-    --c-a: #d9534f;
-    --c-b: #2a6df4;
-    --c-c: #5cb85c;
-  }
+  :root { --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4; --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff; }
   * { box-sizing: border-box; }
-  html, body {
-    margin: 0; padding: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
-    background: var(--bg); color: var(--fg);
-    line-height: 1.7;
-    -webkit-text-size-adjust: 100%;
-  }
+  html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif; background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%; }
   main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
   h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
   .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
-  h2 {
-    font-size: 1.15rem; margin: 2.25rem 0 .75rem;
-    border-left: 4px solid var(--accent); padding-left: .6rem;
-  }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
   p { margin: .75rem 0; }
-
-  .formula-box {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0;
-  }
-  .formula-box .katex { font-size: 1.3rem; }
-
-  .svg-container {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    margin: .75rem 0; overflow: hidden; touch-action: none;
-    position: relative;
-  }
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
   .svg-container svg { display: block; width: 100%; height: auto; }
-
-  .live-calc {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: 1rem 1.25rem; margin: .75rem 0; text-align: center;
-    overflow-x: auto;
-  }
-  .live-calc .katex { font-size: 1.15rem; }
-
-  .walkthrough {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto;
-  }
-  .step {
-    padding: .75rem .25rem; border-bottom: 1px dashed #eee;
-    transition: background .2s ease;
-  }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* only the disc around each draggable point blocks scrolling; it follows the point */
+  .grab-pad { position: absolute; display: none; border-radius: 50%; transform: translate(-50%,-50%); touch-action: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
   .step:last-child { border-bottom: none; }
-  .step.current {
-    background: #f0f5ff; border-radius: 8px; padding: .75rem;
-    margin: .25rem -.5rem; border-bottom: none;
-  }
-  .step .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
-  .step .formula-line { text-align: left; overflow-x: auto; }
-  .step .formula-line .katex { font-size: 1.2rem; }
-  .step.current .formula-line .katex { font-size: 1.35rem; }
-
-  .controls-row {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: .75rem; margin: 1rem 0 0;
-  }
-  .btn {
-    appearance: none; border: 1px solid #d4dbeb; background: #fff;
-    color: var(--accent); font-size: 1rem; font-weight: 600;
-    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
-    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
-  }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn { appearance: none; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: 1rem; font-weight: 600; padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer; min-height: 48px; min-width: 110px; font-family: inherit; user-select: none; }
   .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .btn:disabled { opacity: .3; cursor: not-allowed; }
   .btn:active:not(:disabled) { transform: scale(.97); }
-  .step-counter {
-    color: var(--muted); font-size: .9rem; text-align: center; flex: 1;
-  }
-
-  .tabs {
-    display: flex; gap: .5rem; margin: .75rem 0 1rem; flex-wrap: wrap;
-  }
-  .tab {
-    flex: 1 1 200px; appearance: none; background: #fff;
-    border: 1.5px solid #d4dbeb; color: var(--fg); border-radius: 10px;
-    padding: 1rem .75rem; font-size: 1rem; font-family: inherit;
-    cursor: pointer; min-height: 56px; user-select: none;
-    transition: border-color .15s ease, background .15s ease;
-  }
-  .tab.active { border-color: var(--accent); background: #eef4ff; }
-  .tab:active { transform: scale(.98); }
-
-  .note {
-    background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px;
-    padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem;
-  }
-
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; width: 10px; height: 10px; }
+  .legend > span > b.grab { border-radius: 50%; width: 18px; height: 18px; background: radial-gradient(circle, #333 0 34%, rgba(42,109,244,.22) 38%); }
+  .nw { white-space: nowrap; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-  .step { animation: fadeIn .3s ease; }
 </style>
 </head>
 <body>
 <main>
   <h1>座標平面上の2点間の距離</h1>
-  <p class="subtitle">三平方の定理から導かれる距離の公式を視覚的に理解しましょう。</p>
+  <p class="subtitle" id="sub"></p>
 
-  <h2>公式</h2>
-  <div class="formula-box" id="formula-main"></div>
-  <p>特に、原点 O から点 P(<span id="f-x"></span>, <span id="f-y"></span>) までの距離は：</p>
-  <div class="formula-box" id="formula-origin"></div>
+  <h2>基本の考え方</h2>
+  <p id="idea-1"></p>
+  <div class="formula-box" id="f-legs"></div>
+  <p id="idea-2"></p>
+  <div class="formula-box" id="f-rule"></div>
+  <p id="idea-3"></p>
+  <div class="formula-box" id="f-ex"></div>
 
-  <h2>座標平面で確かめよう</h2>
-  <p>点 A と点 B をドラッグして動かしてみましょう。直角三角形と各辺の長さが自動で表示されます。</p>
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
 
-  <div class="svg-container" id="svg-wrap">
-    <svg id="coordplane" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg"></svg>
-  </div>
-
-  <div class="live-calc" id="live-calc"></div>
-
-  <h2>例題 2</h2>
-  <p>タップで例題を切り替え、「次へ」で1ステップずつ進みます。</p>
-  <div class="tabs" id="tabs">
-    <button class="tab active" data-idx="0">A(&minus;2, 4), B(2, 3)</button>
-    <button class="tab" data-idx="1">原点 O と P(5, 12)</button>
-  </div>
-
+  <h2>解法ウォークスルー</h2>
   <div class="walkthrough" id="walkthrough"></div>
   <div class="controls-row">
-    <button class="btn" id="prev">&larr; 戻る</button>
-    <div class="step-counter">ステップ <span id="step-cur"></span> / <span id="step-tot"></span></div>
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
     <button class="btn primary" id="next">次へ &rarr;</button>
   </div>
 
-  <div class="note" id="note-pyth"></div>
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab0">(1)</button>
+    <button class="tab" id="tab1">(2)</button>
+    <button class="tab" id="tab2">(3)</button>
+    <button class="tab" id="tab3">(4)</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-m">直角三角形をつくって測る</button>
+    <button class="btn" id="reset-p">もとの 2 点にもどす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 440" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="grab-pad" id="pad0"></div><div class="grab-pad" id="pad1"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
 </main>
-
 <script>
-  function tex(latex, el, dm) { katex.render(latex, el, { throwOnError: false, displayMode: !!dm }); }
-  function T(l) { return katex.renderToString(l, { throwOnError: false }); }
-
-  /* --- coordinate plane state --- */
-  let ptA = { x: -2, y: 4 }, ptB = { x: 2, y: 3 };
-  const GRID_MIN = -7, GRID_MAX = 7;
-  const SVG_SIZE = 600, MARGIN = 40;
-  const usable = SVG_SIZE - 2 * MARGIN;
-
-  function toSVG(vx, vy) {
-    return {
-      x: MARGIN + (vx - GRID_MIN) / (GRID_MAX - GRID_MIN) * usable,
-      y: MARGIN + (GRID_MAX - vy) / (GRID_MAX - GRID_MIN) * usable
-    };
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// $...$ becomes KaTeX kept on one line together with a bracket before it and a punctuation mark after it
+function md(s){ return s.replace(/([（「]?)\$([^$]+)\$([、。）」]?)/g,(_,p,l,q)=>'<span class="nw">'+p+T(l)+q+'</span>'); }
+const C_R='#d9534f', C_B='#2a6df4', C_O='#e67e22', C_P='#7b61ff';
+// the plotting area fills the viewBox; each case has its own scale U (px per unit) and lower-left corner
+const W=600, H=440, PL=20, PT=16, PW=560, PH=408, GRAB=30;
+const CASES=[
+  { pts:[[2,1],[5,7]],   nm:['A','B'], U:40, x0:-3, y0:-1.5,  ls:1, fixA:false },
+  { pts:[[-3,5],[-2,-2]], nm:['A','B'], U:40, x0:-7, y0:-3.5,  ls:1, fixA:false },
+  { pts:[[0,0],[-4,3]],  nm:['O','P'], U:40, x0:-7, y0:-2.5,  ls:1, fixA:true },
+  { pts:[[8,-2],[8,-19]], nm:['A','B'], U:18, x0:-5, y0:-21.5, ls:5, fixA:false }
+];
+let mode=0, P=[[2,1],[5,7]], uVal=2, anim=null, calcKey=null, legKey=null, boxes=[], obst=[];
+function Cs(){ return CASES[mode]; }
+function xMax(){ return Cs().x0+PW/Cs().U; }   function yMax(){ return Cs().y0+PH/Cs().U; }
+function px(x){ return PL+(x-Cs().x0)*Cs().U; }  function py(y){ return PT+PH-(y-Cs().y0)*Cs().U; }
+function cl(v){ return Math.max(0,Math.min(1,v)); }
+function ease(t){ return t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2; }
+function um(s){ return String(s).replace(/-/g,'\u2212'); }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
   }
-  function toVal(sx, sy) {
-    const vx = GRID_MIN + (sx - MARGIN) / usable * (GRID_MAX - GRID_MIN);
-    const vy = GRID_MAX - (sy - MARGIN) / usable * (GRID_MAX - GRID_MIN);
-    return { x: Math.round(vx), y: Math.round(vy) };
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// N = k^2 m with m square-free; returns the text after \sqrt{N} ("=3\sqrt{5}", "=5" or "")
+function rootTail(N){ let k=Math.floor(Math.sqrt(N)); while(k>1 && N%(k*k)!==0) k--; const m=N/(k*k); return m===1 ? '='+k : k>1 ? '='+k+'\\sqrt{'+m+'}' : ''; }
+function minus(a2,a1){ return a2+'-'+(a1<0?'('+a1+')':a1); }               // "5-2", "-2-(-3)"
+function subD(a2,a1){ return a1<0 ? '\\{'+minus(a2,a1)+'\\}' : '('+minus(a2,a1)+')'; }
+function absD(a2,a1){ return '|{'+minus(a2,a1)+'}|'; }   function sq(d){ return d<0 ? '('+d+')^2' : d+'^2'; }
+function bar(v){ return v<0 ? '{'+v+'}' : String(v); }   function R(n){ return '\\mathrm{'+n+'}'; }
+function init(){
+  document.getElementById('sub').innerHTML=md('2 点を結ぶ線分を斜辺とする直角三角形をつくり、三平方の定理で 2 点間の距離を求める手順を確かめましょう。');
+  document.getElementById('idea-1').innerHTML=md('座標平面上の 2 点 $\\mathrm{A}(x_1,\\,y_1)$、$\\mathrm{B}(x_2,\\,y_2)$ を結ぶ線分 $\\mathrm{AB}$ が座標軸に平行でないとき、点 $\\mathrm{C}(x_2,\\,y_1)$ をとると、$\\mathrm{C}$ の角が直角の直角三角形 $\\mathrm{ABC}$ ができます。辺 $\\mathrm{AC}$ は $x$ 軸に、辺 $\\mathrm{BC}$ は $y$ 軸に平行なので、長さは数直線上の 2 点間の距離と同じように求められます。');
+  tex('\\mathrm{AC}=|x_2-x_1|, \\qquad \\mathrm{BC}=|y_2-y_1|', document.getElementById('f-legs'), true);
+  document.getElementById('idea-2').innerHTML=md('三平方の定理により $\\mathrm{AB}^2=\\mathrm{AC}^2+\\mathrm{BC}^2$ です。$|a|^2=a^2$ なので絶対値記号が外れ、次の公式が得られます。');
+  tex('\\begin{gathered}\\mathrm{AB}=\\sqrt{(x_2-x_1)^2+(y_2-y_1)^2}\\\\[4pt] \\text{特に、原点 }\\mathrm{O}\\text{ と点 }\\mathrm{P}(x,\\,y)\\text{ の距離は}\\quad \\mathrm{OP}=\\sqrt{x^2+y^2}\\end{gathered}', document.getElementById('f-rule'), true);
+  document.getElementById('idea-3').innerHTML=md('この公式は、線分 $\\mathrm{AB}$ が $x$ 軸または $y$ 軸に平行な場合でも成り立ちます。たとえば、2 点 $\\mathrm{A}(-2,\\,4)$、$\\mathrm{B}(2,\\,3)$ 間の距離と、原点 $\\mathrm{O}$ と点 $\\mathrm{P}(5,\\,12)$ の距離は次のようになります。');
+  tex('\\mathrm{AB}=\\sqrt{\\{2-(-2)\\}^2+(3-4)^2}=\\sqrt{17}, \\qquad \\mathrm{OP}=\\sqrt{5^2+12^2}=\\sqrt{169}=13', document.getElementById('f-ex'), true);
+  tex('\\begin{gathered}\\text{次の 2 点間の距離を求めよ。}\\\\[4pt] (1)\\ \\mathrm{A}(2,\\,1),\\ \\mathrm{B}(5,\\,7) \\qquad (2)\\ \\mathrm{A}(-3,\\,5),\\ \\mathrm{B}(-2,\\,-2)\\\\ (3)\\ \\mathrm{O}(0,\\,0),\\ \\mathrm{P}(-4,\\,3) \\qquad (4)\\ \\mathrm{A}(8,\\,-2),\\ \\mathrm{B}(8,\\,-19)\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('(1)\\ 3\\sqrt{5} \\qquad (2)\\ 5\\sqrt{2} \\qquad (3)\\ 5 \\qquad (4)\\ 17', document.getElementById('result-box'), true);
+  initWalkthrough(); setupControls(); setupDrag(); applyMode();
+}
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 2 点間の距離の公式を使う', formula:'\\mathrm{AB}=\\sqrt{(x_2-x_1)^2+(y_2-y_1)^2}' },
+    { label:'Step 2: (1) $x$ 座標の差と $y$ 座標の差を求める（直角三角形の 2 辺 $\\mathrm{AC}$、$\\mathrm{BC}$ の長さ）', formula:'x_2-x_1=5-2=3, \\qquad y_2-y_1=7-1=6' },
+    { label:'Step 3: (1) 公式に代入する。$45=3^2 \\times 5$ なので、根号の外に $3$ を出す', formula:'\\mathrm{AB}=\\sqrt{(5-2)^2+(7-1)^2}=\\sqrt{3^2+6^2}=\\sqrt{45}=3\\sqrt{5}' },
+    { label:'Step 4: (2) 負の座標はかっこをつけて代入する。$50=5^2 \\times 2$', formula:'\\mathrm{AB}=\\sqrt{\\{-2-(-3)\\}^2+(-2-5)^2}=\\sqrt{1^2+(-7)^2}=\\sqrt{50}=5\\sqrt{2}' },
+    { label:'Step 5: (3) 原点 $\\mathrm{O}$ との距離は $\\mathrm{OP}=\\sqrt{x^2+y^2}$ で求める', formula:'\\mathrm{OP}=\\sqrt{(-4)^2+3^2}=\\sqrt{25}=5' },
+    { label:'Step 6: (4) 2 点の $x$ 座標が等しく、線分 $\\mathrm{AB}$ は $y$ 軸に平行。このときも公式はそのまま使える', formula:'\\mathrm{AB}=\\sqrt{(8-8)^2+\\{-19-(-2)\\}^2}=\\sqrt{0^2+(-17)^2}=\\sqrt{289}=17' },
+    { label:'Step 7: (4) 数直線上の 2 点間の距離として $y$ 座標だけで求めても同じ', formula:'\\mathrm{AB}=|{-19-(-2)}|=|{-17}|=17' },
+    { label:'Step 8: 図の上での意味（下の図で確かめる）', formula:'\\text{(1) は直角をはさむ 2 辺が }3,\\ 6\\text{ の直角三角形の斜辺で、}3\\sqrt{5} \\fallingdotseq 6.708' }
+  ];
+  let c=0; const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter'), pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+'</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html; cnt.textContent=(c+1)+' / '+steps.length; pv.disabled=c===0; nx.disabled=c===steps.length-1;
   }
-
-  function drawSVG() {
-    const svg = document.getElementById('coordplane');
-    let s = '';
-    /* grid lines */
-    for (let i = GRID_MIN; i <= GRID_MAX; i++) {
-      const p1 = toSVG(i, GRID_MIN), p2 = toSVG(i, GRID_MAX);
-      const q1 = toSVG(GRID_MIN, i), q2 = toSVG(GRID_MAX, i);
-      const c = i === 0 ? '#aaa' : '#eee';
-      const w = i === 0 ? 1.5 : 0.8;
-      s += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${c}" stroke-width="${w}"/>`;
-      s += `<line x1="${q1.x}" y1="${q1.y}" x2="${q2.x}" y2="${q2.y}" stroke="${c}" stroke-width="${w}"/>`;
-      if (i !== 0) {
-        const tx = toSVG(i, 0), ty = toSVG(0, i);
-        s += `<text x="${tx.x}" y="${tx.y+16}" text-anchor="middle" font-size="11" fill="#999">${i}</text>`;
-        s += `<text x="${ty.x-10}" y="${ty.y+4}" text-anchor="middle" font-size="11" fill="#999">${i}</text>`;
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+// the copy of AB turned about one end onto a grid line that fits in the figure: smallest turn wins,
+// and a line that would lie on a leg of the triangle is used only when nothing else fits
+function findRot(d){
+  const c=Cs(), X1=c.x0+0.25, X2=xMax()-0.25, Y1=c.y0+0.25, Y2=yMax()-0.25, dx=P[1][0]-P[0][0], dy=P[1][1]-P[0][1];
+  let best=null, bs=1e9;
+  for(const pv of [0,1]) for(const tg of [0,Math.PI/2,Math.PI,-Math.PI/2]){
+    const q=P[pv], o=P[1-pv], th=Math.atan2(o[1]-q[1],o[0]-q[0]), cs=Math.round(Math.cos(tg)), sn=Math.round(Math.sin(tg));
+    const ex=q[0]+d*cs, ey=q[1]+d*sn;
+    if(ex<X1||ex>X2||ey<Y1||ey>Y2) continue;
+    let dth=tg-th;
+    while(dth>Math.PI) dth-=2*Math.PI;
+    while(dth<-Math.PI) dth+=2*Math.PI;
+    if(Math.abs(dth)<1e-9) dth=0;
+    const onLeg=dth!==0 && ((pv===0 && cs!==0 && cs===Math.sign(dx)) || (pv===1 && sn!==0 && sn===-Math.sign(dy)));
+    const sc=Math.abs(dth)+(onLeg?10:0);
+    if(sc<bs-1e-9){ bs=sc; best={pv,th,tg,dth}; }
+  }
+  return best;
+}
+function geom(){
+  const x1=P[0][0], y1=P[0][1], x2=P[1][0], y2=P[1][1], dx=x2-x1, dy=y2-y1, N=dx*dx+dy*dy, d=Math.sqrt(N);
+  return { x1,y1,x2,y2,dx,dy,N,d,rot:findRot(d) };
+}
+// label placement: boxes already placed and polylines (sampled every 3px) to keep clear of
+function addSeg(a,b){ const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/3)), pts=[];
+  for(let i=0;i<=n;i++) pts.push([a[0]+(b[0]-a[0])*i/n, a[1]+(b[1]-a[1])*i/n]); obst.push(pts); }
+function boxHit(b){ return boxes.some(o=>b.x<o.x+o.w && o.x<b.x+b.w && b.y<o.y+o.h && o.y<b.y+b.h); }
+// an axis number stays on its own grid line: it may move a little along the axis or to the other side of it.
+// The first place clear of lines and labels wins; when every place is crossed by a line, the first one clear of
+// labels is used and a white patch opens a gap in the line; when every place covers a point or a label, it is dropped
+function tick(cands,w){
+  let alt=null;
+  for(const o of cands){ const b={x:o[0],y:o[1],w,h:13}; if(b.x<2||b.y<2||b.x+w>W-2||b.y+13>H-2||boxHit(b)) continue;
+    if(!lineHit(b)){ boxes.push(b); return b; } if(!alt) alt=b; }
+  if(alt) boxes.push(alt); return alt;
+}
+function lineHit(b){ return obst.some(s=>s.some(p=>p[0]>b.x-1&&p[0]<b.x+b.w+1&&p[1]>b.y-1&&p[1]<b.y+b.h+1)); }
+function hits(b){
+  let n=(b.x<2||b.y<2||b.x+b.w>W-2||b.y+b.h>H-2) ? 10 : 0;
+  for(const o of boxes) if(b.x<o.x+o.w && o.x<b.x+b.w && b.y<o.y+o.h && o.y<b.y+b.h) n+=3;
+  for(const s of obst) if(s.some(p=>p[0]>b.x-2&&p[0]<b.x+b.w+2&&p[1]>b.y-2&&p[1]<b.y+b.h+2)) n+=1;
+  return n;
+}
+function place(cx,cy,w,h,offs){
+  let best=null, bn=1e9;
+  for(const o of offs){ const b={x:cx+o[0]-w/2, y:cy+o[1]-h/2, w, h}, n=hits(b); if(n<bn){ bn=n; best=b; if(n===0) break; } }
+  boxes.push(best); return [best.x+w/2, best.y+h/2];
+}
+function around(ang,radii){
+  const offs=[], angs=[], df=a=>{ const t=Math.abs(a-ang)%(2*Math.PI); return t>Math.PI?2*Math.PI-t:t; };
+  for(let k=0;k<16;k++) angs.push(k*Math.PI/8);
+  angs.sort((p,q)=>df(p)-df(q)); for(const r of radii) for(const a of angs) offs.push([r*Math.cos(a), r*Math.sin(a)]);
+  return offs;
+}
+function ln(x1,y1,x2,y2,st,sw,dash){ return '<line x1="'+x1.toFixed(1)+'" y1="'+y1.toFixed(1)+'" x2="'+x2.toFixed(1)+'" y2="'+y2.toFixed(1)+'" stroke="'+st+'" stroke-width="'+sw+'"'+(dash?' stroke-dasharray="'+dash+'"':'')+'/>'; }
+function dot(p,r,f,extra){ return '<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="'+r+'" fill="'+f+'"'+(extra||'')+'/>'; }
+function fo(cx,cy,w,h,l,col,fs){ return '<foreignObject x="'+(cx-w/2).toFixed(1)+'" y="'+(cy-h/2).toFixed(1)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;font-size:'+fs+'px;color:'+col+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+l+'</div></foreignObject>'; }
+function tx(cx,cy,str,col,fs,bold){ return '<text x="'+cx.toFixed(1)+'" y="'+(cy+fs*0.36).toFixed(1)+'" text-anchor="middle" font-size="'+fs+'" fill="'+col+'"'+(bold?' font-weight="700"':'')+' paint-order="stroke" stroke="#fff" stroke-width="3">'+um(str)+'</text>'; }
+function draw(){
+  const c=Cs(), g=geom(), nm=c.nm, u=uVal, f1=cl(u), f2=cl(u-1), f3=cl(u-2), A=[px(g.x1),py(g.y1)], B=[px(g.x2),py(g.y2)], C=[px(g.x2),py(g.y1)];
+  const XM=xMax(), YM=yMax(), X0=px(0), Y0=py(0), rot=g.rot, lg={};
+  boxes=[]; obst=[]; let s='';
+  for(let v=Math.ceil(c.x0);v<=XM;v++) s+=ln(px(v),PT,px(v),PT+PH,'#eee',1);
+  for(let v=Math.ceil(c.y0);v<=YM;v++) s+=ln(PL,py(v),PL+PW,py(v),'#eee',1);
+  s+=ln(PL,Y0,PL+PW,Y0,'#999',1.5)+ln(X0,PT,X0,PT+PH,'#999',1.5);
+  // fixed labels first: axis names and the origin
+  s+=fo(PL+PW-10,Y0-14,24,24,T('x'),'#888',15); boxes.push({x:PL+PW-22,y:Y0-26,w:24,h:24});
+  s+=fo(X0+14,PT+8,24,24,T('y'),'#888',15); boxes.push({x:X0+2,y:PT-4,w:24,h:24});
+  if(!c.fixA){ s+=tx(X0-9,Y0+12,'O','#888',12); boxes.push({x:X0-15,y:Y0+5,w:12,h:14}); }
+  // obstacles for labels: the whole triangle and the whole turned copy, so labels stay put while animating
+  addSeg(A,B); if(g.dx) addSeg(A,C); if(g.dy) addSeg(C,B); addSeg([PL,Y0],[PL+PW,Y0]); addSeg([X0,PT],[X0,PT+PH]);
+  let q=null, dir=null, perp=null;
+  if(rot){ q=P[rot.pv]; dir=[Math.cos(rot.tg),Math.sin(rot.tg)]; perp=[-dir[1],dir[0]]; addSeg([px(q[0]),py(q[1])],[px(q[0]+g.d*dir[0]),py(q[1]+g.d*dir[1])]); }
+  // the distance AB (purple), then the legs that grow one after the other (dashed when a leg lies on AB)
+  s+=ln(A[0],A[1],B[0],B[1],C_P,4.5);
+  if(g.dx && f1>0){ s+=ln(A[0],A[1],A[0]+(C[0]-A[0])*f1,A[1],C_R,3,g.dy?'':'7 5'); lg.ac=g.dy?1:2; }
+  if(g.dy && f2>0){ s+=ln(C[0],C[1],C[0],C[1]+(B[1]-C[1])*f2,C_B,3,g.dx?'':'7 5'); lg.bc=g.dx?1:2; }
+  if(g.dx && g.dy && f2>=1){
+    const k=Math.min(10,Math.abs(A[0]-C[0])*0.4,Math.abs(B[1]-C[1])*0.4), ax=(C[0]+Math.sign(A[0]-C[0])*k).toFixed(1), by=(C[1]+Math.sign(B[1]-C[1])*k).toFixed(1);
+    s+='<polyline points="'+ax+','+C[1].toFixed(1)+' '+ax+','+by+' '+C[0].toFixed(1)+','+by+'" fill="none" stroke="#555" stroke-width="1.3"/>';
+  }
+  // turning AB about one end onto a grid line, then the unit marks along it
+  const ruler=[]; if(rot && f3>0){
+    const Q=[px(q[0]),py(q[1])], ang=rot.th+rot.dth*ease(f3), Rr=g.d*c.U;
+    if(rot.dth){
+      let d='';
+      for(let i=0;i<=40;i++){ const a=rot.th+(ang-rot.th)*i/40; d+=(i?'L':'M')+(Q[0]+Rr*Math.cos(a)).toFixed(1)+' '+(Q[1]-Rr*Math.sin(a)).toFixed(1)+' '; }
+      s+='<path d="'+d+'" fill="none" stroke="'+C_O+'" stroke-width="1.6" stroke-dasharray="4 4"/>';
+    }
+    const E=[Q[0]+Rr*Math.cos(ang),Q[1]-Rr*Math.sin(ang)];
+    s+=ln(Q[0],Q[1],E[0],E[1],C_O,2.6);
+    if(f3>=1){
+      const top=Math.ceil(g.d-1e-9);
+      for(let k=1;k<=top;k++){
+        const mx=q[0]+k*dir[0], my=q[1]+k*dir[1];
+        if(mx<c.x0+0.1||mx>XM-0.1||my<c.y0+0.1||my>YM-0.1) continue;
+        const M=[px(mx),py(my)], pp=[perp[0]*5,-perp[1]*5];
+        s+=ln(M[0]-pp[0],M[1]-pp[1],M[0]+pp[0],M[1]+pp[1],C_O,2);
+        if(k===top || k===Math.floor(g.d+1e-9)) ruler.push([M,k]);
       }
     }
-    /* axis labels */
-    const ox = toSVG(0,0);
-    s += `<text x="${ox.x-10}" y="${ox.y+16}" text-anchor="middle" font-size="11" fill="#999">O</text>`;
-    const xEnd = toSVG(GRID_MAX, 0);
-    s += `<foreignObject x="${Math.min(xEnd.x+10, SVG_SIZE-26)}" y="${xEnd.y-12}" width="24" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;color:#666">${T('x')}</div></foreignObject>`;
-    const yEnd = toSVG(0, GRID_MAX);
-    s += `<foreignObject x="${yEnd.x+6}" y="${Math.max(yEnd.y-6, 2)}" width="24" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;color:#666">${T('y')}</div></foreignObject>`;
-
-    const a = toSVG(ptA.x, ptA.y), b = toSVG(ptB.x, ptB.y);
-    const c = toSVG(ptB.x, ptA.y); /* right angle vertex C */
-
-    /* right triangle fill */
-    s += `<polygon points="${a.x},${a.y} ${b.x},${b.y} ${c.x},${c.y}" fill="var(--accent)" opacity=".08"/>`;
-
-    /* dashed lines for triangle sides */
-    s += `<line x1="${a.x}" y1="${a.y}" x2="${c.x}" y2="${c.y}" stroke="var(--c-a)" stroke-width="2" stroke-dasharray="6 3"/>`;
-    s += `<line x1="${c.x}" y1="${c.y}" x2="${b.x}" y2="${b.y}" stroke="var(--c-b)" stroke-width="2" stroke-dasharray="6 3"/>`;
-
-    /* distance line AB */
-    s += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--accent)" stroke-width="2.5"/>`;
-
-    /* right angle marker */
-    const rSize = 10;
-    const dx = (a.x - c.x) > 0 ? rSize : -rSize;
-    const dy = (b.y - c.y) > 0 ? rSize : -rSize;
-    s += `<polyline points="${c.x+dx},${c.y} ${c.x+dx},${c.y+dy} ${c.x},${c.y+dy}" fill="none" stroke="#888" stroke-width="1.5"/>`;
-
-    /* side labels */
-    const midH = { x: (a.x + c.x) / 2, y: a.y };
-    const midV = { x: c.x, y: (c.y + b.y) / 2 };
-    const midAB = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    const diffX = Math.abs(ptB.x - ptA.x), diffY = Math.abs(ptB.y - ptA.y);
-    const dist = Math.sqrt(diffX * diffX + diffY * diffY);
-    const distStr = Number.isInteger(dist) ? String(Math.round(dist)) : '\\sqrt{' + (diffX*diffX + diffY*diffY) + '}';
-
-    s += `<text x="${midH.x}" y="${midH.y + (ptA.y >= ptB.y ? 20 : -8)}" text-anchor="middle" font-size="13" font-weight="600" fill="var(--c-a)">${diffX}</text>`;
-    s += `<text x="${midV.x + (ptB.x >= ptA.x ? 14 : -14)}" y="${midV.y + 4}" text-anchor="middle" font-size="13" font-weight="600" fill="var(--c-b)">${diffY}</text>`;
-
-    /* point C label */
-    s += `<circle cx="${c.x}" cy="${c.y}" r="3" fill="var(--c-c)"/>`;
-    s += `<text x="${c.x}" y="${c.y + (ptA.y >= ptB.y ? 20 : -8)}" text-anchor="middle" font-size="12" fill="var(--c-c)">C(${ptB.x}, ${ptA.y})</text>`;
-
-    /* point A */
-    s += `<circle cx="${a.x}" cy="${a.y}" r="8" fill="var(--c-a)" stroke="#fff" stroke-width="2" class="draggable" data-pt="A" style="cursor:grab"/>`;
-    s += `<text x="${a.x-12}" y="${a.y-14}" text-anchor="middle" font-size="14" font-weight="700" fill="var(--c-a)">A(${ptA.x}, ${ptA.y})</text>`;
-
-    /* point B */
-    s += `<circle cx="${b.x}" cy="${b.y}" r="8" fill="var(--c-b)" stroke="#fff" stroke-width="2" class="draggable" data-pt="B" style="cursor:grab"/>`;
-    s += `<text x="${b.x+12}" y="${b.y-14}" text-anchor="middle" font-size="14" font-weight="700" fill="var(--c-b)">B(${ptB.x}, ${ptB.y})</text>`;
-
-    svg.innerHTML = s;
-    updateCalc();
+    if(rot.dth) s+=dot(E,4.5,C_O);
+    lg.o=rot.dth?1:2;
   }
-
-  function updateCalc() {
-    const el = document.getElementById('live-calc');
-    const dx = ptB.x - ptA.x, dy = ptB.y - ptA.y;
-    const sq = dx*dx + dy*dy;
-    const dist = Math.sqrt(sq);
-    const distStr = Number.isInteger(dist) ? String(Math.round(dist)) : `\\sqrt{${sq}}`;
-    el.innerHTML = T(`\\mathrm{AB} = \\sqrt{(${ptB.x}-(${ptA.x}))^2 + (${ptB.y}-(${ptA.y}))^2} = \\sqrt{${dx*dx}+${dy*dy}} = ${distStr}`);
-  }
-
-  /* drag */
-  let dragging = null;
-  function ptrDown(e) {
-    const tgt = e.target;
-    if (tgt.classList && tgt.classList.contains('draggable')) {
-      dragging = tgt.dataset.pt;
-      e.preventDefault();
-    }
-  }
-  function ptrMove(e) {
-    if (!dragging) return;
-    e.preventDefault();
-    const svg = document.getElementById('coordplane');
-    const rect = svg.getBoundingClientRect();
-    const scale = SVG_SIZE / rect.width;
-    const cx = e.touches ? e.touches[0].clientX : e.clientX;
-    const cy = e.touches ? e.touches[0].clientY : e.clientY;
-    const sx = (cx - rect.left) * scale, sy = (cy - rect.top) * scale;
-    const v = toVal(sx, sy);
-    v.x = Math.max(GRID_MIN + 1, Math.min(GRID_MAX - 1, v.x));
-    v.y = Math.max(GRID_MIN + 1, Math.min(GRID_MAX - 1, v.y));
-    if (dragging === 'A') { ptA.x = v.x; ptA.y = v.y; }
-    else { ptB.x = v.x; ptB.y = v.y; }
-    drawSVG();
-  }
-  function ptrUp() { dragging = null; }
-
-  /* walkthrough */
-  const methods = [
-    [
-      { title: "問題", tex: "\\mathrm{A}(-2, 4),\\; \\mathrm{B}(2, 3) \\text{ のとき AB を求める}" },
-      { title: "公式を適用", tex: "\\mathrm{AB} = \\sqrt{(x_2 - x_1)^2 + (y_2 - y_1)^2}" },
-      { title: "値を代入", tex: "= \\sqrt{(2-(-2))^2 + (3-4)^2}" },
-      { title: "計算", tex: "= \\sqrt{4^2 + (-1)^2} = \\sqrt{16 + 1}" },
-      { title: "答え", tex: "= \\sqrt{17}" }
-    ],
-    [
-      { title: "問題", tex: "\\text{原点 O から } \\mathrm{P}(5, 12) \\text{ までの距離を求める}" },
-      { title: "原点からの距離の公式", tex: "\\mathrm{OP} = \\sqrt{x^2 + y^2}" },
-      { title: "値を代入", tex: "= \\sqrt{5^2 + 12^2}" },
-      { title: "計算", tex: "= \\sqrt{25 + 144} = \\sqrt{169}" },
-      { title: "答え", tex: "= 13" }
-    ]
-  ];
-  let curMethod = 0, curStep = 0;
-
-  function renderWalk() {
-    const steps = methods[curMethod];
-    const root = document.getElementById('walkthrough');
-    let html = '';
-    for (let i = 0; i <= curStep; i++) {
-      const s = steps[i];
-      const cls = i === curStep ? 'current' : '';
-      html += `<div class="step ${cls}">
-        <div class="label">${s.title}</div>
-        <div class="formula-line">${T(s.tex)}</div>
-      </div>`;
-    }
-    root.innerHTML = html;
-    document.getElementById('step-cur').textContent = curStep + 1;
-    document.getElementById('step-tot').textContent = steps.length;
-    document.getElementById('prev').disabled = curStep === 0;
-    document.getElementById('next').disabled = curStep === steps.length - 1;
-  }
-
-  function selectMethod(idx) {
-    curMethod = idx; curStep = 0;
-    document.querySelectorAll('.tab').forEach(t =>
-      t.classList.toggle('active', parseInt(t.dataset.idx) === idx)
-    );
-    renderWalk();
-  }
-
-  function init() {
-    tex("\\mathrm{AB} = \\sqrt{(x_2 - x_1)^2 + (y_2 - y_1)^2}", document.getElementById('formula-main'), true);
-    document.getElementById('f-x').innerHTML = T("x");
-    document.getElementById('f-y').innerHTML = T("y");
-    tex("\\mathrm{OP} = \\sqrt{x^2 + y^2}", document.getElementById('formula-origin'), true);
-
-    document.getElementById('note-pyth').innerHTML =
-      "この公式は<strong>三平方の定理</strong>（ピタゴラスの定理）から導かれます。" +
-      "2点を結ぶ線分を斜辺とし、" + T('x') + "軸方向・" + T('y') + "軸方向を2辺とする直角三角形を作ると、" +
-      T("\\mathrm{AB}^2 = |x_2 - x_1|^2 + |y_2 - y_1|^2") + " が成り立ちます。";
-
-    drawSVG();
-
-    const wrap = document.getElementById('svg-wrap');
-    wrap.addEventListener('mousedown', ptrDown);
-    wrap.addEventListener('mousemove', ptrMove);
-    wrap.addEventListener('mouseup', ptrUp);
-    wrap.addEventListener('mouseleave', ptrUp);
-    wrap.addEventListener('touchstart', ptrDown, { passive: false });
-    wrap.addEventListener('touchmove', ptrMove, { passive: false });
-    wrap.addEventListener('touchend', ptrUp);
-
-    document.querySelectorAll('.tab').forEach(tab => {
-      tab.addEventListener('click', () => selectMethod(parseInt(tab.dataset.idx)));
-    });
-    document.getElementById('prev').addEventListener('click', () => {
-      if (curStep > 0) { curStep--; renderWalk(); }
-    });
-    document.getElementById('next').addEventListener('click', () => {
-      if (curStep < methods[curMethod].length - 1) { curStep++; renderWalk(); }
-    });
-    renderWalk();
-  }
-
-  if (window.katex) init();
-  else window.addEventListener("DOMContentLoaded", () => {
-    if (window.katex) init();
-    else { const w = setInterval(() => { if (window.katex) { clearInterval(w); init(); } }, 30); }
+  // points: C (vertex of the right angle), then A and B; draggable ones get a pale disc
+  const showC=g.dx && g.dy && f1>=1;
+  if(showC){ s+=dot(C,4,'#777'); lg.c=1; }
+  [A,B].forEach((Pt,i)=>{
+    if(!(c.fixA&&i===0)) s+=dot(Pt,13,'rgba(42,109,244,.22)');
+    s+=dot(Pt,5.5,'#333',' stroke="#fff" stroke-width="1.5"'); boxes.push({x:Pt[0]-8,y:Pt[1]-8,w:16,h:16});
   });
+  if(showC) boxes.push({x:C[0]-5,y:C[1]-5,w:10,h:10});
+  if(c.fixA) lg.fix=1;
+  // axis numbers before the point names: the coordinates of the points first, then multiples of the step
+  const xs=[g.x1,g.x2], ys=[g.y1,g.y2], seen={}; let tk='';
+  for(let v=Math.ceil(c.x0/c.ls)*c.ls;v<=XM;v+=c.ls) xs.push(v);   for(let v=Math.ceil(c.y0/c.ls)*c.ls;v<=YM;v+=c.ls) ys.push(v);
+  const tkDraw=(b,v)=>{
+    const n=um(v).length, gw=6.2*n+2;
+    if(lineHit(b)) tk+='<rect x="'+(b.x+b.w/2-gw/2).toFixed(1)+'" y="'+(b.y+1).toFixed(1)+'" width="'+gw.toFixed(1)+'" height="11" rx="2" fill="#fff"/>';
+    tk+=tx(b.x+b.w/2,b.y+6.5,String(v),'#888',11);
+  };
+  xs.forEach(v=>{
+    if(v===0||seen['x'+v]||v<c.x0+0.3||v>XM-0.6) return; seen['x'+v]=1;
+    const n=um(v).length, w=7*n+3, hs=3*n-1, x=px(v)-w/2;
+    const b=tick([[x,Y0+5],[x,Y0-18],[x-hs,Y0+5],[x+hs,Y0+5],[x-hs,Y0-18],[x+hs,Y0-18]],w);
+    if(b) tkDraw(b,v);
+  });
+  ys.forEach(v=>{
+    if(v===0||seen['y'+v]||v<c.y0+0.3||v>YM-0.3) return; seen['y'+v]=1;
+    const w=7*um(v).length+3, y=py(v)-6.5;
+    const b=tick([[X0-6-w,y],[X0+6,y],[X0-6-w,y-3],[X0-6-w,y+3],[X0+6,y-3],[X0+6,y+3]],w);
+    if(b) tkDraw(b,v);
+  });
+  // point names point away from the middle of the triangle
+  const pts=[A,B]; if(g.dx&&g.dy) pts.push(C);
+  const G=[pts.reduce((t,p)=>t+p[0],0)/pts.length, pts.reduce((t,p)=>t+p[1],0)/pts.length];
+  const names=[[A,nm[0]],[B,nm[1]]]; if(showC) names.push([C,'C']);
+  names.forEach(([Pt,n])=>{
+    const L=place(Pt[0],Pt[1],22,22,around(Math.hypot(Pt[0]-G[0],Pt[1]-G[1])>1 ? Math.atan2(Pt[1]-G[1],Pt[0]-G[0]) : -2.4,[18,26]));
+    s+=fo(L[0],L[1],24,24,T(R(n)),'#333',16);
+  });
+  // leg lengths beside the finished legs, on the side away from the third vertex
+  if(g.dx && f1>=1){
+    const t=String(Math.abs(g.dx)), w=9*t.length+4, sd=g.dy>0?1:-1;
+    const L=place((A[0]+C[0])/2,A[1],w,16,[[0,14*sd],[0,-14*sd],[18,14*sd],[-18,14*sd],[0,22*sd],[0,-22*sd]]); s+=tx(L[0],L[1],t,C_R,14,true);
+  }
+  if(g.dy && f2>=1){
+    const t=String(Math.abs(g.dy)), w=9*t.length+4, sd=g.dx>0?1:-1, o=8+w/2;
+    const L=place(C[0],(C[1]+B[1])/2,w,16,[[o*sd,0],[-o*sd,0],[o*sd,16],[o*sd,-16],[(o+8)*sd,0],[-(o+8)*sd,0]]); s+=tx(L[0],L[1],t,C_B,14,true);
+  }
+  // distances along the turned copy, on the side of it away from the triangle
+  if(ruler.length){
+    const mid=[px(q[0]+g.d*dir[0]/2),py(q[1]+g.d*dir[1]/2)], ps=[perp[0],-perp[1]], sd=((G[0]-mid[0])*ps[0]+(G[1]-mid[1])*ps[1])>0?-1:1;
+    ruler.forEach(([M,k])=>{
+      const t=String(k), L=place(M[0],M[1],8*t.length+4,15,[15*sd,-15*sd,24*sd,-24*sd].map(r=>[ps[0]*r,ps[1]*r])); s+=tx(L[0],L[1],t,C_O,12,true);
+    });
+  }
+  // the axis numbers are drawn on top of everything
+  s+=tk;
+  document.getElementById('graph').innerHTML=s;
+  [A,B].forEach((Pt,i)=>{ const d=document.getElementById('pad'+i).style; d.display=c.fixA&&i===0?'none':'block'; d.left=Pt[0]/W*100+'%'; d.top=Pt[1]/H*100+'%'; d.width=2*GRAB/W*100+'%'; d.height=2*GRAB/H*100+'%'; });
+  drawLegend(lg,nm); drawCalc(g);
+  document.getElementById('reset-p').disabled=P.join(';')===c.pts.join(';');
+}
+function drawLegend(lg,nm){
+  const key=JSON.stringify(lg)+nm.join(''); if(key===legKey) return; legKey=key;
+  const a=R(nm[0]), b=R(nm[1]), dash=col=>' style="background:repeating-linear-gradient(90deg,'+col+' 0 6px,transparent 6px 10px)"';
+  let h='<span><i style="background:'+C_P+'"></i><span>線分 '+T(a+b)+'（長さが 2 点間の距離）</span></span>';
+  if(lg.ac) h+='<span><i'+(lg.ac===2?dash(C_R):' style="background:'+C_R+'"')+'></i><span>辺 <span class="nw">'+T(a+'\\mathrm{C}')+'（</span>'+(lg.ac===2?T(a+b)+' に重なる）':T('x')+(Cs().fixA?' 軸上）':' 軸に平行）'))+'</span></span>';
+  if(lg.bc) h+='<span><i'+(lg.bc===2?dash(C_B):' style="background:'+C_B+'"')+'></i><span>辺 <span class="nw">'+T(b+'\\mathrm{C}')+'（</span>'+(lg.bc===2?T(a+b)+' に重なる）':T('y')+' 軸に平行）')+'</span></span>';
+  if(lg.c) h+='<span><b class="dot" style="background:#777"></b><span>直角の頂点 '+T('\\mathrm{C}')+'</span></span>';
+  if(lg.o) h+='<span><i style="background:'+C_O+'"></i><span>'+(lg.o===1?'回して格子の線に重ねた '+T(a+b)+'（点線は回った道すじ）':'格子の線に沿った '+T(a+b)+' と目盛り')+'</span></span>';
+  h+='<span><b class="grab"></b><span>ドラッグできる点</span></span>';
+  if(lg.fix) h+='<span><b class="dot" style="background:#333"></b><span>原点 '+T('\\mathrm{O}')+'（動かない）</span></span>';
+  document.getElementById('legend').innerHTML=h;
+}
+function drawCalc(g){
+  const c=Cs(), a=R(c.nm[0]), b=R(c.nm[1]), u=uVal, fl=Math.floor(g.d+1e-9), exact=fl*fl===g.N;
+  const phase=anim ? (u<1&&g.dx?1:u<2&&g.dy?2:3) : (u>=3?4:0), key=mode+'|'+P.join(';')+'|'+phase;
+  if(key===calcKey) return; calcKey=key;
+  const L=t=>'<div>'+md(t)+'</div>'; let h='';
+  if(c.fixA){
+    const x=g.x2, y=g.y2;
+    h+=L('$\\mathrm{P}('+x+',\\,'+y+')$ のとき'+(x&&y?'、点 $\\mathrm{C}('+x+',\\,0)$ をとると':''));
+    h+=L(x&&y ? '$\\mathrm{OC}=|'+bar(x)+'|='+Math.abs(x)+'$、$\\mathrm{PC}=|'+bar(y)+'|='+Math.abs(y)+'$'
+       : !x ? '点 $\\mathrm{P}$ は $y$ 軸上にあり、点 $\\mathrm{C}$ は $\\mathrm{O}$ に重なります（$\\mathrm{OC}=0$）。'
+       : '点 $\\mathrm{P}$ は $x$ 軸上にあり、点 $\\mathrm{C}$ は $\\mathrm{P}$ に重なります（$\\mathrm{PC}=0$）。');
+    h+=L('$\\mathrm{OP}=\\sqrt{'+sq(x)+'+'+sq(y)+'}=\\sqrt{'+g.N+'}'+rootTail(g.N)+'$');
+  }else{
+    const ac='$\\mathrm{AC}='+absD(g.x2,g.x1)+'='+Math.abs(g.dx)+'$', bc='$\\mathrm{BC}='+absD(g.y2,g.y1)+'='+Math.abs(g.dy)+'$';
+    h+=L('$\\mathrm{A}('+g.x1+',\\,'+g.y1+')$、$\\mathrm{B}('+g.x2+',\\,'+g.y2+')$ のとき'+(g.dx&&g.dy?'、点 $\\mathrm{C}('+g.x2+',\\,'+g.y1+')$ をとると':''));
+    h+=L(g.dx&&g.dy ? ac+'、'+bc : !g.dx ? '$x$ 座標が等しいので点 $\\mathrm{C}$ は $\\mathrm{A}$ に重なり、$\\mathrm{AC}=0$、'+bc
+       : '$y$ 座標が等しいので点 $\\mathrm{C}$ は $\\mathrm{B}$ に重なり、$\\mathrm{BC}=0$、'+ac);
+    h+=L('$\\mathrm{AB}=\\sqrt{'+subD(g.x2,g.x1)+'^2+'+subD(g.y2,g.y1)+'^2}=\\sqrt{'+sq(g.dx)+'+'+sq(g.dy)+'}=\\sqrt{'+g.N+'}'+rootTail(g.N)+'$');
+  }
+  if(!exact) h+=L('$'+a+b+' \\fallingdotseq '+apx(g.d)+'$ で、$'+fl+'$ と $'+(fl+1)+'$ の間の長さです。');
+  const rot=g.rot, pv=rot?R(c.nm[rot.pv]):'';
+  let m='';
+  if(phase===1) m='辺 $'+a+'\\mathrm{C}$（赤）をかいています。';
+  else if(phase===2) m='辺 $'+b+'\\mathrm{C}$（青）をかいています。';
+  else if(phase===3) m=!rot ? '' : rot.dth ? '線分 $'+a+b+'$ を点 $'+pv+'$ のまわりに回して、格子の線に重ねています。' : '線分 $'+a+b+'$ はもともと格子の線に沿っているので、そのまま目盛りを数えます。';
+  else if(phase===4) m=!rot ? '線分 $'+a+b+'$ が長く、どちらの端のまわりに回しても図からはみ出すので、回していません。'
+    : (rot.dth?'点 $'+pv+'$ のまわりに回して格子の線に重ねると、':'格子の線に沿って数えると、')+(exact ? 'ちょうど $'+fl+'$ 目盛りの長さで、計算と合っています。' : '長さは $'+fl+'$ 目盛りと $'+(fl+1)+'$ 目盛りの間で、計算と合っています。');
+  if(m) h+=L(m);
+  document.getElementById('live-calc').innerHTML=h;
+}
+function stopAnim(){ if(anim){ cancelAnimationFrame(anim); anim=null; } }
+// legs grow one after the other (a leg of length 0 is skipped), then AB turns onto a grid line
+function play(){
+  stopAnim();
+  const g=geom(), D1=g.dx?900:0, D2=g.dy?900:0, D3=g.rot?(g.rot.dth?1600:700):500, TOT=D1+D2+D3;
+  let t0=null; uVal=D1?0:D2?1:2;
+  function frame(ts){
+    if(t0===null) t0=ts; const t=ts-t0;
+    uVal = t<D1 ? t/D1 : t<D1+D2 ? 1+(t-D1)/D2 : t<TOT ? 2+(t-D1-D2)/D3 : 3;
+    anim = t<TOT ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  anim=requestAnimationFrame(frame); draw();
+}
+function applyMode(){
+  stopAnim(); const c=Cs(), p0=c.pts[0], p1=c.pts[1];
+  P=[p0.slice(),p1.slice()]; uVal=2; calcKey=null; legKey=null;
+  for(let i=0;i<4;i++) document.getElementById('tab'+i).className='tab'+(i===mode?' active':'');
+  const a=c.nm[0], b=c.nm[1], pt=(n,p)=>'$\\mathrm{'+n+'}('+p[0]+',\\,'+p[1]+')$';
+  let d=pt(a,p0)+'、'+pt(b,p1)+' から始めます。';
+  d+= c.fixA ? '赤の辺 $\\mathrm{OC}$ は $x$ 軸上に、青の辺 $\\mathrm{PC}$ は $y$ 軸に平行にとり、紫の線分 $\\mathrm{OP}$ の長さが求める距離です。'
+             : '赤の辺 $\\mathrm{AC}$ は $x$ 軸に、青の辺 $\\mathrm{BC}$ は $y$ 軸に平行で、紫の線分 $\\mathrm{AB}$ の長さが求める距離です。';
+  d+='「直角三角形をつくって測る」をタップすると、辺が 1 本ずつのび、最後に $\\mathrm{'+a+b+'}$ を一方の端のまわりに回して格子の線に重ね、長さを目盛りで数えます。';
+  if(mode===3) d+='もとの 2 点は $x$ 座標が等しいので、点 $\\mathrm{C}$ は $\\mathrm{A}$ に重なって赤の辺はなく、青の辺 $\\mathrm{BC}$ は $\\mathrm{AB}$ に重なります（破線）。$\\mathrm{AB}$ ははじめから格子の線に沿っているので、回さずに目盛りを数えます。';
+  document.getElementById('mode-desc').innerHTML=md(d);
+  const notes=[
+    '公式では差を 2 乗するので、引く順番を入れかえても値は同じです。たとえば $(2-5)^2=(-3)^2=9$ で、$(5-2)^2=9$ と等しくなります。',
+    '負の座標を代入するときは、$-2-(-3)=1$ のようにかっこをつけて引き算します。差が負になっても、2 乗すれば正の数になります。',
+    '原点 $\\mathrm{O}(0,\\,0)$ と点 $\\mathrm{P}(x,\\,y)$ の距離は、公式で $x_1=0$、$y_1=0$ とした $\\mathrm{OP}=\\sqrt{x^2+y^2}$ です。この図では $\\mathrm{O}$ は動かさず、$\\mathrm{P}$ だけを動かせます。',
+    '線分 $\\mathrm{AB}$ が $y$ 軸に平行なときは $x_2-x_1=0$ なので、公式は $\\sqrt{(y_2-y_1)^2}=|y_2-y_1|$ となり、数直線上の 2 点間の距離と一致します。$x$ 軸に平行なときも同じです。'
+  ];
+  document.getElementById('note-box').innerHTML=md(notes[mode]);
+  document.getElementById('drag-hint').innerHTML=md(c.fixA ? '点 $\\mathrm{P}$ をドラッグすると、格子点の上を動きます（$\\mathrm{O}$ には重ねられません）。' : '点 $\\mathrm{A}$、$\\mathrm{B}$ をドラッグすると、格子点の上を動きます（2 点は重ねられません）。')+'点から離れたところを上下に動かすと、画面がスクロールします。';
+  draw();
+}
+function setupControls(){
+  for(let i=0;i<4;i++) document.getElementById('tab'+i).addEventListener('click',()=>{ mode=i; applyMode(); });
+  document.getElementById('anim-m').addEventListener('click',play);
+  document.getElementById('reset-p').addEventListener('click',()=>{ stopAnim(); const c=Cs(); P=[c.pts[0].slice(),c.pts[1].slice()]; uVal=2; draw(); });
+}
+// grab the nearer draggable point within GRAB px; it moves on lattice points inside the figure
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap'); let grab=-1, lastTouch=0;
+  function sv(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W, (cy-r.top)/r.height*H]; }
+  function put(cx,cy){
+    const c=Cs(), p=sv(cx,cy), o=P[1-grab];
+    const x=Math.max(Math.ceil(c.x0+0.4),Math.min(Math.floor(xMax()-0.4),Math.round(c.x0+(p[0]-PL)/c.U)));
+    const y=Math.max(Math.ceil(c.y0+0.4),Math.min(Math.floor(yMax()-0.4),Math.round(c.y0+(PT+PH-p[1])/c.U)));
+    if(x===o[0]&&y===o[1]) return;
+    if(x!==P[grab][0]||y!==P[grab][1]){ P[grab]=[x,y]; draw(); }
+  }
+  function startDrag(cx,cy){
+    const c=Cs(), p=sv(cx,cy);
+    let best=-1, bd=GRAB;
+    (c.fixA?[1]:[0,1]).forEach(i=>{ const d=Math.hypot(px(P[i][0])-p[0],py(P[i][1])-p[1]); if(d<bd){ bd=d; best=i; } });
+    if(best<0) return; stopAnim(); grab=best;
+    if(uVal!==2){ uVal=2; draw(); }
+    put(cx,cy);
+  }
+  function moveDrag(cx,cy){ if(grab>=0) put(cx,cy); }   function endDrag(){ grab=-1; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(grab>=0){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); const t=e.touches[0]; startDrag(t.clientX,t.clientY); if(grab>=0&&e.cancelable) e.preventDefault(); },{passive:false});
+  wrap.addEventListener('touchmove',e=>{ if(grab>=0){ if(e.cancelable) e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',()=>{ lastTouch=Date.now(); endDrag(); });
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); endDrag(); });
+}
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
 </script>
 </body>
 </html>

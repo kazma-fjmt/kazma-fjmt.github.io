@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>2つの円の交点を通る円</title>
@@ -11,335 +11,477 @@
 <style>
   :root {
     --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
-    --c-a: #d9534f; --c-b: #2a6df4; --c-k: #8e44ad; --c-pt: #27ae60; --c-line: #e67e22;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
   }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
-    background: var(--bg); color: var(--fg); line-height: 1.7;
-    -webkit-text-size-adjust: 100%;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
   }
   main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
   h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
   .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
   h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
   p { margin: .75rem 0; }
-
-  .formula-box {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0;
-  }
-  .formula-box .katex { font-size: 1.15rem; }
-
-  .svg-container {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    margin: .75rem 0; overflow: hidden; touch-action: none; position: relative;
-  }
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
   .svg-container svg { display: block; width: 100%; height: auto; }
-
-  .live-calc {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: 1rem 1.25rem; margin: .75rem 0; overflow-x: auto;
-  }
-  .live-calc .katex { font-size: 1.1rem; }
-
-  .note {
-    background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px;
-    padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem;
-  }
-
-  .slider-row {
-    display: flex; align-items: center; gap: .75rem;
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: .75rem 1.25rem; margin: .75rem 0;
-  }
-  .slider-row label { font-weight: 600; min-width: 2.5rem; font-size: .95rem; }
-  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
-  .slider-row .val { min-width: 3.5rem; text-align: right; font-weight: 600; color: var(--c-k); font-size: .95rem; }
-
-  .legend {
-    display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: .5rem 0; font-size: .85rem;
-  }
-  .legend-item { display: flex; align-items: center; gap: .35rem; }
-  .legend-swatch { width: 16px; height: 4px; border-radius: 2px; }
-
-  .walkthrough {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto;
-  }
-  .step {
-    padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease;
-  }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
   .step:last-child { border-bottom: none; }
-  .step.current {
-    background: #f0f5ff; border-radius: 8px; padding: .75rem;
-    margin: .25rem -.5rem; border-bottom: none;
-  }
-  .step .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
-  .step .formula-line { text-align: left; overflow-x: auto; }
-  .step .formula-line .katex { font-size: 1.15rem; }
-  .step.current .formula-line .katex { font-size: 1.3rem; }
-
-  .controls-row {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: .75rem; margin: 1rem 0 0;
-  }
-  .btn {
-    appearance: none; border: 1px solid #d4dbeb; background: #fff;
-    color: var(--accent); font-size: 1rem; font-weight: 600;
-    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
-    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
-  }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn { appearance: none; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: 1rem; font-weight: 600; padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer; min-height: 48px; min-width: 110px; font-family: inherit; user-select: none; }
   .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .btn:disabled { opacity: .3; cursor: not-allowed; }
   .btn:active:not(:disabled) { transform: scale(.97); }
   .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
-
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { height: 3px; background: repeating-linear-gradient(90deg, var(--c-purple) 0 7px, transparent 7px 11px); }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ring { width: 16px; height: 16px; border-radius: 50%; background: transparent; border: 2.5px solid var(--c-orange); }
+  .nw { white-space: nowrap; }
+  .ok-line { color: var(--c-green); font-weight: 600; }
+  .ng-line { color: var(--c-red); font-weight: 600; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 </style>
 </head>
 <body>
 <main>
   <h1>2つの円の交点を通る円</h1>
-  <p class="subtitle">パラメータ <span id="sub-k"></span> を使って、2つの円の交点を通る図形の族を表す方法を学びましょう。</p>
+  <p class="subtitle" id="subtitle"></p>
 
-  <h2>交点を通る円の族</h2>
-  <p>2つの円 <span id="f-c1-label"></span> と <span id="f-c2-label"></span> が2点で交わるとき、</p>
-  <div class="formula-box" id="formula-family"></div>
-  <p>は、<span id="f-k-cond"></span> のとき<strong>交点を通る円</strong>を、<span id="f-k-line"></span> のとき<strong>交点を通る直線（共通弦）</strong>を表します。</p>
-  <div class="note" id="note-exclude"></div>
+  <h2>基本の考え方</h2>
+  <p id="p-intro"></p>
+  <div class="formula-box" id="f-fam"></div>
+  <p id="p-pass"></p>
+  <div class="formula-box" id="f-exp"></div>
+  <p id="p-kind"></p>
+  <p id="p-use"></p>
 
-  <h2>座標平面で確かめよう</h2>
-  <p>スライダーで <span id="f-k-slider-label"></span> の値を変えると、交点を通るさまざまな円（または直線）が表示されます。</p>
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
 
-  <div class="svg-container" id="svg-wrap">
-    <svg id="plane" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg"></svg>
-  </div>
-
-  <div class="legend">
-    <div class="legend-item"><div class="legend-swatch" style="background:var(--c-a)"></div>C₁</div>
-    <div class="legend-item"><div class="legend-swatch" style="background:var(--c-b)"></div>C₂</div>
-    <div class="legend-item"><div class="legend-swatch" style="background:var(--c-k)"></div>k による円/直線</div>
-    <div class="legend-item"><div class="legend-swatch" style="background:var(--c-pt);height:8px;width:8px;border-radius:50%"></div>交点</div>
-  </div>
-
-  <div class="slider-row">
-    <label style="color:var(--c-k)"><span id="lbl-k"></span></label>
-    <input type="range" id="slider-k" min="-5" max="5" step="0.1" value="0">
-    <span class="val" id="val-k">0</span>
-  </div>
-
-  <div class="live-calc" id="live-calc"></div>
-
-  <h2>例題6の解法</h2>
-  <p><span id="f-ex-c1"></span> と <span id="f-ex-c2"></span> の2つの交点と原点を通る円の方程式を求めます。</p>
+  <h2>解法ウォークスルー</h2>
   <div class="walkthrough" id="walkthrough"></div>
   <div class="controls-row">
-    <button class="btn" id="prev">&larr; 戻る</button>
-    <div class="step-counter">ステップ <span id="step-cur"></span> / <span id="step-tot"></span></div>
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
     <button class="btn primary" id="next">次へ &rarr;</button>
   </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label><span data-t="k"></span></label>
+    <input type="range" id="k-slider" min="-6" max="6" step="0.05" value="0">
+    <span class="slider-val" id="k-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-k"></button>
+    <button class="btn" id="anim-s"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 470" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
 </main>
 
 <script>
-  function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
-  function T(l){return katex.renderToString(l,{throwOnError:false});}
-
-  /*
-    C1: x²+y²-10=0  (center 0,0, r=√10)
-    C2: x²+y²-12x+6y+20=0 (center 6,-3, r=5)
-    Intersection: (1,-3) and (3,1)
-    Family: k(x²+y²-10) + (x²+y²-12x+6y+20) = 0
-    => (k+1)x² + (k+1)y² - 12x + 6y + (-10k+20) = 0
-    k=-1 => line: -12x+6y+30=0 => 2x-y-5=0
-    k≠-1 => circle: x² + y² - 12/(k+1) x + 6/(k+1) y + (-10k+20)/(k+1) = 0
-  */
-
-  let kVal = 0;
-  const GRID_MIN = -6, GRID_MAX = 10;
-  const SVG_SIZE = 600, PAD = 40;
-  const usable = SVG_SIZE - 2 * PAD;
-
-  /* Fixed intersection points */
-  const ip1 = { x: 1, y: -3 }, ip2 = { x: 3, y: 1 };
-
-  function toSX(v){ return PAD + (v - GRID_MIN) / (GRID_MAX - GRID_MIN) * usable; }
-  function toSY(v){ return PAD + (GRID_MAX - v) / (GRID_MAX - GRID_MIN) * usable; }
-
-  /* Get family circle/line for given k */
-  function getFamily(k) {
-    // (k+1)x² + (k+1)y² - 12x + 6y + (-10k+20) = 0
-    const kp1 = k + 1;
-    if (Math.abs(kp1) < 0.05) {
-      // Line: -12x + 6y + (-10k+20) = 0
-      // At k=-1: -12x+6y+30=0 => 2x-y-5=0
-      const A = -12, B = 6, C = -(-10*k + 20);
-      return { type: 'line', A, B, C }; // Ax+By+C=0 => Ax+By = -C
-    }
-    // Circle: x² + y² + Dx + Ey + F = 0
-    const D = -12 / kp1;
-    const E = 6 / kp1;
-    const F = (-10*k + 20) / kp1;
-    const cx = -D / 2, cy = -E / 2;
-    const r2 = cx*cx + cy*cy - F;
-    if (r2 < 0.01) return { type: 'point', cx, cy };
-    return { type: 'circle', cx, cy, r: Math.sqrt(r2), D, E, F };
-  }
-
-  let animT = 0;
-  let animFrame = null;
-
-  function drawSVG() {
-    const svg = document.getElementById('plane');
-    let s = '';
-
-    /* Grid */
-    for (let i = GRID_MIN; i <= GRID_MAX; i++) {
-      const x = toSX(i), y = toSY(i);
-      s += `<line x1="${x}" y1="${PAD}" x2="${x}" y2="${SVG_SIZE-PAD}" stroke="${i===0?'#999':'#e8e8e8'}" stroke-width="${i===0?1.5:1}"/>`;
-      s += `<line x1="${PAD}" y1="${y}" x2="${SVG_SIZE-PAD}" y2="${y}" stroke="${i===0?'#999':'#e8e8e8'}" stroke-width="${i===0?1.5:1}"/>`;
-    }
-    s += `<foreignObject x="${Math.min(SVG_SIZE-PAD+2,SVG_SIZE-26)}" y="${toSY(0)-14}" width="24" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#999;text-align:center">${T('x')}</div></foreignObject>`;
-    s += `<foreignObject x="${toSX(0)-12}" y="${Math.max(PAD-28,2)}" width="24" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#999;text-align:center">${T('y')}</div></foreignObject>`;
-    for (let i = GRID_MIN; i <= GRID_MAX; i++) {
-      if (i === 0) continue;
-      s += `<text x="${toSX(i)}" y="${toSY(0)+18}" text-anchor="middle" font-size="11" fill="#aaa">${i}</text>`;
-      s += `<text x="${toSX(0)-10}" y="${toSY(i)+4}" text-anchor="end" font-size="11" fill="#aaa">${i}</text>`;
-    }
-    s += `<text x="${toSX(0)-10}" y="${toSY(0)+18}" text-anchor="end" font-size="11" fill="#aaa">O</text>`;
-
-    /* C1: x²+y²=10 */
-    const r1 = Math.sqrt(10);
-    const sr1 = r1 / (GRID_MAX - GRID_MIN) * usable;
-    s += `<circle cx="${toSX(0)}" cy="${toSY(0)}" r="${sr1}" fill="none" stroke="var(--c-a)" stroke-width="2" stroke-opacity="0.5"/>`;
-    s += `<text x="${toSX(0)-sr1-5}" y="${toSY(0)-8}" font-size="12" font-weight="600" fill="var(--c-a)" text-anchor="end">C₁</text>`;
-
-    /* C2: center (6,-3), r=5 */
-    const sr2 = 5 / (GRID_MAX - GRID_MIN) * usable;
-    s += `<circle cx="${toSX(6)}" cy="${toSY(-3)}" r="${sr2}" fill="none" stroke="var(--c-b)" stroke-width="2" stroke-opacity="0.5"/>`;
-    s += `<text x="${toSX(6)+sr2+5}" y="${toSY(-3)-8}" font-size="12" font-weight="600" fill="var(--c-b)">C₂</text>`;
-
-    /* Family curve */
-    const fam = getFamily(kVal);
-    if (fam.type === 'line') {
-      // Ax + By + C = 0 => y = -(A/B)x - C/B (if B≠0)
-      let lx1, ly1, lx2, ly2;
-      if (Math.abs(fam.B) > 0.01) {
-        lx1 = GRID_MIN; ly1 = -(fam.A * lx1 + fam.C) / fam.B;
-        lx2 = GRID_MAX; ly2 = -(fam.A * lx2 + fam.C) / fam.B;
-      } else {
-        const xv = -fam.C / fam.A;
-        lx1 = xv; ly1 = GRID_MIN;
-        lx2 = xv; ly2 = GRID_MAX;
-      }
-      s += `<line x1="${toSX(lx1)}" y1="${toSY(ly1)}" x2="${toSX(lx2)}" y2="${toSY(ly2)}" stroke="var(--c-line)" stroke-width="3" stroke-opacity="0.8"/>`;
-      s += `<foreignObject x="${toSX((lx1+lx2)/2)+15}" y="${toSY((ly1+ly2)/2)-30}" width="180" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;color:var(--c-line);font-weight:600;white-space:nowrap">共通弦 (${T('k')}=−1)</div></foreignObject>`;
-    } else if (fam.type === 'circle') {
-      const sr = fam.r / (GRID_MAX - GRID_MIN) * usable;
-      // Clamp to prevent huge circles from breaking SVG
-      if (sr < 2000) {
-        s += `<circle cx="${toSX(fam.cx)}" cy="${toSY(fam.cy)}" r="${sr}" fill="rgba(142,68,173,0.06)" stroke="var(--c-k)" stroke-width="2.5"/>`;
-        // Center marker
-        if (fam.cx >= GRID_MIN && fam.cx <= GRID_MAX && fam.cy >= GRID_MIN && fam.cy <= GRID_MAX) {
-          s += `<circle cx="${toSX(fam.cx)}" cy="${toSY(fam.cy)}" r="4" fill="var(--c-k)" stroke="#fff" stroke-width="1.5"/>`;
-        }
-      }
-    }
-
-    /* Intersection points - always shown */
-    const pulseR = 6 + 2.5 * Math.sin(animT * 3);
-    s += `<circle cx="${toSX(ip1.x)}" cy="${toSY(ip1.y)}" r="${pulseR}" fill="var(--c-pt)" stroke="#fff" stroke-width="2"/>`;
-    s += `<text x="${toSX(ip1.x)-14}" y="${toSY(ip1.y)+20}" font-size="11" font-weight="600" fill="var(--c-pt)" text-anchor="end">(1, −3)</text>`;
-    const pulseR2 = 6 + 2.5 * Math.sin(animT * 3 + Math.PI);
-    s += `<circle cx="${toSX(ip2.x)}" cy="${toSY(ip2.y)}" r="${pulseR2}" fill="var(--c-pt)" stroke="#fff" stroke-width="2"/>`;
-    s += `<text x="${toSX(ip2.x)+14}" y="${toSY(ip2.y)-12}" font-size="11" font-weight="600" fill="var(--c-pt)">(3, 1)</text>`;
-
-    svg.innerHTML = s;
-    updateCalc(fam);
-  }
-
-  function updateCalc(fam) {
-    const el = document.getElementById('live-calc');
-    const k = kVal;
-    const kStr = Math.round(k * 10) / 10;
-
-    let html = `<div style="margin-bottom:.5rem">${T(`k = ${kStr}`)}</div>`;
-
-    if (fam.type === 'line') {
-      html += `<div style="color:var(--c-line);font-weight:600">直線（共通弦）：${T("2x - y - 5 = 0")}</div>`;
-    } else if (fam.type === 'circle') {
-      const cx = Math.round(fam.cx * 100) / 100;
-      const cy = Math.round(fam.cy * 100) / 100;
-      const r = Math.round(fam.r * 100) / 100;
-      html += `<div style="color:var(--c-k);font-weight:600">円：${T(`\\text{中心 }(${cx},\\; ${cy}),\\; \\text{半径 } ${r}`)}</div>`;
-    }
-    el.innerHTML = html;
-  }
-
-  function animate() {
-    animT += 0.02;
-    drawSVG();
-    animFrame = requestAnimationFrame(animate);
-  }
-
-  /* Walkthrough for Example 6 */
-  const steps = [
-    { title: "2つの円", tex: "C_1: x^2+y^2-1=0 \\quad C_2: x^2+y^2-4x-4y+3=0" },
-    { title: "交点を通る円の族", tex: "k(x^2+y^2-1)+(x^2+y^2-4x-4y+3)=0 \\quad \\cdots (*)" },
-    { title: "原点を通る条件", tex: "x=0, \\; y=0 \\text{ を代入：} \\quad k(0+0-1)+(0+0-0-0+3)=0" },
-    { title: "kを求める", tex: "-k + 3 = 0 \\quad \\Rightarrow \\quad k = 3" },
-    { title: "k=3を(*)に代入", tex: "3(x^2+y^2-1)+(x^2+y^2-4x-4y+3)=0" },
-    { title: "展開・整理", tex: "3x^2+3y^2-3+x^2+y^2-4x-4y+3=0 \\\\[4pt] 4x^2+4y^2-4x-4y=0" },
-    { title: "4で割る", tex: "x^2+y^2-x-y=0" },
-    { title: "答え", tex: "\\boxed{x^2+y^2-x-y=0} \\quad \\left(\\text{中心 }\\left(\\tfrac{1}{2},\\tfrac{1}{2}\\right),\\; \\text{半径 }\\tfrac{\\sqrt{2}}{2}\\right)" }
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function md(s){ return s.replace(/([（「]?)\$([^$]+)\$([。、，．）」]?)/g,(_,a,x,p)=>(a||p)?'<span class="nw">'+a+T(x)+p+'</span>':T(x)); }
+function nw(h){ return '<span class="nw">'+h+'</span>'; }
+const W=600,H=470,mL=50,mR=50,PW=W-mL-mR,TT=28,TH=400;
+const KMAX=120;   // k = K/20, -6 <= k <= 6
+// a circle equation s(x^2+y^2)+Dx+Ey+F=0 is stored as [s, D, E, F]
+const CASES={
+  1:{ f1:[1,0,0,-4], f2:[1,-6,2,0], P:[2,1], Pname:'点 $(2,\\ 1)$', Pl:'(2, 1)', A:[0,-2], B:[1.2,1.6], kStar:100,
+      X:[-3,7], Y:[-5,3], xy:'x=2,\\ y=1', sub1:'2^2+1^2-4', sub2:'2^2+1^2-6\\cdot 2+2\\cdot 1',
+      div:'6', fin:'x^2+y^2-x+\\dfrac{1}{3}y-\\dfrac{10}{3}=0', lineDiv:'-2', lineFin:'3x-y-2=0',
+      It:['(0,\\ -2)','\\left(\\dfrac{6}{5},\\ \\dfrac{8}{5}\\right)'], ans:'3x^2+3y^2-3x+y-10=0',
+      check:['3\\cdot 0^2+3\\cdot(-2)^2-3\\cdot 0+(-2)-10=0','3\\left(\\dfrac{36}{25}+\\dfrac{64}{25}\\right)-3\\cdot\\dfrac{6}{5}+\\dfrac{8}{5}-10=12-2-10=0'] },
+  2:{ f1:[1,0,0,-1], f2:[1,-4,-4,3], P:[0,0], Pname:'原点 $\\mathrm{O}$', Pl:'O', A:[1,0], B:[0,1], kStar:60,
+      X:[-2.5,5.5], Y:[-1.9,4.5], xy:'x=0,\\ y=0', sub1:'0^2+0^2-1', sub2:'0^2+0^2-4\\cdot 0-4\\cdot 0+3',
+      div:'4', fin:'x^2+y^2-x-y=0', lineDiv:'-4', lineFin:'x+y-1=0',
+      It:['(1,\\ 0)','(0,\\ 1)'], ans:'x^2+y^2-x-y=0',
+      check:['1^2+0^2-1-0=0','0^2+1^2-0-1=0'] }
+};
+let mode=1, C=CASES[1], K=0, U=50, anim=null, kind=null, kTo=0, sTo=KMAX, legendKey=null, calcKey=null, btnKey=null;
+function px(x){ return mL+(x-C.X[0])*U; }
+function py(y){ return TT+TH-(y-C.Y[0])*U; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6); if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,''); return s==='-0'?'0':s;
+}
+function neg(v){ return String(v).replace('-','\u2212'); }
+const VT={}; function vT(v){ const s=fmt(v); return VT[s]||(VT[s]=T(s)); }   // slider readout in KaTeX, built once per value
+function ease(p){ return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+function term(c,v,first){
+  if(Math.abs(c)<1e-12) return '';
+  const a=fmt(Math.abs(c)), body=v ? (a==='1'?'':a)+v : a;
+  return (c<0?'-':(first?'':'+'))+body;
+}
+function ceq(e){
+  let s=''; s+=term(e[0],'x^2',s===''); s+=term(e[0],'y^2',s===''); s+=term(e[1],'x',s==='');
+  s+=term(e[2],'y',s===''); s+=term(e[3],'',s===''); return s||'0';
+}
+function val(e,p){ return e[0]*(p[0]*p[0]+p[1]*p[1])+e[1]*p[0]+e[2]*p[1]+e[3]; }
+function comb(){ return [0,1,2,3].map(i=>(K*C.f1[i]+20*C.f2[i])/20); }
+function circOf(e){ const cx=-e[1]/(2*e[0]), cy=-e[2]/(2*e[0]); return [cx,cy,Math.sqrt(cx*cx+cy*cy-e[3]/e[0])]; }
+function kCoef(){ return K===20?'':(K===-20?'-':fmt(K/20)); }
+function par(v){ return v<0?'('+fmt(v)+')':fmt(v); }
+function fam(){ return 'k('+ceq(C.f1)+')+('+ceq(C.f2)+')=0'; }
+function init(){
+  document.querySelectorAll('[data-t]').forEach(el=>{ el.innerHTML=T(el.getAttribute('data-t')); });
+  document.getElementById('subtitle').innerHTML=md('定数 $k$ を含む 1 つの式で、2 つの円の交点を通る円をまとめて表します。通ってほしい点の座標を代入して $k$ を決めれば、交点の座標を求めなくても円の方程式が求められます。');
+  document.getElementById('p-intro').innerHTML=md('2 つの円 $x^2+y^2-10=0$ …… ①、$x^2+y^2-12x+6y+20=0$ …… ② は、2 点 $(1,\\ -3)$, $(3,\\ 1)$ で交わります。$k$ を定数として、次の方程式 ③ を考えます。');
+  tex('k(x^2+y^2-10)+(x^2+y^2-12x+6y+20)=0', document.getElementById('f-fam'), true);
+  document.getElementById('p-pass').innerHTML=md('$x=1,\\ y=-3$ および $x=3,\\ y=1$ は ①、② の左辺をどちらも $0$ にするので、$k$ の値に関係なく ③ を満たします。よって、③ の表す図形は 2 つの円 ①、② の交点を通ります。また、③ を変形すると次のようになります。');
+  tex('(k+1)x^2+(k+1)y^2-12x+6y+(-10k+20)=0', document.getElementById('f-exp'), true);
+  document.getElementById('p-kind').innerHTML=md('したがって、$k\\neq -1$ のとき ③ は 2 つの円 ①、② の交点を通る円を表し、$k=-1$ のとき ③ は ①、② の交点を通る直線を表します。ただし、円 ① そのものは表しません。① の上の点 $(-1,\\ 3)$ を ③ の左辺に代入すると、どんな $k$ でも $k\\cdot 0+60=60$ となって $0$ にならないからです。');
+  document.getElementById('p-use').innerHTML=md('交点ともう 1 つの点を通る円を求めるときは、その点の座標を ③ の形の式に代入して $k$ を決めます。');
+  tex('\\begin{gathered}\\text{2 つの円 } x^2+y^2-4=0,\\ \\ x^2+y^2-6x+2y=0 \\text{ の交点と}\\\\ \\text{点 } (2,\\ 1) \\text{ を通る円の方程式を求めよ。}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('\\begin{gathered}x^2+y^2-x+\\dfrac{1}{3}y-\\dfrac{10}{3}=0\\\\[4pt] \\left(3x^2+3y^2-3x+y-10=0 \\text{ と書いてもよい}\\right)\\end{gathered}', document.getElementById('result-box'), true);
+  document.getElementById('tab1').innerHTML=T('x^2+y^2-4=0,\\ x^2+y^2-6x+2y=0')+'<br>点 '+T('(2,\\ 1)');
+  document.getElementById('tab2').innerHTML=T('x^2+y^2-1=0,\\ x^2+y^2-4x-4y+3=0')+'<br>原点 '+T('\\mathrm{O}');
+  document.getElementById('anim-s').innerHTML=md('$k$ を大きく変えてみる');
+  document.getElementById('drag-hint').innerHTML=md('紫の破線の近くをドラッグすると、紫の破線が 2 つの円の交点と指の位置の近くを通るように $k$ が変わります')+
+    nw(md('（$k$ は $-6$ から $6$ まで、$0.05$ 刻み）。'))+md('ほかの所はタップするか横にドラッグすると同じように $k$ が変わり、上下になぞると画面がスクロールします。オレンジの点の上では、その点を通る $k$ に吸い付きます。緑の交点の上では $k$ は変わらず、赤の円の近くでは $k$ が $-6$ か $6$ にとどまります。');
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: $k$ を定数として、2 つの円の交点を通る円の方程式をおく', formula:'k(x^2+y^2-4)+(x^2+y^2-6x+2y)=0' },
+    { label:'Step 2: この円が点 $(2,\\ 1)$ を通るので、$x=2,\\ y=1$ を代入する', formula:'k(2^2+1^2-4)+(2^2+1^2-6\\cdot 2+2\\cdot 1)=0' },
+    { label:'Step 3: かっこの中を計算して $k$ を求める', formula:'k+(-5)=0 \\;\\text{ より }\\; k=5' },
+    { label:'Step 4: $k=5$ を Step 1 の式に代入する', formula:'5(x^2+y^2-4)+(x^2+y^2-6x+2y)=0' },
+    { label:'Step 5: 展開して整理する', formula:'\\begin{aligned}&5x^2+5y^2-20+x^2+y^2-6x+2y=0\\\\[4pt] &6x^2+6y^2-6x+2y-20=0\\end{aligned}' },
+    { label:'Step 6: 両辺を $6$ でわって、$x^2$ と $y^2$ の係数を $1$ にする', formula:'x^2+y^2-x+\\dfrac{1}{3}y-\\dfrac{10}{3}=0' },
+    { label:'Step 7: 点 $(2,\\ 1)$ を代入して確かめる', formula:'2^2+1^2-2+\\dfrac{1}{3}\\cdot 1-\\dfrac{10}{3}=3-3=0 \\;\\text{ なので、点 }(2,\\ 1)\\text{ を通る}' },
+    { label:'Step 8: 図の上での意味（下の図の紫の破線）', formula:'\\begin{aligned}&\\text{交点を通る円 } k(x^2+y^2-4)+(x^2+y^2-6x+2y)=0 \\text{ のうち}\\\\[4pt] &\\text{点 }(2,\\ 1)\\text{ を通るのは } k=5 \\text{ のとき}\\end{aligned}' }
   ];
-  let curStep = 0;
-
-  function renderWalk() {
-    const root = document.getElementById('walkthrough');
-    let html = '';
-    for (let i = 0; i <= curStep; i++) {
-      const st = steps[i];
-      const cls = i === curStep ? 'current' : '';
-      html += `<div class="step ${cls}"><div class="label">${st.title}</div><div class="formula-line">${T(st.tex)}</div></div>`;
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
     }
-    root.innerHTML = html;
-    document.getElementById('step-cur').textContent = curStep + 1;
-    document.getElementById('step-tot').textContent = steps.length;
-    document.getElementById('prev').disabled = curStep === 0;
-    document.getElementById('next').disabled = curStep === steps.length - 1;
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
   }
-
-  function init() {
-    document.getElementById('f-c1-label').innerHTML = T("C_1: f(x,y)=0");
-    document.getElementById('f-c2-label').innerHTML = T("C_2: g(x,y)=0");
-    tex("k \\cdot f(x,y) + g(x,y) = 0", document.getElementById('formula-family'), true);
-    document.getElementById('f-k-cond').innerHTML = T("k \\neq -1");
-    document.getElementById('f-k-line').innerHTML = T("k = -1");
-    document.getElementById('note-exclude').innerHTML =
-      "この式は " + T("C_2") + " を含みますが（" + T("k=0") + " のとき）、" + T("C_1") + " 自体は表せません。" + T("C_1") + " も交点を通る円の1つですが、この族には含まれないことに注意しましょう。";
-    document.getElementById('f-k-slider-label').innerHTML = T("k");
-    document.getElementById('lbl-k').innerHTML = T("k");
-    document.getElementById('sub-k').innerHTML = T("k");
-    document.getElementById('f-ex-c1').innerHTML = T("x^2+y^2-1=0");
-    document.getElementById('f-ex-c2').innerHTML = T("x^2+y^2-4x-4y+3=0");
-
-    const sK = document.getElementById('slider-k');
-    sK.addEventListener('input', () => {
-      kVal = parseFloat(sK.value);
-      document.getElementById('val-k').textContent = Math.round(kVal * 10) / 10;
-    });
-
-    drawSVG();
-    animate();
-
-    document.getElementById('prev').addEventListener('click', () => { if (curStep > 0) { curStep--; renderWalk(); } });
-    document.getElementById('next').addEventListener('click', () => { if (curStep < steps.length - 1) { curStep++; renderWalk(); } });
-    renderWalk();
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} }); nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+function clipSeg(e){
+  const [a,b,c]=e, pts=[], [x0,x1]=C.X, [y0,y1]=C.Y;
+  if(Math.abs(b)>1e-12) for(const x of [x0,x1]){ const y=-(a*x+c)/b; if(y>=y0-1e-9&&y<=y1+1e-9) pts.push([x,y]); }
+  if(Math.abs(a)>1e-12) for(const y of [y0,y1]){ const x=-(b*y+c)/a; if(x>=x0-1e-9&&x<=x1+1e-9) pts.push([x,y]); }
+  let best=null,bd=-1;
+  for(let i=0;i<pts.length;i++) for(let j=i+1;j<pts.length;j++){
+    const d=Math.hypot(pts[i][0]-pts[j][0],pts[i][1]-pts[j][1]); if(d>bd){bd=d;best=[pts[i],pts[j]];}
   }
-
-  if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{if(window.katex)init();else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}});
+  return best;
+}
+// one circle (or the straight line when s=0) of the family, as SVG and as an obstacle for labels
+function curve(e,col,w,dash,shapes){
+  const ds=dash?' stroke-dasharray="'+dash+'"':'';
+  if(Math.abs(e[0])<1e-12){
+    const l=[e[1],e[2],e[3]]; shapes.push({l}); const sg=clipSeg(l); if(!sg) return '';
+    return '<line x1="'+px(sg[0][0]).toFixed(2)+'" y1="'+py(sg[0][1]).toFixed(2)+'" x2="'+px(sg[1][0]).toFixed(2)+'" y2="'+py(sg[1][1]).toFixed(2)+
+           '" stroke="'+col+'" stroke-width="'+w+'"'+ds+' stroke-linecap="round"/>';
+  }
+  // drawn as two arcs: a big member of the family runs past the plot and is cut by the clip path
+  const c=circOf(e); shapes.push({c});
+  const X=px(c[0]), Y=py(c[1]).toFixed(2), R=(c[2]*U).toFixed(2), a='A '+R+' '+R+' 0 1 0 ';
+  return '<path d="M '+(X-c[2]*U).toFixed(2)+' '+Y+' '+a+(X+c[2]*U).toFixed(2)+' '+Y+' '+a+(X-c[2]*U).toFixed(2)+' '+Y+'" fill="none" stroke="'+col+'" stroke-width="'+w+'"'+ds+'/>';
+}
+// pixel distance from an SVG point to the nearest curve or dot
+function clearance(sx,sy,shapes){
+  const X=C.X[0]+(sx-mL)/U, Y=C.Y[0]+(TT+TH-sy)/U;
+  let m=1e9;
+  for(const s of shapes){
+    if(s.c) m=Math.min(m,Math.abs(Math.hypot(X-s.c[0],Y-s.c[1])-s.c[2])*U);
+    else if(s.l) m=Math.min(m,Math.abs(s.l[0]*X+s.l[1]*Y+s.l[2])/Math.hypot(s.l[0],s.l[1])*U);
+    else m=Math.min(m,Math.hypot(X-s.p[0],Y-s.p[1])*U-9);
+  }
+  return m;
+}
+// first slot [x, y, anchor] whose glyph box keeps clear of the curves and dots, else the clearest one
+function pick(cands,str,shapes,must){
+  const w=6.4*str.length;
+  let best=cands[0],bd=-1e9;
+  for(const c of cands){
+    const d=boxClear(c[2]==='middle'?c[0]-w/2:(c[2]==='end'?c[0]-w:c[0]),c[1]-8.5,w,9,shapes);
+    if(d>=3.5) return c; if(d>bd){bd=d;best=c;}
+  }
+  return (must||bd>=1)?best:null;   // fully blocked: leave the number out, except where an intersection sits on the axis
+}
+function boxClear(x0,y0,w,h,shapes){
+  let m=1e9;
+  for(let i=0;i<=4;i++) for(let j=0;j<=2;j++) m=Math.min(m,clearance(x0+w*i/4,y0+h*j/2,shapes));
+  return m;
+}
+function txt(x,y,str,anchor,col,bold){
+  return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+anchor+'" font-size="'+(bold?13:11)+'"'+(bold?' font-weight="700"':'')+
+         ' fill="'+col+'" stroke="#fff" stroke-width="'+(bold?3.5:3)+'" paint-order="stroke">'+str+'</text>';
+}
+function fo(x,y,w,h,inner,style){
+  return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="'+style+'">'+inner+'</div></foreignObject>';
+}
+function draw(){
+  const e=comb(), on=(K===C.kStar), shapes=[];
+  const ox=px(0), oy=py(0), [x0,x1]=C.X, [y0,y1]=C.Y;
+  let g='<defs><clipPath id="plot"><rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'"/></clipPath></defs>';
+  for(let i=Math.ceil(x0);i<=Math.floor(x1);i++) if(i) g+='<line x1="'+px(i)+'" y1="'+TT+'" x2="'+px(i)+'" y2="'+(TT+TH)+'" stroke="#eee" stroke-width="1"/>';
+  for(let i=Math.ceil(y0);i<=Math.floor(y1);i++) if(i) g+='<line x1="'+mL+'" y1="'+py(i)+'" x2="'+(mL+PW)+'" y2="'+py(i)+'" stroke="#eee" stroke-width="1"/>';
+  g+='<line x1="'+mL+'" y1="'+oy+'" x2="'+(mL+PW)+'" y2="'+oy+'" stroke="#999" stroke-width="1.5"/>';
+  g+='<line x1="'+ox+'" y1="'+TT+'" x2="'+ox+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  g+='<g clip-path="url(#plot)">'+curve(C.f1,'var(--c-red)',2.5,'',shapes)+curve(C.f2,'var(--c-blue)',2.5,'',shapes)+
+     curve(e,'var(--c-purple)',3,'9 6',shapes)+'</g>';
+  shapes.push({p:C.A},{p:C.B},{p:C.P});
+  let topRight=false;
+  for(let i=Math.ceil(x0);i<=Math.floor(x1);i++){
+    if(i===0) continue;
+    const X=px(i), xc=[[X,oy+16,'middle'],[X+7,oy+16,'middle'],[X-7,oy+16,'middle'],[X,oy+25,'middle'],[X,oy+31,'middle']];
+    if(i<Math.floor(x1)) xc.push([X,oy-6,'middle'],[X+7,oy-6,'middle'],[X-7,oy-6,'middle']);
+    xc.push([X+10,oy+16,'middle'],[X-10,oy+16,'middle']);
+    const must=[C.A,C.B].some(q=>q[1]===0&&q[0]===i);
+    if(must){ xc.push([X+9,oy+18,'middle'],[X-9,oy+18,'middle']); if(i<Math.floor(x1)) xc.push([X+12,oy-8,'start'],[X-12,oy-8,'end']); }
+    const cx=pick(xc,neg(i),shapes,must);
+    if(cx) g+=txt(cx[0],cx[1],neg(i),cx[2],'#aaa');
+  }
+  for(let i=Math.ceil(y0);i<=Math.floor(y1);i++){
+    if(i===0) continue;
+    const Y=py(i), must=[C.A,C.B].some(q=>q[0]===0&&q[1]===i);
+    const yc=[[ox-8,Y+4,'end'],[ox+8,Y+4,'start'],[ox-8,Y-4,'end'],[ox-8,Y+12,'end'],[ox+8,Y-4,'start'],[ox+8,Y+12,'start'],[ox-18,Y+4,'end']];
+    if(must) yc.push([ox-12,Y+14,'end'],[ox+12,Y+14,'start'],[ox-14,Y-6,'end'],[ox+14,Y-6,'start']);
+    const cy=pick(yc,neg(i),shapes,must);
+    if(!cy) continue;
+    if(i===Math.floor(y1)&&cy[2]==='start') topRight=true;
+    g+=txt(cy[0],cy[1],neg(i),cy[2],'#aaa');
+  }
+  if(mode===1){
+    const ob=pick([[ox-6,oy+16,'end'],[ox+6,oy+16,'start'],[ox-6,oy-6,'end'],[ox+6,oy-6,'start'],[ox-12,oy+22,'end']],'OO',shapes);
+    if(ob) g+=txt(ob[0],ob[1],'O',ob[2],'#aaa');
+  }
+  for(const q of [C.A,C.B]) g+='<circle cx="'+px(q[0]).toFixed(2)+'" cy="'+py(q[1]).toFixed(2)+'" r="6" fill="var(--c-green)" stroke="#fff" stroke-width="2"/>';
+  const PX=px(C.P[0]), PY=py(C.P[1]);
+  if(on) g+='<circle cx="'+PX.toFixed(2)+'" cy="'+PY.toFixed(2)+'" r="8" fill="none" stroke="var(--c-orange)" stroke-width="2.5"><animate attributeName="r" values="8;17;8" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0;0.9" dur="1.4s" repeatCount="indefinite"/></circle>';
+  g+='<circle cx="'+PX.toFixed(2)+'" cy="'+PY.toFixed(2)+'" r="6" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+  // the point's label: the first slot that keeps clear of every curve and dot
+  const own=shapes.filter(s=>s.p!==C.P).concat([{l:[1,0,0]},{l:[0,1,0]}]), LW=mode===1?40:11, LH=14;
+  const slots=[[PX+18,PY-30],[PX-18-LW,PY+16],[PX+18,PY+16],[PX-18-LW,PY-30],[PX+20,PY-7],[PX-20-LW,PY-7]];
+  let sl=slots[0], sd=-1e9;
+  for(const s of slots){ const d=boxClear(s[0],s[1],LW,LH,own); if(d>=5){sl=s;break;} if(d>sd){sd=d;sl=s;} }
+  g+=txt(sl[0],sl[1]+LH-2,C.Pl,'start','var(--c-orange)',true);
+  const AXL='font-size:14px;color:#999;display:inline-block';
+  g+=fo(mL+PW+8,oy-27,26,26,T('x'),AXL);
+  g+=fo(topRight?ox-24:ox+6,0,26,26,T('y'),AXL);
+  document.getElementById('graph').innerHTML=g;
+  updateLegend(on);
+  updateCalc(e,on);
+  syncButtons();
+}
+function updateLegend(on){
+  const key=mode+'|'+(K===0)+'|'+(K===-20)+'|'+on;
+  if(key===legendKey) return; legendKey=key;
+  let h='<span><i style="background:var(--c-red)"></i><span>'+T(ceq(C.f1)+'=0')+'</span></span>';
+  h+='<span><i style="background:var(--c-blue)"></i><span>'+T(ceq(C.f2)+'=0')+'</span></span>';
+  h+='<span><i class="dash"></i><span>'+md('$'+fam()+'$'+(K===0?'（$k=0$ では青と重なる）':(K===-20?'（$k=-1$ では直線）':'')))+'</span></span>';
+  h+='<span><b class="dot" style="background:var(--c-green)"></b><span>2 つの円の交点</span></span>';
+  h+='<span><b class="dot" style="background:var(--c-orange)"></b><span>'+md(C.Pname)+'</span></span>';
+  if(on) h+='<span><b class="ring"></b><span>紫の破線がこの点を通った</span></span>';
+  document.getElementById('legend').innerHTML=h;
+}
+function updateCalc(e,on){
+  const key=mode+'|'+K;
+  if(key===calcKey) return; calcKey=key;
+  const p1=val(C.f1,C.P), p2=val(C.f2,C.P), v=(K*p1+20*p2)/20, kp=par(K/20);
+  let h='';
+  if(K===0){
+    h+='<div>紫の破線: '+nw(T(ceq(C.f2)+'=0'))+'（青の円そのもの）</div>';
+  }else{
+    h+='<div>紫の破線: '+nw(T(kCoef()+'('+ceq(C.f1)+')+('+ceq(C.f2)+')=0'))+'</div>';
+    if(K===-20) h+='<div>整理すると '+nw(T(ceq(e)+'=0'))+'、両辺を '+T(C.lineDiv)+' でわると '+nw(T(C.lineFin)+'（直線）。')+'</div>';
+    else h+='<div>整理すると '+nw(T(ceq(e)+'=0'))+'</div>';
+  }
+  h+='<div>'+md('$'+C.xy+'$ を左辺に代入すると ')+nw(T(kp+'\\cdot('+C.sub1+')+('+C.sub2+')'))+'</div>';
+  h+='<div>'+nw(T('='+kp+'\\cdot '+par(p1)+'+'+par(p2)+'='+fmt(v)))+'</div>';
+  if(on){
+    h+='<div class="ok-line">'+md('左辺が $0$ になるので、紫の破線は'+C.Pname+' を通ります。')+'</div>';
+    h+='<div>整理した式の両辺を '+T(C.div)+' でわると '+nw(T(C.fin)+'。')+'</div>';
+  }else{
+    h+='<div class="ng-line">'+md('左辺が $0$ にならないので、紫の破線は'+C.Pname+' を通りません。')+'</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+function nextTarget(){ return kind==='k' ? (kTo===C.kStar?0:C.kStar) : (K===C.kStar?0:C.kStar); }
+function syncButtons(){
+  const toStar=nextTarget()===C.kStar, key=mode+'|'+toStar;
+  if(key===btnKey) return; btnKey=key;
+  document.getElementById('anim-k').innerHTML=toStar ? md(C.Pname+' を通るまで変える') : 'もとにもどす';
+}
+function stopAll(){ if(anim){ cancelAnimationFrame(anim); anim=null; } kind=null; }
+function setK(v){
+  K=Math.round(Math.max(-KMAX,Math.min(KMAX,v)));
+  document.getElementById('k-slider').value=K/20;
+  document.getElementById('k-value').innerHTML=vT(K/20);
+}
+// play tween segments {from,to,dur} and pauses {hold}; K changes only on whole steps
+function run(segs,which){
+  kind=which;
+  let t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    let t=ts-t0, nk=segs[0].from, done=true;
+    for(const s of segs){
+      const len=s.hold||s.dur;
+      if(t<len){ done=false; if(!s.hold) nk=Math.round(s.from+(s.to-s.from)*ease(t/len)); break; }
+      t-=len; if(!s.hold) nk=s.to;
+    }
+    anim = done ? null : requestAnimationFrame(frame);
+    if(done) kind=null;
+    if(nk!==K||done){ setK(nk); draw(); }
+  }
+  anim=requestAnimationFrame(frame);
+  draw();
+}
+function animK(){
+  const to=nextTarget();
+  stopAll(); kTo=to;
+  run([{from:K,to,dur:Math.max(900,2600*Math.abs(to-K)/100)}],'k');
+}
+function animS(){
+  // a tap during the sweep turns it around; otherwise head for the far end
+  const to = kind==='s' ? -sTo : (K>=0 ? -KMAX : KMAX);
+  stopAll(); sTo=to;
+  const from=K, d=(a,b)=>Math.max(300,5000*Math.abs(b-a)/(2*KMAX));
+  // stop for a moment where the curve becomes a line (k=-1) and where it passes through the point
+  const stops=[-20,C.kStar].filter(s=>(from-s)*(to-s)<0).sort((a,b)=>(a-b)*Math.sign(to-from));
+  const segs=[]; let cur=from;
+  for(const s of stops){ segs.push({from:cur,to:s,dur:d(cur,s)},{hold:800}); cur=s; }
+  segs.push({from:cur,to,dur:d(cur,to)});
+  run(segs,'s');
+}
+function applyMode(){
+  stopAll(); C=CASES[mode]; U=PW/(C.X[1]-C.X[0]); setK(0);
+  legendKey=null; calcKey=null; btnKey=null;
+  document.getElementById('tab1').classList.toggle('active',mode===1);
+  document.getElementById('tab2').classList.toggle('active',mode===2);
+  document.getElementById('mode-desc').innerHTML=md('紫の破線は、赤の円の式の左辺を $k$ 倍して青の円の式の左辺を足した式 ')+nw(T(fam()))+
+    md(' の図形です。$k$ を変えても 2 つの円の交点（緑の点）をいつも通り、$k=0$ では青の円と重なり、$k=-1$ では直線になります。オレンジで示した'+C.Pname+' を通る $k$ を探しましょう。');
+  const p1=val(C.f1,C.P);
+  document.getElementById('note-box').innerHTML=md('$k$ の絶対値を大きくすると紫の破線は赤の円に近づきますが、どんな $k$ でも赤の円そのものにはなりません。'+C.Pname+' は赤の円の上にない（$'+C.sub1+'='+fmt(p1)+'$ で $0$ でない）ので、$k$ がただ 1 つに決まります。')+
+    '<br>'+md('$k=-1$ のときの直線 $'+C.lineFin+'$ は、2 つの円の式の差から $x^2$, $y^2$ を消した式です。これを使って求めた交点 ')+nw(T(C.It[0]))+'、'+nw(T(C.It[1]))+
+    ' を答えの式 '+nw(T(C.ans))+' の左辺に代入しても<br>'+nw(T(C.check[0]))+'、'+nw(T(C.check[1]))+' となり、求めた円が交点を通ることを確かめられます。';
+  draw();
+}
+function setupControls(){
+  const ks=document.getElementById('k-slider');
+  ks.addEventListener('input',()=>{ const v=parseFloat(ks.value); stopAll(); setK(v*20); draw(); });
+  document.getElementById('anim-k').addEventListener('click',animK);
+  document.getElementById('anim-s').addEventListener('click',animS);
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+}
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  const GRAB=40;
+  let dragging=false, lastTouch=0, tp=null;
+  function toSvg(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  // choose k so that the family passes through the finger (it always passes through the two intersections)
+  function aim(cx,cy){
+    const [sx,sy]=toSvg(cx,cy), X=C.X[0]+(sx-mL)/U, Y=C.Y[0]+(TT+TH-sy)/U;
+    for(const q of [C.A,C.B]) if(Math.hypot(X-q[0],Y-q[1])*U<14) return;   // every member passes here
+    if(Math.hypot(X-C.P[0],Y-C.P[1])*U<12){ setK(C.kStar); draw(); return; }   // on the orange point: the k that passes through it
+    const f1=val(C.f1,[X,Y]), f2=val(C.f2,[X,Y]);
+    const k=Math.abs(f1)<1e-9 ? (f2<=0?6:-6) : -f2/f1;
+    setK(Math.max(-6,Math.min(6,k))*20); draw();
+  }
+  // distance (viewBox units) from the finger to the purple member of the family
+  function gap(cx,cy){
+    const [sx,sy]=toSvg(cx,cy), X=C.X[0]+(sx-mL)/U, Y=C.Y[0]+(TT+TH-sy)/U, e=comb();
+    if(Math.abs(e[0])<1e-12) return Math.abs(e[1]*X+e[2]*Y+e[3])/Math.hypot(e[1],e[2])*U;
+    const c=circOf(e); return Math.abs(Math.hypot(X-c[0],Y-c[1])-c[2])*U;
+  }
+  // near (touch only): grab only within GRAB of the purple curve; elsewhere a touch scrolls, or drags when it starts sideways, or sets k on a tap
+  function startDrag(cx,cy,near){
+    const [sx,sy]=toSvg(cx,cy);
+    if(sx<mL-10||sx>mL+PW+10||sy<TT-10||sy>TT+TH+10) return;
+    if(near&&!(gap(cx,cy)<=GRAB)) return;
+    stopAll(); dragging=true; aim(cx,cy);
+  }
+  function moveDrag(cx,cy){ if(dragging) aim(cx,cy); }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  wrap.addEventListener('touchstart',e=>{
+    lastTouch=Date.now(); if(e.touches.length!==1){ tp=null; endDrag(); return; }
+    const t=e.touches[0]; tp={x:t.clientX,y:t.clientY,dir:''}; startDrag(t.clientX,t.clientY,true);
+    if(dragging){ tp.dir='g'; if(e.cancelable) e.preventDefault(); }
+  },{passive:false});
+  wrap.addEventListener('touchmove',e=>{
+    if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir!=='v'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); }
+  },{passive:false});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
 </script>
 </body>
 </html>

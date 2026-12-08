@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>接線の傾きから関数を決める</title>
@@ -28,7 +28,7 @@
   .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
   .formula-box .katex { font-size: 1.2rem; }
 
-  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: none; position: relative; }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
   .svg-container svg { display: block; width: 100%; height: auto; }
   /* draw() replaces the SVG contents, which would orphan a touch sequence that
      started on a child; keep hit-testing on the wrapper so the drag survives */
@@ -66,19 +66,18 @@
   .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
   .live-calc .katex { font-size: 1.05rem; }
   .live-calc > div { margin: .25rem 0; }
-  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; } .drag-hint .nw { white-space: nowrap; }
 
   .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
   .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
   .slider-row > input[type="range"] { flex: 1; min-height: 44px; }
-  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4rem; text-align: center; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
 
   .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
 
   .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
   .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
-  .legend > span > i { display: inline-block; width: 22px; height: 0; border-top-width: 3px; border-top-style: solid; }
-  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+  .legend > span > svg { display: block; flex: none; }
 
   @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 </style>
@@ -113,23 +112,23 @@
   <div class="slider-row">
     <label><span id="lbl-x"></span> =</label>
     <input type="range" id="x-slider" min="-1" max="2.5" step="0.05" value="0.5">
-    <span class="slider-val" id="x-value">0.5</span>
+    <span class="slider-val" id="x-value"></span>
   </div>
   <div class="slider-row">
     <label><span id="lbl-c"></span> =</label>
     <input type="range" id="c-slider" min="0" max="10" step="0.1" value="0">
-    <span class="slider-val" id="c-value">0</span>
+    <span class="slider-val" id="c-value"></span>
   </div>
   <div class="anim-btn-row">
-    <button class="btn" id="anim-x">P を動かす</button>
-    <button class="btn primary" id="fit-c">点 A を通るようにする</button>
+    <button class="btn" id="anim-x"></button>
+    <button class="btn primary" id="fit-c"></button>
   </div>
 
   <div class="svg-container" id="svg-wrap">
     <svg id="graph" viewBox="0 0 600 548" xmlns="http://www.w3.org/2000/svg"></svg>
   </div>
   <div class="legend" id="legend"></div>
-  <p class="drag-hint">上の図を左右にドラッグしても点 P が動きます。</p>
+  <p class="drag-hint">上の図を左右にドラッグしても点 <span id="f-P"></span> が動きます。図をタップすると、その位置へ点 <span id="f-P2"></span> が移ります。<span class="nw">指を上下に動かすと画面がスクロールします。</span></p>
 
   <div class="live-calc" id="live-calc"></div>
   <div class="note" id="note-box"></div>
@@ -141,6 +140,7 @@
 <script>
 function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
 function T(l){return katex.renderToString(l,{throwOnError:false});}
+const vtCache={}; function VT(s){return vtCache[s]||(vtCache[s]=T(s));} function setVal(id,s){const el=document.getElementById(id);if(el.dataset.k!==s){el.dataset.k=s;el.innerHTML=VT(s);}}
 
 const W=600,H=548,mL=58,mR=26,PW=W-mL-mR;
 const TT=28,TH=280,BT=372,BH=148;
@@ -169,7 +169,7 @@ const MODES=[null,
   ansTex:'f(x)=-2x^3+x^2'
 }];
 
-let mode=1, xVal=0.5, cVal=0, animId=null;
+let mode=1, xVal=0.5, cVal=0, animId=null, legendKey=null;
 function M(){ return MODES[mode]; }
 
 function px(x){ const m=M(); return mL+(x-m.XMIN)/(m.XMAX-m.XMIN)*PW; }
@@ -183,7 +183,7 @@ function fmt(v){
   if(s==='-0') s='0';
   return s;
 }
-function rel(v){ return Math.abs(parseFloat(v.toFixed(6))-v)<1e-11 ? '=' : '\\fallingdotseq'; }
+function num(v){ return fmt(v).replace('-','\u2212'); }
 function par(v){ return v<0 ? '('+fmt(v)+')' : fmt(v); }
 
 /* keep the tangent inside the drawing area whatever its slope is */
@@ -199,11 +199,13 @@ function clipLine(slope,x0,y0,ylo,yhi){
 }
 
 function init(){
-  const spans={'f-pt':'(x,\\ y)','f-fp':"f'(x)",'f-given':'-6x^2+2x','f-eq':"f'(x)=-6x^2+2x",'f-c':'C','f-c2':'C','lbl-x':'x','lbl-c':'C'};
+  const spans={'f-pt':'(x,\\ y)','f-fp':"f'(x)",'f-given':'-6x^2+2x','f-eq':"f'(x)=-6x^2+2x",'f-c':'C','f-c2':'C','lbl-x':'x','lbl-c':'C','f-P':'\\mathrm{P}','f-P2':'\\mathrm{P}'};
   for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
   tex("\\text{接線の傾き}=f'(x)\\ \\Longrightarrow\\ f(x)=\\int f'(x)\\,dx", document.getElementById('f-key'), true);
-  tex("\\text{点 }\\mathrm{A}(-1,\\ 3)\\text{ を通り、接線の傾きが }-6x^2+2x\\text{ である }f(x)", document.getElementById('f-problem'), true);
+  tex("\\text{点 }\\mathrm{A}(-1,\\ 3)\\text{ を通り、接線の傾きが }{-6x^2+2x}\\text{ である }f(x)", document.getElementById('f-problem'), true);
   tex('f(x)=-2x^3+x^2', document.getElementById('result-box'), true);
+  document.getElementById('anim-x').innerHTML='点 '+T('\\mathrm{P}')+' を動かす';
+  document.getElementById('fit-c').innerHTML='点 '+T('\\mathrm{A}')+' を通るようにする';
 
   initWalkthrough();
   setupTabs();
@@ -211,58 +213,71 @@ function init(){
   setupAnim();
   setupDrag();
   applyMode();
+  window.addEventListener('resize',()=>draw());
 }
 
 function initWalkthrough(){
   const steps=[
-    { label: 'Step 1: 接線の傾きを導関数として読みかえる',
-      formula: "f'(x)=-6x^2+2x" },
-    { label: 'Step 2: 積分してもとの関数の形を出す',
-      formula: 'f(x)=\\displaystyle\\int (-6x^2+2x)\\,dx=-2x^3+x^2+C' },
-    { label: 'Step 3: グラフが通る点を条件にする',
-      formula: 'f(-1)=3' },
-    { label: 'Step 4: 左辺に代入する',
-      formula: 'f(-1)=-2\\cdot (-1)^3+(-1)^2+C=2+1+C=3+C' },
-    { label: 'Step 5: C を決める',
-      formula: '3+C=3\\ \\Longrightarrow\\ C=0' },
-    { label: 'Step 6: 答え',
-      formula: 'f(x)=-2x^3+x^2' }
+    { label: 'Step 1: 接線の傾きを導関数として読みかえる', formula: "f'(x)=-6x^2+2x" },
+    { label: 'Step 2: 積分してもとの関数の形を出す', formula: 'f(x)=\\displaystyle\\int (-6x^2+2x)\\,dx=-2x^3+x^2+C' },
+    { label: 'Step 3: グラフが通る点を条件にする', formula: 'f(-1)=3' },
+    { label: 'Step 4: 左辺に代入する', formula: 'f(-1)=-2\\cdot (-1)^3+(-1)^2+C=2+1+C=3+C' },
+    { label: 'Step 5: 積分定数を決める', formula: '3+C=3\\ \\Longrightarrow\\ C=0' },
+    { label: 'Step 6: 答え', formula: 'f(x)=-2x^3+x^2' }
   ];
   let cur=0;
   const container=document.getElementById('walkthrough'), counter=document.getElementById('counter');
   const prevBtn=document.getElementById('prev'), nextBtn=document.getElementById('next');
   function render(){
     let html='';
-    for(let i=0;i<=cur;i++){
-      html+=`<div class="step ${i===cur?'current':''}"><div class="label">${steps[i].label}</div><div class="formula-line">${T(steps[i].formula)}</div></div>`;
-    }
+    for(let i=0;i<=cur;i++) html+=`<div class="step ${i===cur?'current':''}"><div class="label">${steps[i].label}</div><div class="formula-line">${T(steps[i].formula)}</div></div>`;
     container.innerHTML=html;
     counter.textContent=`${cur+1} / ${steps.length}`;
-    prevBtn.disabled=cur===0;
-    nextBtn.disabled=cur===steps.length-1;
+    prevBtn.disabled=cur===0; nextBtn.disabled=cur===steps.length-1;
   }
-  prevBtn.addEventListener('click',()=>{ if(cur>0){cur--;render();} });
-  nextBtn.addEventListener('click',()=>{ if(cur<steps.length-1){cur++;render();} });
+  prevBtn.addEventListener('click',()=>{ if(cur>0){cur--;render();} }); nextBtn.addEventListener('click',()=>{ if(cur<steps.length-1){cur++;render();} });
   render();
 }
 
-function pathOf(fn,pyf,ylo,yhi){
-  const m=M(); let d='',pen=false;
-  for(let i=0;i<=300;i++){
-    const x=m.XMIN+(m.XMAX-m.XMIN)*i/300, y=fn(x);
-    if(!(y>=ylo && y<=yhi)){ pen=false; continue; }
-    d+=(pen?'L':'M')+` ${px(x).toFixed(2)} ${pyf(y).toFixed(2)}`;
-    pen=true;
-  }
+function ptsOf(fn,pyf,ylo,yhi){
+  const m=M(), pts=[];
+  for(let i=0;i<=300;i++){ const x=m.XMIN+(m.XMAX-m.XMIN)*i/300, y=fn(x); pts.push(y>=ylo && y<=yhi ? [px(x),pyf(y)] : null); }
+  return pts;
+}
+function pathOf(pts){
+  let d='',pen=false;
+  for(const p of pts){ if(!p){ pen=false; continue; } d+=(pen?'L':'M')+` ${p[0].toFixed(2)} ${p[1].toFixed(2)}`; pen=true; }
   return d;
 }
+/* does the segment a-b pass through box r grown by pad? */
+function segBox(a,b,r,pad){
+  const dx=b[0]-a[0], dy=b[1]-a[1];
+  const p=[-dx,dx,-dy,dy], q=[a[0]-(r.x-pad), r.x+r.w+pad-a[0], a[1]-(r.y-pad), r.y+r.h+pad-a[1]];
+  let t0=0,t1=1;
+  for(let i=0;i<4;i++){
+    if(p[i]===0){ if(q[i]<0) return false; continue; }
+    const t=q[i]/p[i];
+    if(p[i]<0){ if(t>t1) return false; if(t>t0) t0=t; } else { if(t<t0) return false; if(t<t1) t1=t; }
+  }
+  return true;
+}
+function polyBox(pts,r,pad){ return pts.some((q,i)=>i>0 && q && pts[i-1] && segBox(pts[i-1],q,r,pad)); }
+function dotBox(d,r){ return Math.hypot(d.x-Math.max(r.x,Math.min(d.x,r.x+r.w)), d.y-Math.max(r.y,Math.min(d.y,r.y+r.h)))<d.r; }
+function hit(r,k){ return r.x<k.x+k.w && k.x<r.x+r.w && r.y<k.y+k.h && k.y<r.y+r.h; }
+/* boxes of a bold 15px letter and of an 11px tick number drawn at (tx, ty) */
+function letterBox(a,tx,ty){ return {x:a==='start'?tx-2:a==='end'?tx-14:tx-8, y:ty-13, w:16, h:18}; }
+function tickBox(tx,ty,len){ const w=7*len+4; return {x:tx-w/2, y:ty-11, w:w, h:14}; }
+function yTickBox(ty,len){ const w=7*len+4; return {x:mL-6-w, y:ty-11, w:w, h:14}; }
+/* letter slots around a dot, tried in order */
+const A_SLOTS=[{a:'start',dx:13,dy:-9},{a:'end',dx:-13,dy:-9},{a:'start',dx:13,dy:19},{a:'end',dx:-13,dy:19},
+               {a:'middle',dx:0,dy:-16},{a:'middle',dx:0,dy:26},{a:'end',dx:-13,dy:6},{a:'start',dx:13,dy:6}];
+const P_SLOTS=[{a:'end',dx:-13,dy:6},{a:'start',dx:13,dy:6},{a:'middle',dx:0,dy:26},{a:'middle',dx:0,dy:-16},
+               {a:'end',dx:-13,dy:-9},{a:'start',dx:13,dy:-9},{a:'end',dx:-13,dy:19},{a:'start',dx:13,dy:19}];
 
 function draw(){
   const m=M(), C=cVal, xp=xVal, yp=m.f0(xp)+C, slope=m.fp(xp);
-  const HALO=' stroke="#fff" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round"';
-  const HALO2=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
-  const AXL='font-size:14px;color:#999;display:inline-block;background:#fff';
-  const CAP='font-size:13px;font-weight:600;white-space:nowrap;display:inline-block;background:#fff;';
+  const HALO=' stroke="#fff" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round"', HALO2=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
+  const AXL='font-size:14px;color:#999;display:inline-block;background:#fff', CAP='font-size:13px;font-weight:600;white-space:nowrap;display:inline-block;background:#fff;';
   let s='';
 
   /* ---- upper panel: the candidate curves and the tangent at P ---- */
@@ -270,107 +285,146 @@ function draw(){
   m.xticks.forEach(k=>{ s+=`<line x1="${px(k)}" y1="${TT}" x2="${px(k)}" y2="${TT+TH}" stroke="${k===0?'#999':'#eee'}" stroke-width="${k===0?1.5:1}"/>`; });
   m.ytT.concat([0]).forEach(k=>{ s+=`<line x1="${mL}" y1="${pyT(k)}" x2="${mL+PW}" y2="${pyT(k)}" stroke="${k===0?'#999':'#eee'}" stroke-width="${k===0?1.5:1}"/>`; });
 
-  /* P and A move; the tick labels do not. Reserve the two letters' boxes first
-     and drop any tick label that would land inside one. */
-  const inTop0 = yp>m.YT0 && yp<m.YT1;
-  const aEdge0 = px(m.ax)+26 > mL+PW;
-  const hit=(r,k)=>r.x<k.x+k.w && k.x<r.x+r.w && r.y<k.y+k.h && k.y<r.y+r.h;
-  const aBoxT={x:aEdge0?px(m.ax)-9:px(m.ax)+11, y:aEdge0?pyT(m.ay)-30:pyT(m.ay)-23, w:18, h:18};
-  const axBoxT={x:mL+PW-32, y:pyT(0)+2, w:32, h:24};
-  /* P chases A around the panel, so pick the first side of its dot that clears
-     A's letter and the axis name instead of always sitting on the left */
-  const pCands=[
-    {a:'end',    x:px(xp)-13, y:pyT(yp)+6,  box:{x:px(xp)-27, y:pyT(yp)-7,  w:16, h:18}},
-    {a:'start',  x:px(xp)+13, y:pyT(yp)+6,  box:{x:px(xp)+11, y:pyT(yp)-7,  w:16, h:18}},
-    {a:'middle', x:px(xp),    y:pyT(yp)+26, box:{x:px(xp)-8,  y:pyT(yp)+13, w:16, h:18}},
-    {a:'middle', x:px(xp),    y:pyT(yp)-16, box:{x:px(xp)-8,  y:pyT(yp)-29, w:16, h:18}}
-  ];
+  const inTop=yp>m.YT0 && yp<m.YT1;
+  const P={x:px(xp),y:pyT(yp)}, A={x:px(m.ax),y:pyT(m.ay)};
+  const curT=ptsOf(x=>m.f0(x)+C,pyT,m.YT0,m.YT1);
+  const famT=m.fam.map(k=>ptsOf(x=>m.f0(x)+k,pyT,m.YT0,m.YT1));
+  const seg=inTop ? clipLine(slope,xp,yp,m.YT0,m.YT1) : null;
+  /* rise-over-run triangle, shortened so it never leaves the panel */
+  let tri=null;
+  if(inTop){ let run=Math.min(0.45,m.XMAX-xp);
+    if(Math.abs(slope)>1e-9) run=Math.min(run, Math.abs((slope>0 ? m.YT1-yp : yp-m.YT0)/slope));
+    if(run>0.04 && Math.abs(slope*run)/(m.YT1-m.YT0)*TH>=3) tri=[[P.x,P.y],[px(xp+run),P.y],[px(xp+run),pyT(yp+slope*run)],[P.x,P.y]]; }
+  /* how far the selected curve misses the point it must pass through */
+  const yAtA=m.f0(m.ax)+C, gap=yAtA-m.ay;
+  /* drawn only when it sticks out beyond the dot at A */
+  const gapOn=Math.abs(pyT(yAtA)-A.y)>13 && yAtA>m.YT0 && yAtA<m.YT1;
+
+  /* every letter and tick number takes the first slot whose box keeps clear of
+     the strokes and dots drawn in this state */
+  const lines=[[curT,3],[[[mL,pyT(0)],[mL+PW,pyT(0)]],1.5],[[[px(0),TT],[px(0),TT+TH]],1.5]];
+  if(seg) lines.push([[[px(seg[0].x),pyT(seg[0].y)],[px(seg[1].x),pyT(seg[1].y)]],3]);
+  if(tri) lines.push([tri,2]);
+  if(gapOn) lines.push([[[A.x,A.y],[A.x,pyT(yAtA)]],2.5]);
+  const dots=inTop ? [{x:A.x,y:A.y,r:10},{x:P.x,y:P.y,r:10.5}] : [{x:A.x,y:A.y,r:10}];
+  const blocked=b=>lines.some(([p,w])=>polyBox(p,b,w/2+1)) || dots.some(d=>dotBox(d,b));
+  /* a letter may leave the panel for the margins only when every slot inside is crossed by a line */
   const inPanel=b=>b.x>=mL+2 && b.x+b.w<=mL+PW-2 && b.y>=TT+2 && b.y+b.h<=TT+TH-2;
-  const pPos = inTop0 ? (pCands.find(c=>inPanel(c.box) && !hit(c.box,aBoxT) && !hit(c.box,axBoxT))
-                      || pCands.find(c=>inPanel(c.box) && !hit(c.box,aBoxT))
-                      || pCands[0]) : null;
-  const axisT = !hit(aBoxT,axBoxT) && !(pPos && hit(pPos.box,axBoxT));
-  const marksT=[aBoxT];
-  if(pPos) marksT.push(pPos.box);
-  if(axisT) marksT.push(axBoxT);
-  const clearT=r=>!marksT.some(k=>r.x<k.x+k.w && k.x<r.x+r.w && r.y<k.y+k.h && k.y<r.y+r.h);
+  const inSvg=b=>b.x>=2 && b.x+b.w<=W-2 && b.y>=TT+2 && b.y+b.h<=BT-34;
+  const axBoxT={x:mL+PW+1, y:pyT(0)-13, w:24, h:26};   /* the x label sits in the right margin, clear of every curve */
+  const faint=famT.concat([[[P.x,TT],[P.x,BT+BH]]]);   /* pale strokes: avoid when a clear slot is left */
+  function pick(slots,base,avoid){
+    let best=null, bs=Infinity;
+    for(const c of slots){
+      const box=letterBox(c.a,base.x+c.dx,base.y+c.dy);
+      const sc=faint.filter(p=>polyBox(p,box,1.5)).length+(inSvg(box)?(inPanel(box)?0:30):1000)+(avoid.some(k=>hit(box,k))?500:0)+
+               (blocked(box)?100:0)+(hit(box,axBoxT)?20:0);
+      if(sc<bs){ bs=sc; best={a:c.a, x:base.x+c.dx, y:base.y+c.dy, box:box}; }
+    }
+    return best;
+  }
+  const aPos=pick(A_SLOTS,A,[]);
+  const pPos=inTop ? pick(P_SLOTS,P,[aPos.box]) : null;
+  const axisT=!hit(aPos.box,axBoxT) && !(pPos && hit(pPos.box,axBoxT));
+  const marksT=[aPos.box].concat(pPos?[pPos.box]:[], axisT?[axBoxT]:[]);
 
   let tickTop='';
   m.xticks.forEach(k=>{ if(k===0) return;
-    if(clearT({x:px(k)-8, y:pyT(0)+5, w:16, h:14}))
-      tickTop+=`<text x="${px(k)}" y="${pyT(0)+16}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${k}</text>`; });
+    for(const dy of [16,-5]){
+      const b=tickBox(px(k),pyT(0)+dy,num(k).length);
+      if(marksT.some(q=>hit(b,q)) || blocked(b)) continue;
+      tickTop+=`<text x="${px(k)}" y="${pyT(0)+dy}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${num(k)}</text>`; break; } });
   m.ytT.forEach(k=>{
-    if(clearT({x:mL-22, y:pyT(k)-7, w:14, h:14}))
-      tickTop+=`<text x="${mL-8}" y="${pyT(k)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${k}</text>`; });
+    const b=yTickBox(pyT(k)+4,num(k).length);
+    if(dots.some(d=>dotBox(d,b)) || marksT.some(q=>hit(b,q))) return;
+    tickTop+=`<text x="${mL-8}" y="${pyT(k)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${num(k)}</text>`; });
 
-  m.fam.forEach(k=>{ s+=`<path d="${pathOf(x=>m.f0(x)+k,pyT,m.YT0,m.YT1)}" fill="none" stroke="#c9d3e8" stroke-width="1.8"/>`; });
-  s+=`<path d="${pathOf(x=>m.f0(x)+C,pyT,m.YT0,m.YT1)}" fill="none" stroke="var(--c-blue)" stroke-width="3"/>`;
-
-  const inTop = inTop0;
-  if(inTop){
-    const seg=clipLine(slope,xp,yp,m.YT0,m.YT1);
-    if(seg) s+=`<line x1="${px(seg[0].x)}" y1="${pyT(seg[0].y)}" x2="${px(seg[1].x)}" y2="${pyT(seg[1].y)}" stroke="var(--c-orange)" stroke-width="3"/>`;
-    /* rise-over-run triangle, shortened so it never leaves the panel */
-    let run=Math.min(0.45,m.XMAX-xp);
-    if(Math.abs(slope)>1e-9) run=Math.min(run, Math.abs((slope>0 ? m.YT1-yp : yp-m.YT0)/slope));
-    if(run>0.04)
-      s+=`<path d="M ${px(xp)} ${pyT(yp)} L ${px(xp+run)} ${pyT(yp)} L ${px(xp+run)} ${pyT(yp+slope*run)} Z" fill="rgba(230,126,34,0.16)" stroke="var(--c-orange)" stroke-width="1.5" stroke-dasharray="5 4"/>`;
-  }
-
-  /* how far the selected curve misses the point it must pass through */
-  const yAtA=m.f0(m.ax)+C, gap=yAtA-m.ay;
-  if(Math.abs(gap)>0.02 && yAtA>m.YT0 && yAtA<m.YT1)
-    s+=`<line x1="${px(m.ax)}" y1="${pyT(m.ay)}" x2="${px(m.ax)}" y2="${pyT(yAtA)}" stroke="var(--c-red)" stroke-width="2.5" stroke-dasharray="5 4"/>`;
+  famT.forEach(p=>{ s+=`<path d="${pathOf(p)}" fill="none" stroke="#c9d3e8" stroke-width="1.8"/>`; });
+  s+=`<path d="${pathOf(curT)}" fill="none" stroke="var(--c-blue)" stroke-width="3"/>`;
+  if(seg) s+=`<line x1="${px(seg[0].x)}" y1="${pyT(seg[0].y)}" x2="${px(seg[1].x)}" y2="${pyT(seg[1].y)}" stroke="var(--c-orange)" stroke-width="3"/>`;
+  if(tri) s+=`<path d="M ${tri[0][0]} ${tri[0][1]} L ${tri[1][0]} ${tri[1][1]} L ${tri[2][0]} ${tri[2][1]} Z" fill="rgba(230,126,34,0.16)" stroke="var(--c-orange)" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  if(gapOn) s+=`<line x1="${A.x}" y1="${A.y}" x2="${A.x}" y2="${pyT(yAtA)}" stroke="var(--c-red)" stroke-width="2.5" stroke-dasharray="5 4"/>`;
 
   s+=tickTop;
-  s+=`<line x1="${px(xp)}" y1="${TT}" x2="${px(xp)}" y2="${BT+BH}" stroke="#e8d5bd" stroke-width="1.5" stroke-dasharray="5 5"/>`;
-  s+=`<circle cx="${px(m.ax)}" cy="${pyT(m.ay)}" r="8" fill="var(--c-red)" stroke="#fff" stroke-width="2.5"/>`;
-  s+=`<circle cx="${px(m.ax)}" cy="${pyT(m.ay)}" r="8" fill="none" stroke="var(--c-red)" stroke-width="2" opacity="0.55"><animate attributeName="r" values="8;16;8" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.55;0;0.55" dur="1.8s" repeatCount="indefinite"/></circle>`;
-  /* park A's letter above the dot when the usual slot would fall outside the panel */
-  const aEdge = aEdge0;
-  s+=`<text x="${aEdge?px(m.ax):px(m.ax)+13}" y="${aEdge?pyT(m.ay)-16:pyT(m.ay)-9}" text-anchor="${aEdge?'middle':'start'}" font-size="15" font-weight="700" fill="var(--c-red)"${HALO}>A</text>`;
+  s+=`<line x1="${P.x}" y1="${TT}" x2="${P.x}" y2="${BT+BH}" stroke="#e8d5bd" stroke-width="1.5" stroke-dasharray="5 5"/>`;
+  s+=`<circle cx="${A.x}" cy="${A.y}" r="8" fill="var(--c-red)" stroke="#fff" stroke-width="2.5"/>`;
+  s+=`<circle cx="${A.x}" cy="${A.y}" r="8" fill="none" stroke="var(--c-red)" stroke-width="2" opacity="0.55"><animate attributeName="r" values="8;16;8" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.55;0;0.55" dur="1.8s" repeatCount="indefinite"/></circle>`;
+  s+=`<text x="${aPos.x}" y="${aPos.y}" text-anchor="${aPos.a}" font-size="15" font-weight="700" fill="var(--c-red)"${HALO}>A</text>`;
   if(inTop){
-    s+=`<circle cx="${px(xp)}" cy="${pyT(yp)}" r="8.5" fill="var(--c-orange)" stroke="#fff" stroke-width="2.5"/>`;
+    s+=`<circle cx="${P.x}" cy="${P.y}" r="8.5" fill="var(--c-orange)" stroke="#fff" stroke-width="2.5"/>`;
     s+=`<text x="${pPos.x}" y="${pPos.y}" text-anchor="${pPos.a}" font-size="15" font-weight="700" fill="var(--c-orange)"${HALO}>P</text>`;
   }
   /* panel captions sit outside the plotting rect so no curve can run through them */
   s+=`<foreignObject x="${mL}" y="0" width="300" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="${CAP}color:#2a6df4">${T('y='+m.f0Tex+'+C')}</div></foreignObject>`;
-  if(axisT) s+=`<foreignObject x="${mL+PW-30}" y="${pyT(0)+2}" width="30" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="${AXL}">${T('x')}</div></foreignObject>`;
+  if(axisT) s+=`<foreignObject x="${mL+PW+3}" y="${pyT(0)-13}" width="22" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="${AXL}">${T('x')}</div></foreignObject>`;
 
   /* ---- lower panel: the given slope function ---- */
   s+=`<rect x="${mL}" y="${BT}" width="${PW}" height="${BH}" fill="#fff" stroke="#e3e3e3"/>`;
   m.xticks.forEach(k=>{ s+=`<line x1="${px(k)}" y1="${BT}" x2="${px(k)}" y2="${BT+BH}" stroke="${k===0?'#999':'#eee'}" stroke-width="${k===0?1.5:1}"/>`; });
   m.ytB.concat([0]).forEach(k=>{ s+=`<line x1="${mL}" y1="${pyB(k)}" x2="${mL+PW}" y2="${pyB(k)}" stroke="${k===0?'#999':'#eee'}" stroke-width="${k===0?1.5:1}"/>`; });
+  const curB=ptsOf(m.fp,pyB,m.YB0,m.YB1);
+  const slopeOn=slope>m.YB0 && slope<m.YB1;
+  const linesB=[[curB,3],[[[px(0),BT],[px(0),BT+BH]],1.5]].concat(slopeOn ? [[[[P.x,pyB(0)],[P.x,pyB(slope)]],2]] : []);
+  const dotsB=slopeOn ? [{x:P.x,y:pyB(slope),r:12}] : [];
+  const axBoxB={x:mL+PW+1, y:pyB(0)-13, w:24, h:26};
+  const blockedB=b=>b.y<BT+1 || b.y+b.h>BT+BH-1 || hit(b,axBoxB) ||
+    linesB.some(([p,w])=>polyBox(p,b,w/2+1)) || dotsB.some(d=>dotBox(d,b));
   let tickBot='';
-  m.xticks.forEach(k=>{ if(k===0) return; tickBot+=`<text x="${px(k)}" y="${pyB(0)+15}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${k}</text>`; });
-  m.ytB.forEach(k=>{ tickBot+=`<text x="${mL-8}" y="${pyB(k)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${k}</text>`; });
-  s+=`<path d="${pathOf(m.fp,pyB,m.YB0,m.YB1)}" fill="none" stroke="var(--c-green)" stroke-width="3"/>`;
+  m.xticks.forEach(k=>{ if(k===0) return;
+    for(const dy of [15,-5]){
+      if(blockedB(tickBox(px(k),pyB(0)+dy,num(k).length))) continue;
+      tickBot+=`<text x="${px(k)}" y="${pyB(0)+dy}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${num(k)}</text>`; break; } });
+  m.ytB.forEach(k=>{
+    if(dotsB.some(d=>dotBox(d,yTickBox(pyB(k)+4,num(k).length)))) return;
+    tickBot+=`<text x="${mL-8}" y="${pyB(k)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${num(k)}</text>`; });
+  s+=`<path d="${pathOf(curB)}" fill="none" stroke="var(--c-green)" stroke-width="3"/>`;
   /* the panel background covers the connector drawn above, so re-draw it here */
-  s+=`<line x1="${px(xp)}" y1="${BT}" x2="${px(xp)}" y2="${BT+BH}" stroke="#e8d5bd" stroke-width="1.5" stroke-dasharray="5 5"/>`;
+  s+=`<line x1="${P.x}" y1="${BT}" x2="${P.x}" y2="${BT+BH}" stroke="#e8d5bd" stroke-width="1.5" stroke-dasharray="5 5"/>`;
   s+=tickBot;
-  if(slope>m.YB0 && slope<m.YB1){
-    s+=`<line x1="${px(xp)}" y1="${pyB(0)}" x2="${px(xp)}" y2="${pyB(slope)}" stroke="var(--c-orange)" stroke-width="2" opacity="0.5"/>`;
-    s+=`<circle cx="${px(xp)}" cy="${pyB(slope)}" r="7.5" fill="var(--c-orange)" stroke="#fff" stroke-width="2.5"><animate attributeName="r" values="7.5;10.5;7.5" dur="1.6s" repeatCount="indefinite"/></circle>`;
+  if(slopeOn){
+    s+=`<line x1="${P.x}" y1="${pyB(0)}" x2="${P.x}" y2="${pyB(slope)}" stroke="var(--c-orange)" stroke-width="2" opacity="0.5"/>`;
+    s+=`<circle cx="${P.x}" cy="${pyB(slope)}" r="7.5" fill="var(--c-orange)" stroke="#fff" stroke-width="2.5"><animate attributeName="r" values="7.5;10.5;7.5" dur="1.6s" repeatCount="indefinite"/></circle>`;
   }
   s+=`<foreignObject x="${mL}" y="${BT-32}" width="300" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="${CAP}color:#28a745">${T("y=f'(x)="+m.fpTex)}</div></foreignObject>`;
-  s+=`<foreignObject x="${mL+PW-30}" y="${pyB(0)+2}" width="30" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="${AXL}">${T('x')}</div></foreignObject>`;
+  s+=`<foreignObject x="${mL+PW+3}" y="${pyB(0)-13}" width="22" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="${AXL}">${T('x')}</div></foreignObject>`;
 
   document.getElementById('graph').innerHTML=s;
+  drawLegend({gap:gapOn, p:inTop, tan:!!seg, tri:!!tri, dot:slopeOn});
   updateLive();
 }
 
+/* the legend lists only the marks the figure actually drew; its swatches use the
+   figure's own strokes, dashes and dots at the figure's on-screen scale */
+function lgSv(w,h,g){ const z=document.getElementById('graph').getBoundingClientRect().width/W||1; return `<svg width="${(w*z).toFixed(1)}" height="${(h*z).toFixed(1)}" viewBox="0 0 ${w} ${h}">${g}</svg>`; }
+function drawLegend(f){
+  const m=M(), z=document.getElementById('graph').getBoundingClientRect().width/W, key=[mode,f.gap,f.p,f.tan,f.tri,f.dot,z.toFixed(3)].join('|');
+  if(key===legendKey) return; legendKey=key;
+  const it=(sw,t)=>'<span>'+sw+'<span>'+t+'</span></span>', line=(c,w,da)=>lgSv(26,10,`<line x1="1" y1="5" x2="25" y2="5" stroke="${c}" stroke-width="${w}"${da?` stroke-dasharray="${da}"`:''}/>`),
+    dot=(c,r,ring)=>lgSv(24,24,`<circle cx="12" cy="12" r="${r}" fill="${c}" stroke="#fff" stroke-width="2.5"/>`+(ring?`<circle cx="12" cy="12" r="11" fill="none" stroke="${c}" stroke-width="2" opacity="0.3"/>`:''));
+  let h=it(line('#c9d3e8',1.8),T('C')+' を変えた候補')+it(line('var(--c-blue)',3),'いま選んでいる '+T('y='+m.f0Tex+'+C'))+
+    it(dot('var(--c-red)',8,true),'通るべき点 '+T('\\mathrm{A}('+fmt(m.ax)+',\\ '+fmt(m.ay)+')'));
+  if(f.gap) h+=it(line('var(--c-red)',2.5,'5 4'),'点 '+T('\\mathrm{A}')+' までのずれ');
+  if(f.p) h+=it(dot('var(--c-orange)',8.5),'点 '+T('\\mathrm{P}(x,\\ f(x))')+(f.dot?' と、下段のその '+T('x')+' での傾き':''));
+  else if(f.dot) h+=it(dot('var(--c-orange)',7.5),'その '+T('x')+' での傾き '+T("f'(x)"));
+  if(f.tan) h+=it(line('var(--c-orange)',3),'点 '+T('\\mathrm{P}')+' での接線');
+  if(f.tri) h+=it(lgSv(26,18,'<path d="M 2 16 L 24 16 L 24 2 Z" fill="rgba(230,126,34,0.16)" stroke="var(--c-orange)" stroke-width="1.5" stroke-dasharray="5 4"/>'),'接線の傾きを表す三角形');
+  document.getElementById('legend').innerHTML=h+it(line('#e8d5bd',1.5,'5 5'),'点 '+T('\\mathrm{P}')+' の '+T('x')+' の位置')+
+    it(line('var(--c-green)',3),T("y=f'(x)")+'（接線の傾き）');
+}
+
+/* x moves on a 0.05 grid and C on a 0.1 grid, so every value below is exact */
 function updateLive(){
   const m=M(), C=cVal, xp=xVal, slope=m.fp(xp), val=m.f0a+C, gap=val-m.ay;
   document.getElementById('live-calc').innerHTML=
     `<div>${T('x='+fmt(xp)+',\\qquad C='+fmt(C))}</div>`+
-    `<div style="color:var(--c-orange)">${T("\\text{点 P の接線の傾き}\\;\\;f'("+fmt(xp)+')='+m.fpAtTex(par(xp))+' '+rel(slope)+' '+fmt(slope))}</div>`+
-    `<div style="color:var(--c-blue)">${T('f('+fmt(m.ax)+')='+m.f0aTex+'+C='+fmt(m.f0a)+'+'+par(C)+' '+rel(val)+' '+fmt(val))}</div>`+
-    `<div style="color:${Math.abs(gap)<1e-9?'var(--c-green)':'var(--c-red)'}">${T('\\text{条件}\\;\\;f('+fmt(m.ax)+')='+fmt(m.ay)+'\\quad\\text{とのずれ}\\;\\;'+rel(gap)+' '+fmt(gap))}</div>`;
+    `<div style="color:var(--c-orange)">${T("\\text{点 P の接線の傾き}\\;\\;f'("+fmt(xp)+')='+m.fpAtTex(par(xp))+'='+fmt(slope))}</div>`+
+    `<div style="color:var(--c-blue)">${T('f('+fmt(m.ax)+')='+m.f0aTex+'+C='+fmt(m.f0a)+'+'+par(C)+'='+fmt(val))}</div>`+
+    `<div style="color:${Math.abs(gap)<1e-9?'var(--c-green)':'var(--c-red)'}">${T('\\text{条件 }f('+fmt(m.ax)+')='+fmt(m.ay)+'\\text{ とのずれ}\\;\\;f('+fmt(m.ax)+')-'+fmt(m.ay)+'='+fmt(gap))}</div>`;
   const note=document.getElementById('note-box');
   if(Math.abs(gap)<1e-9){
-    note.innerHTML='曲線が点 A を通りました。'+T('C')+' が決まったので関数はこの 1 本です。点 P を動かしても、接線の傾きは下のグラフの値と必ず一致します。';
+    note.innerHTML='曲線が点 '+T('\\mathrm{A}')+' を通りました。'+T('C')+' が決まり、関数は '+T(m.ansTex)+' の 1 本です。点 '+T('\\mathrm{P}')+' を動かしても、接線の傾きは下のグラフの値と必ず一致します。';
   } else {
-    note.innerHTML=(gap>0?'曲線は点 A より上を通っています。':'曲線は点 A より下を通っています。')+
+    note.innerHTML='曲線は点 '+T('\\mathrm{A}')+(gap>0?' より上を通っています。':' より下を通っています。')+
       T('C')+' を変えて上下に動かしましょう。'+T('C')+' をどう変えても接線の傾きは変わらず、下のグラフ '+T("y=f'(x)")+' のままです。';
   }
 }
@@ -379,13 +433,13 @@ function setX(v){
   const m=M();
   xVal=Math.round(Math.max(m.XMIN,Math.min(m.XMAX,v))*20)/20;
   document.getElementById('x-slider').value=xVal;
-  document.getElementById('x-value').textContent=fmt(xVal);
+  setVal('x-value',fmt(xVal));
 }
 function setC(v){
   const m=M();
   cVal=Math.round(Math.max(m.Cmin,Math.min(m.Cmax,v))*10)/10;
   document.getElementById('c-slider').value=cVal;
-  document.getElementById('c-value').textContent=fmt(cVal);
+  setVal('c-value',fmt(cVal));
 }
 
 function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
@@ -414,15 +468,8 @@ function applyMode(){
   cs.min=String(m.Cmin); cs.max=String(m.Cmax);
   document.getElementById('mode-desc').innerHTML=
     '接線の傾きが '+T("f'(x)="+m.fpTex)+' である関数を探します。積分すると '+T('y='+m.f0Tex+'+C')+' の形になり、'+T('C')+' の分だけ上下にずれた曲線が候補です。点 '+T('\\mathrm{A}('+fmt(m.ax)+',\\ '+fmt(m.ay)+')')+' を通る 1 本を選びましょう。';
-  document.getElementById('legend').innerHTML=
-    '<span><i style="border-top-color:#c9d3e8"></i>'+T('C')+' を変えた候補</span>'+
-    '<span><i style="border-top-color:var(--c-blue)"></i>いま選んでいる '+T('y='+m.f0Tex+'+C')+'</span>'+
-    '<span><b style="background:var(--c-red)"></b>通るべき点 '+T('\\mathrm{A}('+fmt(m.ax)+',\\ '+fmt(m.ay)+')')+'</span>'+
-    '<span><b style="background:var(--c-orange)"></b>点 '+T('\\mathrm{P}(x,\\ f(x))')+' と接線</span>'+
-    '<span><i style="border-top-color:var(--c-green)"></i>'+T("y=f'(x)")+'（接線の傾き）</span>';
-  tex(m.ansTex, document.getElementById('result-box'), true);
-  setX(m.x0);
-  setC(m.Cmin);
+  legendKey=null;
+  setX(m.x0); setC(m.Cmin);
   draw();
 }
 
@@ -441,36 +488,26 @@ function setupAnim(){
 }
 
 function setupDrag(){
-  const svg=document.getElementById('graph');
-  const wrap=document.getElementById('svg-wrap');
-  let dragging=false;
-
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0, tp=null;
   function toSvg(cx,cy){
     const rect=svg.getBoundingClientRect();
     return { x:(cx-rect.left)/rect.width*W, y:(cy-rect.top)/rect.height*H };
   }
-  function apply(pt){
-    const m=M();
-    setX(m.XMIN+(pt.x-mL)/PW*(m.XMAX-m.XMIN));
-    draw();
-  }
+  function apply(pt){ const m=M(); setX(m.XMIN+(pt.x-mL)/PW*(m.XMAX-m.XMIN)); draw(); }
   function startDrag(cx,cy){
     const pt=toSvg(cx,cy);
-    if(pt.y<TT-16 || pt.y>TT+TH+16) return;
-    stopAnim();
-    dragging=true;
-    apply(pt);
+    if(pt.y<TT-16 || pt.y>BT+BH+16) return;
+    stopAnim(); dragging=true; apply(pt);
   }
-  function moveDrag(cx,cy){ if(dragging) apply(toSvg(cx,cy)); }
-  function endDrag(){ dragging=false; }
-
-  wrap.addEventListener('mousedown', e => { e.preventDefault(); startDrag(e.clientX, e.clientY); });
-  window.addEventListener('mousemove', e => { if(dragging){ e.preventDefault(); moveDrag(e.clientX, e.clientY); } });
-  window.addEventListener('mouseup', endDrag);
-
-  wrap.addEventListener('touchstart', e => { const t=e.touches[0]; startDrag(t.clientX, t.clientY); }, {passive:true});
-  wrap.addEventListener('touchmove', e => { if(dragging){ e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX, t.clientY); } }, {passive:false});
-  wrap.addEventListener('touchend', endDrag);
+  function moveDrag(cx,cy){ if(dragging) apply(toSvg(cx,cy)); } function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e => { e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX, e.clientY); });
+  window.addEventListener('mousemove', e => { if(dragging){ e.preventDefault(); moveDrag(e.clientX, e.clientY); } }); window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e => { lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e => { if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX, t.clientY); } }, {passive:false});
+  wrap.addEventListener('touchend', e => { lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', () => { lastTouch=Date.now(); tp=null; endDrag(); });
 }
 
 if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{

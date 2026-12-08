@@ -2,161 +2,424 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>置換による高次方程式の解法</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
 <style>
-  :root { --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4; --success: #27ae60; --highlight: #f39c12; }
+  :root { --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4; --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff; }
   * { box-sizing: border-box; }
-  html, body {
-    margin: 0; padding: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
-    background: var(--bg); color: var(--fg); line-height: 1.7;
-    -webkit-text-size-adjust: 100%;
-  }
+  html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif; background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%; }
   main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
   h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
   .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
   h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
   p { margin: .75rem 0; }
-
-  .card {
-    background: #fff; border: 1px solid #e3e3e3;
-    border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; overflow-x: auto;
-  }
-  .step {
-    padding: .75rem .25rem; border-bottom: 1px dashed #eee;
-    opacity: 0; transform: translateY(12px);
-    animation: fadeSlideIn .4s ease forwards;
-  }
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents; keep hit-testing on the wrapper */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
   .step:last-child { border-bottom: none; }
   .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
-  .step .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
-  .step .formula-line { text-align: left; overflow-x: auto; }
-  .step .formula-line .katex { font-size: 1.2rem; }
-  .step.current .formula-line .katex { font-size: 1.35rem; }
-
-  @keyframes fadeSlideIn { to { opacity: 1; transform: translateY(0); } }
-  @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.03); } }
-
-  .subst-highlight {
-    background: #fff8e1; border: 2px solid var(--highlight);
-    border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0;
-    text-align: center;
-  }
-  .subst-highlight .katex { font-size: 1.3rem; }
-
-  .result-badge {
-    display: inline-block; padding: .35rem .8rem; border-radius: 8px;
-    font-weight: 700; font-size: .95rem; margin-top: .5rem;
-    animation: pulse .5s ease; background: #e8f8ef; color: var(--success);
-  }
-
-  .controls-row {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: .75rem; margin: 1rem 0 0;
-  }
-  .btn {
-    appearance: none; border: 1px solid #d4dbeb; background: #fff;
-    color: var(--accent); font-size: 1rem; font-weight: 600;
-    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
-    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
-  }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn { appearance: none; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: 1rem; font-weight: 600; padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer; min-height: 48px; min-width: 110px; font-family: inherit; user-select: none; }
   .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .btn:disabled { opacity: .3; cursor: not-allowed; }
   .btn:active:not(:disabled) { transform: scale(.97); }
   .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ring { border-radius: 50%; background: transparent; border: 2.5px solid var(--c-green); width: 14px; height: 14px; }
+  .legend > span > b.hollow { border-radius: 50%; background: #fff; border: 2.5px solid var(--c-blue); }
+  .legend > span > b.zone { background: #eceff4; border: 1px solid #cfd5df; }
+  .legend > span > b.ibox { background: #f6f3ff; border: 1px solid #d6ccff; }
+  .lv-sep { border-top: 1px dashed #e3e3e3; padding-top: .4rem; }
+  .nw { white-space: nowrap; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 </style>
 </head>
 <body>
 <main>
   <h1>置換による高次方程式の解法</h1>
-  <p class="subtitle">式の一部を別の文字で置き換えて、低い次数の方程式に帰着させます。</p>
-
-  <h2>例題4</h2>
-  <p>方程式 <span id="problem"></span> を解け。</p>
-
-  <h2>ポイント：置換のアイデア</h2>
-  <div class="subst-highlight" id="subst-idea"></div>
-  <p><span id="subst-explain"></span></p>
-
-  <h2>解法ステップ</h2>
-  <div class="card" id="walkthrough"></div>
+  <p class="subtitle" id="sub"></p>
+  <h2>基本の考え方</h2>
+  <p id="idea-1"></p>
+  <div class="formula-box" id="f-rule"></div>
+  <p id="idea-2"></p>
+  <div class="formula-box" id="f-ex"></div>
+  <p id="idea-3"></p>
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
   <div class="controls-row">
-    <button class="btn" id="prev">&larr; 戻る</button>
-    <div class="step-counter">ステップ <span id="step-cur"></span> / <span id="step-tot"></span></div>
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
     <button class="btn primary" id="next">次へ &rarr;</button>
   </div>
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+  </div>
+  <p id="mode-desc"></p>
+  <div class="slider-row">
+    <label><span id="lbl-x"></span> =</label>
+    <input type="range" id="x-slider" min="-2" max="2" step="0.01" value="-2">
+    <span class="slider-val" id="x-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-u"></button>
+    <button class="btn" id="anim-x"></button>
+  </div>
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 432" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
 </main>
-
 <script>
-  function tex(l, el, dm) { katex.render(l, el, { throwOnError: false, displayMode: !!dm }); }
-  function T(l) { return katex.renderToString(l, { throwOnError: false }); }
-
-  var C_T = "#f39c12";
-
-  var steps = [];
-  var curStep = 0;
-
-  function buildSteps() {
-    steps = [
-      { title: "元の方程式", tex: "x^4 - 2x^2 - 3 = 0" },
-      { title: "置換する", tex: "\\textcolor{" + C_T + "}{t} = x^2 \\text{ とおくと、} \\textcolor{" + C_T + "}{t}^2 - 2\\textcolor{" + C_T + "}{t} - 3 = 0" },
-      { title: "t の2次方程式を因数分解する", tex: "(\\textcolor{" + C_T + "}{t} - 3)(\\textcolor{" + C_T + "}{t} + 1) = 0" },
-      { title: "t の値を求める", tex: "\\textcolor{" + C_T + "}{t} = 3 \\quad \\text{または} \\quad \\textcolor{" + C_T + "}{t} = -1" },
-      { title: "x に戻す（t = 3 の場合）", tex: "x^2 = 3 \\quad \\Longrightarrow \\quad x = \\pm\\sqrt{3}" },
-      { title: "x に戻す（t = -1 の場合）", tex: "x^2 = -1 \\quad \\Longrightarrow \\quad x = \\pm i" },
-      { title: "解をまとめる", tex: "x = \\pm\\sqrt{3}, \\quad \\pm i", badge: true }
-    ];
-  }
-
-  function renderWalkthrough() {
-    var root = document.getElementById('walkthrough');
-    var html = '';
-    for (var i = 0; i <= curStep; i++) {
-      var s = steps[i];
-      var isCur = i === curStep;
-      html += '<div class="step ' + (isCur ? 'current' : '') + '" style="animation-delay:' + (i * 0.08) + 's">';
-      html += '<div class="label">' + s.title + '</div>';
-      html += '<div class="formula-line">' + T(s.tex) + '</div>';
-      if (s.badge && isCur) html += '<div class="result-badge">解が求まりました</div>';
-      html += '</div>';
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// $...$ becomes KaTeX kept on one line together with a bracket before it and a punctuation mark after it
+function md(s){ return s.replace(/([（「]?)\$([^$]+)\$([、。）」]?)/g,(_,p,l,q)=>'<span class="nw">'+p+T(l)+q+'</span>'); }
+const C_G='#28a745', C_O='#e67e22', C_B='#2a6df4', C_P='#7b61ff';
+// Q(X)=X^2+bX+c and P(x)=Q(x^2); roots are the solutions of Q(X)=0
+const CASES={
+  1:{ b:-3, c:2, roots:[1,2], XS:2, XMIN:-1.2, XMAX:4.4, YMIN:-1.5, YMAX:6.5, yt:[2,4,6], Xt:[-1,1,2,3,4],
+      P:'x^4-3x^2+2', Q:'X^2-3X+2', Qf:'(X-1)(X-2)', tab:'(1)\\ x^4-3x^2+2=0' },
+  2:{ b:3, c:-28, roots:[4,-7], XS:2.2, XMIN:-8.6, XMAX:5.6, YMIN:-33, YMAX:15, yt:[-30,-20,-10,10], Xt:[-8,-6,-4,-2,2,4],
+      P:'x^4+3x^2-28', Q:'X^2+3X-28', Qf:'(X-4)(X+7)', tab:'(2)\\ x^4+3x^2-28=0' },
+  3:{ b:-2, c:-3, roots:[3,-1], XS:2, XMIN:-2.2, XMAX:4.6, YMIN:-5, YMAX:6, yt:[-4,-2,2,4,6], Xt:[-2,-1,1,2,3,4],
+      P:'x^4-2x^2-3', Q:'X^2-2X-3', Qf:'(X-3)(X+1)', tab:'x^4-2x^2-3=0' }
+};
+const W=600, H=432, TT=34, TH=270, BOT=TT+TH;
+const AL=44, AR=284, BL=330, BR=584, xMIN=-2.35, xMAX=2.35;
+const BOXT=366, BOXB=422, SLOT=[420,510], SLY=394, HOLD=600, EPS=0.005;
+let mode=1, C=CASES[1], xVal=-2, xSnap=null, xTo=2, xAnim=null, uVal=0, uTo=1, uAnim=null, legKey=null;
+function px(X){ return AL+(X-C.XMIN)/(C.XMAX-C.XMIN)*(AR-AL); }
+function qx(x){ return BL+(x-xMIN)/(xMAX-xMIN)*(BR-BL); }
+function py(y){ return TT+TH-(y-C.YMIN)/(C.YMAX-C.YMIN)*TH; }
+function fQ(X){ return X*X+C.b*X+C.c; }
+function fP(x){ return fQ(x*x); }
+const cl=v=>Math.max(0,Math.min(1,v));
+const ease=p=>p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+// square root of a non-negative integer as TeX
+function sq(r){ const k=Math.round(Math.sqrt(r)); return k*k===r ? String(k) : '\\sqrt{'+r+'}'; }
+// the two x obtained from x^2=r: real for r>=0, imaginary for r<0
+function xRoots(r){
+  if(r>=0){ const s=sq(r); return [{v:-Math.sqrt(r),t:'-'+s},{v:Math.sqrt(r),t:s}]; }
+  const s=sq(-r), im=s==='1'?'i':s+'\\,i';
+  return [{t:im},{t:'-'+im}];
+}
+function realX(){ const a=[]; C.roots.filter(r=>r>=0).sort((p,q)=>p-q).forEach((r,k)=>xRoots(r).forEach(o=>a.push({v:o.v,t:o.t,r:r,row:k}))); return a; }
+function pmTex(r){ if(r>=0) return '\\pm '+sq(r); const s=sq(-r); return '\\pm '+(s==='1'?'i':s+'\\,i'); }
+// exact decimal N / 10^k as TeX
+function dec(N,k){
+  let s=String(Math.abs(N)).padStart(k+1,'0');
+  const ip=s.slice(0,s.length-k), fp=s.slice(s.length-k).replace(/0+$/,'');
+  return (N<0?'-':'')+ip+(fp?'.'+fp:'');
+}
+// x, -x, X=x^2 and the common height as TeX; hit = the point sits on a solution
+function vals(){
+  if(xSnap) return { xs:xSnap.t, ms:xSnap.t[0]==='-'?xSnap.t.slice(1):'-'+xSnap.t, Xs:String(xSnap.r), hs:'= 0', hit:true, zero:false };
+  const n=Math.round(xVal*100), N=n*n*n*n+C.b*n*n*10000+C.c*100000000;
+  const hs='= '+dec(N,8);
+  return { xs:dec(n,2), ms:dec(-n,2), Xs:dec(n*n,4), hs:hs, hit:N===0, zero:n===0 };
+}
+function init(){
+  document.getElementById('sub').innerHTML=md('$x^2$ を 1 つの文字 $X$ とおいて $X$ の 2 次方程式に直し、$X$ の解から $x$ の解を求める流れを確かめましょう。');
+  document.getElementById('idea-1').innerHTML=md('$x^4$ は $(x^2)^2$ なので、$x^4$ と $x^2$ と定数だけでできた 4 次方程式は、$x^2$ を 1 つの文字 $X$ と見なすと $X$ の 2 次方程式になります。');
+  tex('x^4-2x^2-3=0 \\quad\\text{は、}\\ x^2=X \\text{ とおくと}\\quad X^2-2X-3=0', document.getElementById('f-rule'), true);
+  document.getElementById('idea-2').innerHTML=md('左辺を因数分解すると $(X-3)(X+1)=0$、つまり $(x^2-3)(x^2+1)=0$ です。$x^2=3$ と $x^2=-1$ のそれぞれを解きます。');
+  tex('x^2=3 \\text{ より } x=\\pm\\sqrt{3}, \\qquad x^2=-1 \\text{ より } x=\\pm i', document.getElementById('f-ex'), true);
+  document.getElementById('idea-3').innerHTML=md('この問の方程式では $X$ の解がどれも 0 でないので、$X$ の解 1 つから $x$ の解が 2 つずつ出ます。$X$ の解が負の数なら、そこから出る $x$ は虚数です。');
+  tex('\\begin{gathered}\\text{次の方程式を解け。}\\\\ (1)\\ x^4-3x^2+2=0 \\qquad (2)\\ x^4+3x^2-28=0\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('(1)\\ x=\\pm 1,\\ \\pm\\sqrt{2} \\qquad (2)\\ x=\\pm 2,\\ \\pm\\sqrt{7}\\,i', document.getElementById('result-box'), true);
+  document.getElementById('lbl-x').innerHTML=T('x');
+  for(let m=1;m<=3;m++) document.getElementById('tab'+m).innerHTML=(m===3?'例 ':'')+T(CASES[m].tab);
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: (1) $x^4=(x^2)^2$ に注目して $x^2=X$ とおく', formula:'x^4-3x^2+2=(x^2)^2-3x^2+2 \\text{ だから } X^2-3X+2=0' },
+    { label:'Step 2: (1) $X$ の 2 次式を因数分解する', formula:'(X-1)(X-2)=0 \\quad\\text{すなわち}\\quad (x^2-1)(x^2-2)=0' },
+    { label:'Step 3: (1) $x^2$ の値を求める', formula:'x^2=1 \\quad\\text{または}\\quad x^2=2' },
+    { label:'Step 4: (1) $x$ の値を求める', formula:'x=\\pm 1,\\ \\pm\\sqrt{2}' },
+    { label:'Step 5: (2) 同じように $x^2=X$ とおく', formula:'x^4+3x^2-28=(x^2)^2+3x^2-28 \\text{ だから } X^2+3X-28=0' },
+    { label:'Step 6: (2) $X$ の 2 次式を因数分解する', formula:'(X-4)(X+7)=0 \\quad\\text{すなわち}\\quad (x^2-4)(x^2+7)=0' },
+    { label:'Step 7: (2) $x^2$ の値を求める', formula:'x^2=4 \\quad\\text{または}\\quad x^2=-7' },
+    { label:'Step 8: (2) $x$ の値を求める（$x^2=-7$ からは虚数解）', formula:'x=\\pm 2,\\ \\pm\\sqrt{7}\\,i \\qquad (\\sqrt{-7}=\\sqrt{7}\\,i)' },
+    { label:'Step 9: グラフの上での意味（下のタブ (1)(2) で確かめる）', formula:'\\begin{aligned}&\\text{(1) の 4 つの解は、} y=x^4-3x^2+2 \\text{ のグラフと } x \\text{ 軸の交点の } x \\text{ 座標}\\\\ &\\text{(2) の } \\pm\\sqrt{7}\\,i \\text{ は虚数なので、交点の } x \\text{ 座標としては現れない}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
     }
-    root.innerHTML = html;
-    tex(String(curStep + 1), document.getElementById('step-cur'));
-    tex(String(steps.length), document.getElementById('step-tot'));
-    document.getElementById('prev').disabled = curStep === 0;
-    document.getElementById('next').disabled = curStep === steps.length - 1;
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
   }
-
-  function init() {
-    buildSteps();
-
-    tex("x^4 - 2x^2 - 3 = 0", document.getElementById('problem'));
-    tex("\\textcolor{" + C_T + "}{t} = x^2 \\text{ とおく}", document.getElementById('subst-idea'), true);
-
-    var explainEl = document.getElementById('subst-explain');
-    explainEl.innerHTML = T("x^4 = (x^2)^2 = \\textcolor{" + C_T + "}{t}^2") +
-      ' なので、' + T("\\textcolor{" + C_T + "}{t}") + ' の2次方程式として解けます。';
-
-    document.getElementById('prev').addEventListener('click', function() {
-      if (curStep > 0) { curStep--; renderWalkthrough(); }
-    });
-    document.getElementById('next').addEventListener('click', function() {
-      if (curStep < steps.length - 1) { curStep++; renderWalkthrough(); }
-    });
-
-    renderWalkthrough();
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+function curve(fn,lo,hi,sx){
+  let d='', pen=false;
+  for(let i=0;i<=260;i++){
+    const u=lo+(hi-lo)*i/260, y=fn(u);
+    if(y<C.YMIN||y>C.YMAX){ pen=false; continue; }
+    d+=(pen?'L':'M')+' '+sx(u).toFixed(2)+' '+py(y).toFixed(2)+' ';
+    pen=true;
   }
-
-  if (window.katex) init();
-  else window.addEventListener("DOMContentLoaded", function() {
-    if (window.katex) init();
-    else { var w = setInterval(function() { if (window.katex) { clearInterval(w); init(); } }, 30); }
+  return d.trim();
+}
+function fo(cx,y,w,h,l,col,fs){
+  return '<foreignObject x="'+(cx-w/2).toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="text-align:center;white-space:nowrap;font-size:'+(fs||13)+'px;color:'+col+'">'+l+'</div></foreignObject>';
+}
+const HALO=' paint-order="stroke" stroke="#fff" stroke-width="3"';
+function num(v){ return v<0 ? '−'+(-v) : String(v); }
+function bez(a,b,c,t){ return (1-t)*(1-t)*a+2*(1-t)*t*b+t*t*c; }
+function draw(){
+  const y0=py(0), v=vals(), rx=realX(), neg=C.roots.filter(r=>r<0);
+  const fl={dots:uVal>0&&uVal<1, arrived:uVal>=1, hit:v.hit, mirror:!v.zero};
+  let s='';
+  s+='<rect x="'+px(C.XMIN)+'" y="'+TT+'" width="'+(px(0)-px(C.XMIN))+'" height="'+TH+'" fill="#eceff4"/>';
+  C.yt.forEach(t=>{
+    s+='<line x1="'+AL+'" y1="'+py(t)+'" x2="'+AR+'" y2="'+py(t)+'" stroke="#e6e6e6"/>';
+    s+='<line x1="'+BL+'" y1="'+py(t)+'" x2="'+BR+'" y2="'+py(t)+'" stroke="#e6e6e6"/>';
   });
+  C.Xt.forEach(t=>{ s+='<line x1="'+px(t)+'" y1="'+TT+'" x2="'+px(t)+'" y2="'+BOT+'" stroke="#e6e6e6"/>'; });
+  [-2,-1,1,2].forEach(t=>{ s+='<line x1="'+qx(t)+'" y1="'+TT+'" x2="'+qx(t)+'" y2="'+BOT+'" stroke="#e6e6e6"/>'; });
+  s+='<rect x="'+AL+'" y="'+TT+'" width="'+(AR-AL)+'" height="'+TH+'" fill="none" stroke="#ccc"/>';
+  s+='<rect x="'+BL+'" y="'+TT+'" width="'+(BR-BL)+'" height="'+TH+'" fill="none" stroke="#ccc"/>';
+  s+='<line x1="'+AL+'" y1="'+y0+'" x2="'+AR+'" y2="'+y0+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+BL+'" y1="'+y0+'" x2="'+BR+'" y2="'+y0+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+px(0)+'" y1="'+TT+'" x2="'+px(0)+'" y2="'+BOT+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+qx(0)+'" y1="'+TT+'" x2="'+qx(0)+'" y2="'+BOT+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<path d="'+curve(fQ,C.XMIN,C.XMAX,px)+'" fill="none" stroke="'+C_O+'" stroke-width="3"/>';
+  s+='<path d="'+curve(fP,xMIN,xMAX,qx)+'" fill="none" stroke="'+C_B+'" stroke-width="3"/>';
+  // box for the solutions that do not lie on the x-axis
+  s+='<rect x="'+AL+'" y="'+BOXT+'" width="'+(BR-AL)+'" height="'+(BOXB-BOXT)+'" rx="8" fill="#f6f3ff" stroke="#d6ccff"/>';
+  s+=fo(AL+118,BOXT+15,220,28,'虚数解（'+T('x')+' 軸上には現れない解）',C_P,14);
+  C.roots.forEach(r=>{ s+='<circle cx="'+px(r)+'" cy="'+y0+'" r="7" fill="none" stroke="'+C_G+'" stroke-width="2.5"/>'; });
+  if(fl.arrived) rx.forEach(o=>{ s+='<circle cx="'+qx(o.v)+'" cy="'+y0+'" r="7" fill="none" stroke="'+C_G+'" stroke-width="2.5"/>'; });
+  // moving points: (X, Q(X)) with X=x^2, (x, P(x)) and its mirror (-x, P(x))
+  const x=xSnap?xSnap.v:xVal, X=xSnap?xSnap.r:x*x, hh=xSnap?0:fP(x), yh=py(hh);
+  const pL=px(X), pR=qx(x), pM=qx(-x);
+  // same height in both panels; the gap between them keeps the axis name and tick labels clear
+  const DL=' y1="'+yh+'" y2="'+yh+'" stroke="#888" stroke-width="1.5" stroke-dasharray="5 4"/>';
+  s+='<line x1="'+pL+'" x2="'+AR+'"'+DL+'<line x1="'+BL+'" x2="'+Math.max(pR,pM)+'"'+DL;
+  if(fl.hit) [pL,pR,pM].forEach(cx=>{
+    s+='<circle cx="'+cx+'" cy="'+yh+'" r="12" fill="none" stroke="'+C_G+'" stroke-width="2"><animate attributeName="r" values="11;15;11" dur="1.4s" repeatCount="indefinite"/></circle>';
+  });
+  if(fl.mirror) s+='<circle cx="'+pM+'" cy="'+yh+'" r="6" fill="#fff" stroke="'+C_B+'" stroke-width="2.5"/>';
+  s+='<circle cx="'+pR+'" cy="'+yh+'" r="7" fill="'+C_B+'" stroke="#fff" stroke-width="2"/>';
+  s+='<circle cx="'+pL+'" cy="'+yh+'" r="7" fill="'+C_O+'" stroke="#fff" stroke-width="2"/>';
+  // each solution X splits into two x: real ones fly to the x-axis, the others into the box
+  if(fl.dots){
+    const e=ease(uVal);
+    C.roots.forEach(r=>{
+      const sx=px(r);
+      xRoots(r).forEach((o,k)=>{
+        let tx,ty,cxp,cyp,col;
+        if(r>=0){ tx=qx(o.v); ty=y0; cxp=(sx+tx)/2; cyp=TT+4; col=C_G; }
+        else { tx=SLOT[k]; ty=SLY; cxp=sx+40; cyp=BOXT-4; col=C_P; }
+        s+='<circle cx="'+bez(sx,cxp,tx,e).toFixed(2)+'" cy="'+bez(y0,cyp,ty,e).toFixed(2)+'" r="6" fill="'+col+'" stroke="#fff" stroke-width="1.5"/>';
+      });
+    });
+  }
+  // tick labels in the margins
+  C.yt.forEach(t=>{
+    s+='<text x="'+(AL-6)+'" y="'+(py(t)+4)+'" text-anchor="end" font-size="12" fill="#999"'+HALO+'>'+num(t)+'</text>';
+    s+='<text x="'+(BL-6)+'" y="'+(py(t)+4)+'" text-anchor="end" font-size="12" fill="#999"'+HALO+'>'+num(t)+'</text>';
+  });
+  C.Xt.forEach(t=>{ if(C.roots.every(r=>Math.abs(px(r)-px(t))>=24)) s+='<text x="'+px(t)+'" y="'+(BOT+17)+'" text-anchor="middle" font-size="12" fill="#999"'+HALO+'>'+num(t)+'</text>'; });
+  [-2,-1,1,2].forEach(t=>{ if(rx.every(o=>Math.abs(qx(o.v)-qx(t))>=24)) s+='<text x="'+qx(t)+'" y="'+(BOT+17)+'" text-anchor="middle" font-size="12" fill="#999"'+HALO+'>'+num(t)+'</text>'; });
+  C.roots.forEach(r=>{ s+=fo(px(r),BOT+2,46,26,T(String(r)),C_G); });
+  const op=cl((uVal-0.8)/0.2);
+  if(op>0.02){
+    rx.forEach(o=>{ s+='<g opacity="'+op.toFixed(2)+'">'+fo(qx(o.v),BOT+2+28*o.row,50,28,T(o.t),C_G)+'</g>'; });
+    neg.forEach(r=>xRoots(r).forEach((o,k)=>{ s+='<g opacity="'+op.toFixed(2)+'">'+fo(SLOT[k],SLY-14,80,30,T(o.t),C_P,16)+'</g>'; }));
+    if(!neg.length) s+='<text x="'+((SLOT[0]+SLOT[1])/2)+'" y="'+(SLY+5)+'" text-anchor="middle" font-size="14" fill="'+C_P+'" opacity="'+op.toFixed(2)+'">ありません</text>';
+  }
+  s+=fo(AR+9,y0-14,18,26,T('X'),'#888',14);
+  s+=fo(BR+8,y0-14,16,26,T('x'),'#888',14);
+  s+=fo(px(0)+12,TT-28,20,26,T('y'),'#888',14);
+  s+=fo(qx(0)+12,TT-28,20,26,T('y'),'#888',14);
+  document.getElementById('graph').innerHTML=s;
+  updateLegend(fl, neg.length>0);
+  updateCalc(v, rx, neg);
+  syncButtons();
+}
+function updateLegend(fl, hasNeg){
+  const key=[mode,fl.dots,fl.arrived,fl.hit,fl.mirror].join('|');
+  if(key===legKey) return; legKey=key;
+  const LI=(sw,t)=>'<span>'+sw+'<span>'+t+'</span></span>';
+  let h=LI('<i style="background:'+C_O+'"></i>','左 '+T('y='+C.Q))+
+        LI('<i style="background:'+C_B+'"></i>','右 '+T('y='+C.P))+
+        LI('<b class="zone"></b>',T('X<0')+'（実数の '+T('x')+' からは届かない範囲）')+
+        LI('<b class="ring"></b>',fl.arrived?T('X')+' の解と '+T('x')+' の実数解':T('X')+' の解')+
+        LI('<b class="dot" style="background:'+C_O+'"></b>','点 '+T('(X,\\ '+C.Q+')')+'<span class="nw">（'+T('X=x^2')+'）</span>')+
+        LI('<b class="dot" style="background:'+C_B+'"></b>','点 '+T('(x,\\ '+C.P+')'));
+  if(fl.mirror) h+=LI('<b class="hollow"></b>','点 '+T('(-x,\\ '+C.P+')'));
+  if(fl.hit) h+=LI('<b class="ring"></b>','解の位置にある点（脈打つ輪）');
+  if(fl.dots){
+    h+=LI('<b class="dot" style="background:'+C_G+'"></b>','実数解へ向かう '+T('x'));
+    if(hasNeg) h+=LI('<b class="dot" style="background:'+C_P+'"></b>','虚数解へ向かう '+T('x'));
+  }
+  h+=LI('<b class="ibox"></b>','虚数解の欄');
+  document.getElementById('legend').innerHTML=h;
+}
+function updateCalc(v, rx, neg){
+  let h='<div>'+md('$x='+v.xs+'$ を $X=x^2$ に入れると $X='+v.Xs+'$')+'</div>';
+  h+='<div>'+md('$y$ 座標は $y '+v.hs+'$（左の $'+C.Q+'$ と右の $'+C.P+'$ は同じ値）')+'</div>';
+  let m;
+  if(v.hit) m='$x='+v.xs+'$ のとき $X='+v.Xs+'$ で、$y$ 座標は 0 です。左右のグラフがそろって $X$ 軸・$x$ 軸と交わるので、$x='+v.xs+'$ は方程式の解です。';
+  else if(v.zero) m='$x=0$ のとき $X=0$ です。$X=x^2$ はこれより小さくならないので、左の点は灰色の範囲に入りません。';
+  else m='$x='+v.xs+'$ と $x='+v.ms+'$ はどちらも $X='+v.Xs+'$ に移るので、白抜きの点も同じ高さです。';
+  h+='<div>'+md(m)+'</div>';
+  const rs=C.roots.map(String).join(',\\ ');
+  h+='<div class="lv-sep">'+md('$'+C.Q+'=0$ すなわち $'+C.Qf+'=0$ の解は $X='+rs+'$（左の緑の輪）。')+'</div>';
+  if(uVal===0) h+='<div>'+md('青く塗ったボタンをタップすると、$x^2=X$ から $x$ の解が 2 つずつ出てくる様子が見られます。')+'</div>';
+  else if(uVal<1) h+='<div>'+(uTo===1?md('$X$ の解から $x$ の解を求めているところです。'):md('$x$ の解を $X$ の解にもどしているところです。'))+'</div>';
+  else {
+    C.roots.slice().sort((a,b)=>b-a).forEach(r=>{ h+='<div>'+T('x^2='+r+' \\text{ より } x='+pmTex(r))+(r<0?'（虚数解）':'（実数解）')+'</div>'; });
+    h+='<div>'+md(neg.length ? '実数解 '+rx.length+' 個は $x$ 軸との交点の $x$ 座標で、虚数解 2 個は交点の $x$ 座標としては現れません。解は全部で 4 個です。'
+                             : '4 個の解がすべて実数で、どれも $x$ 軸との交点の $x$ 座標です。虚数解はありません。')+'</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+function syncButtons(){
+  const ug=uAnim ? 1-uTo : (uVal>=0.5 ? 0 : 1);
+  const bu=document.getElementById('anim-u'), lu=ug===1?'go':'back';
+  if(bu.dataset.k!==lu){ bu.dataset.k=lu; bu.innerHTML=ug===1?T('x')+' の解を求める':'もとにもどす'; }
+  const xg=xAnim ? (xTo>0?-C.XS:C.XS) : ((xSnap?xSnap.v:xVal)>=0?-C.XS:C.XS);
+  const bx=document.getElementById('anim-x'), lx=xg>0?'+':'-';
+  if(bx.dataset.k!==lx){ bx.dataset.k=lx; bx.innerHTML=T('x')+(xg>0?' を大きくする':' を小さくする'); }
+}
+function setX(v){
+  v=Math.max(-C.XS,Math.min(C.XS,v));
+  xSnap=null;
+  realX().forEach(o=>{ if(!/^-?\d+$/.test(o.t) && Math.abs(v-o.v)<EPS) xSnap=o; });
+  if(xSnap) xVal=xSnap.v;
+  else { xVal=Math.round(v*100)/100; if(Object.is(xVal,-0)) xVal=0; }
+  document.getElementById('x-slider').value=xVal;
+  document.getElementById('x-value').innerHTML=T(vals().xs);
+}
+function setU(v){ uVal=Math.round(cl(v)*1000)/1000; }
+function stopX(){ if(xAnim){ cancelAnimationFrame(xAnim); xAnim=null; } }
+function stopU(){ if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; setU(uTo); } }
+// sweep x toward the far end, stopping for a moment at each real solution
+function sweepX(){
+  const cur=xSnap?xSnap.v:xVal;
+  const to=xAnim ? (xTo>0?-C.XS:C.XS) : (cur>=0?-C.XS:C.XS);
+  stopX(); stopU(); xTo=to;
+  const up=to>cur, pts=[cur];
+  realX().map(o=>o.v).sort((a,b)=>up?a-b:b-a).forEach(r=>{ if(up?(r>cur+1e-9&&r<to):(r<cur-1e-9&&r>to)) pts.push(r); });
+  pts.push(to);
+  let seg=0, t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const a=pts[seg], b=pts[seg+1], dur=Math.max(400,900*Math.abs(b-a)), el=ts-t0, pr=Math.min(el/dur,1);
+    setX(pr<1 ? a+(b-a)*ease(pr) : b);
+    const last=seg+1===pts.length-1;
+    if(pr>=1 && (last || el>=dur+HOLD)){
+      if(last){ xAnim=null; draw(); return; }
+      seg++; t0=ts;
+    }
+    xAnim=requestAnimationFrame(frame);
+    draw();
+  }
+  xAnim=requestAnimationFrame(frame);
+  draw();
+}
+function sweepU(){
+  const to=uAnim ? 1-uTo : (uVal>=0.5 ? 0 : 1);
+  if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; }
+  stopX(); uTo=to;
+  const from=uVal, dur=Math.max(900,2600*Math.abs(to-from));
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    setU(from+(to-from)*ease(pr));
+    uAnim = pr<1 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  uAnim=requestAnimationFrame(frame);
+  draw();
+}
+function applyMode(){
+  C=CASES[mode];
+  for(let m=1;m<=3;m++) document.getElementById('tab'+m).className='tab'+(m===mode?' active':'');
+  const xs=document.getElementById('x-slider');
+  xs.min=-C.XS; xs.max=C.XS;
+  uVal=0; uTo=1; legKey=null;
+  setX(-C.XS);
+  const irr=realX().filter(o=>o.v>0 && !/^-?\d+$/.test(o.t)).map(o=>'\\pm '+o.t);
+  document.getElementById('mode-desc').innerHTML=md(
+    '左は $X$ の 2 次式のグラフ $y='+C.Q+'$、右はもとの 4 次式のグラフ $y='+C.P+'$ です。'+
+    'スライダーで $x$ を動かすと、右の点 $(x,\\ '+C.P+')$ と、$X=x^2$ に移した左の点がいつも同じ高さに並びます。'+(irr.length ? '$x$ が $'+irr.join('$ や $')+'$ のすぐ近くに来ると、その解にそろえて表示します。' : '')+
+    '青く塗ったボタンでは、左の $X$ 軸上の解から $x$ の解が 2 つずつ出て、実数なら右の $x$ 軸へ、虚数なら下の欄へ向かいます。');
+  const notes={
+    1:'$X$ の解 $1,\\ 2$ はどちらも正なので、それぞれから実数の $x$ が 2 つずつ出て、実数解は 4 個です。グラフ $y=x^4-3x^2+2$ は $x$ 軸と 4 点で交わります。',
+    2:'$X=4$ からは実数解 $x=\\pm 2$ が出ますが、$X=-7$ は灰色の範囲（$X<0$）にあり、$x^2=-7$ から出る $x=\\pm\\sqrt{7}\\,i$ は虚数です。グラフと $x$ 軸の交点は 2 つだけですが、解は全部で 4 個あります。',
+    3:'$X=3$ からは実数解 $x=\\pm\\sqrt{3}$、灰色の範囲にある $X=-1$ からは虚数解 $x=\\pm i$ が出ます。(2) と同じく、交点の $x$ 座標として現れるのは実数解の 2 つだけです。'
+  };
+  document.getElementById('note-box').innerHTML=md(notes[mode]);
+  draw();
+}
+function setupControls(){
+  const xs=document.getElementById('x-slider');
+  xs.addEventListener('input',()=>{ const v=parseFloat(xs.value); stopX(); setX(v); draw(); });
+  document.getElementById('anim-u').addEventListener('click',sweepU);
+  document.getElementById('anim-x').addEventListener('click',sweepX);
+  for(let m=1;m<=3;m++) document.getElementById('tab'+m).addEventListener('click',()=>{ stopX(); if(uAnim){cancelAnimationFrame(uAnim);uAnim=null;} mode=m; applyMode(); });
+}
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
 </script>
 </body>
 </html>

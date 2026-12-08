@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>定積分の区間の結合</title>
@@ -28,7 +28,7 @@
   .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
   .formula-box .katex { font-size: 1.2rem; }
 
-  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: none; position: relative; }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
   .svg-container svg { display: block; width: 100%; height: auto; }
   /* draw() replaces the SVG contents, which would orphan a touch sequence that
      started on a child; keep hit-testing on the wrapper so the drag survives */
@@ -66,12 +66,12 @@
   .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
   .live-calc .katex { font-size: 1.1rem; }
   .live-calc > div { margin: .25rem 0; }
-  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; } .drag-hint .nw { white-space: nowrap; }
 
   .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
   .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
   .slider-row > input[type="range"] { flex: 1; min-height: 44px; }
-  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
 
   .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
 
@@ -116,7 +116,7 @@
   <div class="slider-row">
     <label><span id="lbl-var"></span> =</label>
     <input type="range" id="p-slider" min="-1" max="3.8" step="0.05" value="3">
-    <span class="slider-val" id="p-value">3</span>
+    <span class="slider-val" id="p-value"></span>
   </div>
 
   <div class="anim-btn-row">
@@ -139,6 +139,10 @@
 <script>
 function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
 function T(l){return katex.renderToString(l,{throwOnError:false});}
+/* inline formula that must not break across lines */
+function TN(l){return '<span style="white-space:nowrap">'+T(l)+'</span>';}
+function mn(s){return String(s).replace(/-/g,'\u2212');}
+const vtCache={}; function VT(s){return vtCache[s]||(vtCache[s]=T(s));} function setVal(id,s){const el=document.getElementById(id);if(el.dataset.k!==s){el.dataset.k=s;el.innerHTML=VT(s);}}
 
 const W=600,H=396,mL=84,mR=22,PW=W-mL-mR;
 const TT=26,TH=210;
@@ -158,14 +162,15 @@ const MODES=[
   { flab:'x^2', ilab:'x^2', Flab:'\\dfrac{x^3}{3}',
     f:function(x){return x*x;}, F:function(x){return x*x*x/3;},
     p:1, q:3, lo:1, hi:3.6, init:1, up:false, neg:false,
-    xmin:0.4, xmax:4.0, ymin:-1.4, ymax:16.8, xt:[1,2,3,4], yt:[4,8,12,16] },
+    xmin:0.4, xmax:4.0, ymin:-2.0, ymax:16.8, xt:[1,2,3,4], yt:[4,8,12,16] },
   { flab:'2x+3', ilab:'(2x+3)', Flab:'x^2+3x',
     f:function(x){return 2*x+3;}, F:function(x){return x*x+3*x;},
     p:2, q:5, lo:2, hi:5.4, init:4, up:false, neg:true,
     xmin:1.4, xmax:5.9, ymin:-1.6, ymax:15.6, xt:[2,3,4,5], yt:[4,8,12] }
 ];
 
-let mode=0, C=MODES[0], bVal=3, animId=null;
+let mode=0, C=MODES[0], bVal=3, animId=null, legBase='', legShown=null;
+const HATCH_SW='<span><b style="background:repeating-linear-gradient(45deg,#f0aeac 0 3px,#fff 3px 6px)"></b>取り消される部分</span>';
 
 function px(x){ return mL+(x-C.xmin)/(C.xmax-C.xmin)*PW; }
 function py(y){ return TT+TH-(y-C.ymin)/(C.ymax-C.ymin)*TH; }
@@ -178,18 +183,30 @@ function fmt(v){
   if(s==='-0') s='0';
   return s;
 }
-/* values are shown to 4 decimals, so an exact "=" is only used when that is exact */
-function nd(v){
-  let r=Math.round(v*10000)/10000;
-  if(Math.abs(r)<1e-9) r=0;
-  let s=r.toFixed(4).replace(/0+$/,'').replace(/\.$/,'');
-  if(s==='-0') s='0';
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<9){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d);
+  const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
   return s;
 }
-function exact(v){ return Math.abs(Math.round(v*10000)/10000-v)<1e-12; }
+/* b moves in steps of 0.05 and the antiderivatives are polynomials with denominators 1 or 3,
+   so every value is a multiple of 1/24000; it is a finite decimal exactly when 8000v is an integer */
+function exact(v){ return Math.abs(v*8000-Math.round(v*8000))<1e-6; }
+function nd(v){ return exact(v)?fmt(v):apx(v); }
 function eqs(v){ return exact(v)?'=':'\\fallingdotseq'; }
-function sv(v){ return (exact(v)?'':'\u2252')+nd(v); }
+function sv(v){ return exact(v)?mn(fmt(v)):'\u2252 '+mn(apx(v)); }
 function par(v){ return v<0 ? '('+nd(v)+')' : nd(v); }
+/* sum of two shown decimals, compared in millionths */
+function micro(s){ return Math.round(parseFloat(s)*1e6); }
 
 function shade(x0,x1,fill){
   if(Math.abs(x1-x0)<1e-9) return '';
@@ -308,15 +325,27 @@ function draw(){
   }
   s+='<path d="'+d+'" fill="none" stroke="var(--c-purple)" stroke-width="3"/>';
 
-  const marks=[{x:p,col:'#8a99b8'},{x:q,col:COLA},{x:b,col:COLB}];
-  for(const m of marks) s+='<line x1="'+px(m.x)+'" y1="'+TT+'" x2="'+px(m.x)+'" y2="'+NLY+'" stroke="'+m.col+'" stroke-width="1.5" stroke-dasharray="5 5" opacity="0.7"/>';
-
+  /* x tick numbers in the graph sit on the side of the axis the curve does not pass through;
+     0 goes to the left of the y-axis line */
+  const gaps=[];
   for(const v of C.xt){
     if(Math.abs(px(v)-px(b))<17) continue;
-    if(px(v)<mL+PW-34) ticks+='<text x="'+px(v)+'" y="'+(yz+16)+'" text-anchor="middle" font-size="11" fill="#aaa"'+HALO2+'>'+v+'</text>';
-    ticks+='<text x="'+px(v)+'" y="'+(NLY+15)+'" text-anchor="middle" font-size="11" fill="#aaa"'+HALO2+'>'+v+'</text>';
+    if(px(v)<mL+PW-34){
+      const by=C.f(v)<0 ? yz-6 : yz+16, zero=v===0;
+      ticks+='<text x="'+(zero?px(v)-4:px(v))+'" y="'+by+'" text-anchor="'+(zero?'end':'middle')+'" font-size="11" fill="#aaa"'+HALO2+'>'+mn(v)+'</text>';
+      if(!zero) gaps.push({x:v,y0:by-11,y1:by+4});
+    }
+    ticks+='<text x="'+px(v)+'" y="'+(NLY+15)+'" text-anchor="middle" font-size="11" fill="#aaa"'+HALO2+'>'+mn(v)+'</text>';
   }
-  for(const v of C.yt) ticks+='<text x="'+(mL-8)+'" y="'+(py(v)+4)+'" text-anchor="end" font-size="11" fill="#aaa"'+HALO2+'>'+v+'</text>';
+
+  /* the dashed guides stop where they would run through a tick number */
+  const marks=[{x:p,col:'#8a99b8'},{x:q,col:COLA},{x:b,col:COLB}];
+  for(const m of marks){
+    const g=gaps.find(function(t){ return Math.abs(px(t.x)-px(m.x))<8; });
+    const seg=g ? [[TT,g.y0],[g.y1,NLY]] : [[TT,NLY]];
+    for(const r of seg) s+='<line x1="'+px(m.x)+'" y1="'+r[0]+'" x2="'+px(m.x)+'" y2="'+r[1]+'" stroke="'+m.col+'" stroke-width="1.5" stroke-dasharray="5 5" opacity="0.7"/>';
+  }
+  for(const v of C.yt) ticks+='<text x="'+(mL-8)+'" y="'+(py(v)+4)+'" text-anchor="end" font-size="11" fill="#aaa"'+HALO2+'>'+mn(v)+'</text>';
   s+=ticks;
 
   s+='<line x1="'+px(p)+'" y1="'+yz+'" x2="'+px(b)+'" y2="'+yz+'" stroke="'+COLR+'" stroke-width="4"/>';
@@ -332,7 +361,7 @@ function draw(){
   s+='<line x1="'+mL+'" y1="'+NLY+'" x2="'+(mL+PW)+'" y2="'+NLY+'" stroke="#bbb" stroke-width="1.5"/>';
   for(let i=0;i<3;i++){
     s+=tile(px(rows[i].x0),px(rows[i].x1),ROW[i],rows[i].col,sv(rows[i].v));
-    s+='<foreignObject x="4" y="'+(ROW[i]-2)+'" width="74" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:12px;color:'+rows[i].col+';text-align:right;white-space:nowrap">'+T(rows[i].lab)+'</div></foreignObject>';
+    s+='<foreignObject x="4" y="'+(ROW[i]-2)+'" width="74" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:12px;color:'+rows[i].col+';text-align:right;white-space:nowrap;padding-right:5px">'+T(rows[i].lab)+'</div></foreignObject>';
   }
   s+='<rect x="'+(px(q)-3.5)+'" y="'+(NLY-4)+'" width="7" height="8" fill="'+COLA+'"/>';
   s+='<circle cx="'+px(b)+'" cy="'+NLY+'" r="7.5" fill="'+COLB+'" stroke="#fff" stroke-width="2.5">'
@@ -340,12 +369,16 @@ function draw(){
   s+='<circle cx="'+px(b)+'" cy="'+yz+'" r="7" fill="'+COLB+'" stroke="#fff" stroke-width="2.5"/>';
 
   document.getElementById('graph').innerHTML=s;
+  /* the hatched part exists only while the second piece runs backward */
+  const leg=legBase+(b<q-1e-9?HATCH_SW:'');
+  if(leg!==legShown){ document.getElementById('legend').innerHTML=leg; legShown=leg; }
   updateLive(A,Bv,R);
 }
 
 function updateLive(A,Bv,R){
   const p=C.p, q=C.q, b=bVal, P=fmt(p), Q=fmt(q), Bs=fmt(b), I=C.ilab;
-  const both=(exact(A)&&exact(Bv)&&exact(R))?'=':'\\fallingdotseq';
+  /* "=" only when R is exact and the two shown values add up to it */
+  const both=(exact(R)&&micro(nd(A))+micro(nd(Bv))===micro(nd(R)))?'=':'\\fallingdotseq';
   let h='<div>'+T('b='+Bs)+'</div>';
   h+='<div style="color:#2a6df4">'+T('\\displaystyle\\int_{'+P+'}^{'+Q+'}'+I+'dx'+eqs(A)+nd(A))+'</div>';
   h+='<div style="color:#e67e22">'+T((C.neg?'-\\displaystyle\\int_{'+Bs+'}^{'+Q+'}'+I+'dx=\\displaystyle\\int_{'+Q+'}^{'+Bs+'}'+I+'dx':'\\displaystyle\\int_{'+Q+'}^{'+Bs+'}'+I+'dx')+eqs(Bv)+nd(Bv))+'</div>';
@@ -359,7 +392,7 @@ function setB(v){
   const lo=parseFloat(sl.min), hi=parseFloat(sl.max);
   bVal=Math.max(lo,Math.min(hi,Math.round(v*20)/20));
   sl.value=bVal;
-  document.getElementById('p-value').textContent=fmt(bVal);
+  setVal('p-value',fmt(bVal));
   draw();
 }
 
@@ -387,7 +420,6 @@ function applyMode(){
   for(let i=0;i<3;i++) document.getElementById('tab'+(i+1)).classList.toggle('active',mode===i);
   sl.min=String(C.lo); sl.max=String(C.hi);
   document.getElementById('lbl-var').innerHTML=T('b');
-  const hatchSw='<span><b style="background:repeating-linear-gradient(45deg,#f0aeac 0 3px,#fff 3px 6px)"></b>取り消される部分</span>';
   const base='<span><i style="background:#7b61ff;height:5px"></i>'+T('y='+C.flab)+'</span>'
     +'<span><i style="background:#2a6df4"></i>前半の区間</span>'
     +'<span><i style="background:#e67e22"></i>後半の区間</span>'
@@ -395,35 +427,34 @@ function applyMode(){
     +'<span><b style="background:rgba(40,167,69,0.55)"></b>正の面積</span>';
   if(mode===0){
     document.getElementById('mode-desc').innerHTML=
-      '前半の '+T('\\int_{-1}^{2}(2x-1)dx')+' は固定したまま、後半の上端 '+T('b')+' を動かします。前半の上端と後半の下端がそろっているので、2 本はいつでも 1 本の '+T('\\int_{-1}^{b}(2x-1)dx')+' にまとまります。';
-    document.getElementById('legend').innerHTML=base
-      +'<span><b style="background:rgba(217,83,79,0.55)"></b>負の面積</span>'+hatchSw;
+      '前半の '+TN('\\int_{-1}^{2}(2x-1)dx')+' は固定したまま、後半の上端 '+TN('b')+' を動かします。前半の上端と後半の下端がそろっているので、2 本はいつでも 1 本の '+TN('\\int_{-1}^{b}(2x-1)dx')+' にまとまります。';
+    legBase=base+'<span><b style="background:rgba(217,83,79,0.55)"></b>負の面積</span>';
     document.getElementById('note-box').innerHTML=
-      '色のついた部分が、まとめた '+T('\\int_{-1}^{b}(2x-1)dx')+' の符号つき面積です。'+T('x')+' 軸より下の部分は負として数えます。'+T('b')+' が '+T('2')+' より左に来ると後半が逆向きになり、斜線の部分だけが前半から取り消されます。';
+      '色のついた部分が、まとめた '+TN('\\int_{-1}^{b}(2x-1)dx')+' の符号つき面積です。'+TN('x')+' 軸より下の部分は負として数えます。'+TN('b')+' が '+TN('2')+' より左に来ると後半が逆向きになり、斜線の部分だけが前半から取り消されます。';
     document.getElementById('anim-btn').textContent='上端を右へ動かす';
   } else if(mode===1){
     document.getElementById('mode-desc').innerHTML=
-      '前半の '+T('\\int_{1}^{3}x^2dx')+' に、後半の '+T('\\int_{3}^{b}x^2dx')+' をつなぎます。'+T('b')+' を '+T('1')+' まで戻すと後半が前半をちょうど打ち消し、まとめた区間の幅が '+T('0')+' になります。';
-    document.getElementById('legend').innerHTML=base+hatchSw;
+      '前半の '+TN('\\int_{1}^{3}x^2dx')+' に、後半の '+TN('\\int_{3}^{b}x^2dx')+' をつなぎます。'+TN('b')+' を '+TN('1')+' まで戻すと後半が前半をちょうど打ち消し、まとめた区間の幅が '+TN('0')+' になります。';
+    legBase=base;
     document.getElementById('note-box').innerHTML=
-      '後半が逆向きのとき、斜線の部分は前半から取り消されます。'+T('b=1')+' ですべてが取り消され、'+T('\\int_{1}^{3}x^2dx+\\int_{3}^{1}x^2dx=\\int_{1}^{1}x^2dx=0')+' となります。';
+      '後半が逆向きのとき、斜線の部分は前半から取り消されます。'+TN('b=1')+' ですべてが取り消され、'+TN('\\int_{1}^{3}x^2dx+\\int_{3}^{1}x^2dx=\\int_{1}^{1}x^2dx=0')+' となります。';
     document.getElementById('anim-btn').textContent='上端を 1 まで戻す';
   } else {
     document.getElementById('mode-desc').innerHTML=
-      '引き算の '+T('-\\int_{b}^{5}(2x+3)dx')+' は、向きを逆にして '+T('\\int_{5}^{b}(2x+3)dx')+' と書けます。すると前半の '+T('\\int_{2}^{5}(2x+3)dx')+' とつながり、'+T('\\int_{2}^{b}(2x+3)dx')+' の 1 本になります。';
-    document.getElementById('legend').innerHTML=base+hatchSw;
+      '引き算の '+TN('-\\int_{b}^{5}(2x+3)dx')+' は、向きを逆にして '+TN('\\int_{5}^{b}(2x+3)dx')+' と書けます。すると前半の '+TN('\\int_{2}^{5}(2x+3)dx')+' とつながり、'+TN('\\int_{2}^{b}(2x+3)dx')+' の 1 本になります。';
+    legBase=base;
     document.getElementById('note-box').innerHTML=
-      '別々に計算すると '+T('\\Bigl[x^2+3x\\Bigr]')+' への代入が 4 回必要ですが、1 本にまとめれば 2 回で済みます。'+T('b=4')+' のときが求める値で、'+T('\\int_{2}^{4}(2x+3)dx=28-10=18')+' です。';
+      '別々に計算すると '+TN('\\Bigl[x^2+3x\\Bigr]')+' への代入が 4 回必要ですが、1 本にまとめれば 2 回で済みます。'+TN('b=4')+' のときが求める値で、'+TN('\\int_{2}^{4}(2x+3)dx=28-10=18')+' です。';
     document.getElementById('anim-btn').textContent='上端を 2 まで戻す';
   }
-  document.getElementById('drag-hint').innerHTML='グラフや数直線を左右にドラッグしても '+T('b')+' を動かせます。';
+  document.getElementById('drag-hint').innerHTML='グラフや数直線を左右にドラッグしても '+T('b')+' を動かせます。グラフや数直線をタップすると、その位置へ '+T('b')+' が移ります。<span class="nw">指を上下に動かすと画面がスクロールします。</span>';
   setB(C.init);
 }
 
 function setupDrag(){
   const svg=document.getElementById('graph');
   const wrap=document.getElementById('svg-wrap');
-  let dragging=false;
+  let dragging=false, lastTouch=0, tp=null;
   function toPt(cx,cy0){
     const r=svg.getBoundingClientRect();
     return { x:(cx-r.left)/r.width*W, y:(cy0-r.top)/r.height*H };
@@ -438,13 +469,12 @@ function setupDrag(){
   }
   function moveDrag(cx,cy0){ if(dragging) setB(valueAt(toPt(cx,cy0))); }
   function endDrag(){ dragging=false; }
-  wrap.addEventListener('mousedown',function(e){ e.preventDefault(); startDrag(e.clientX,e.clientY); });
-  window.addEventListener('mousemove',function(e){ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
-  window.addEventListener('mouseup',endDrag);
-  wrap.addEventListener('touchstart',function(e){ const t=e.touches[0]; startDrag(t.clientX,t.clientY); },{passive:true});
-  wrap.addEventListener('touchmove',function(e){ if(dragging){ e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX,t.clientY); } },{passive:false});
-  wrap.addEventListener('touchend',endDrag);
-  wrap.addEventListener('touchcancel',endDrag);
+  wrap.addEventListener('mousedown',function(e){ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',function(e){ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } }); window.addEventListener('mouseup',endDrag);
+  wrap.addEventListener('touchstart',function(e){ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; },{passive:true});
+  wrap.addEventListener('touchmove',function(e){ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',function(e){ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); },{passive:false}); wrap.addEventListener('touchcancel',function(){ lastTouch=Date.now(); tp=null; endDrag(); });
 }
 
 if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{

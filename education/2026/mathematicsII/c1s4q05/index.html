@@ -2,234 +2,443 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
-<title>条件付き等式の検証ツール</title>
+<title>条件式による文字の消去</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
 <style>
   :root {
     --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
-    --c-left: #d9534f; --c-right: #2a6df4; --c-match: #5cb85c;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
   }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
-    background: var(--bg); color: var(--fg); line-height: 1.7;
-    -webkit-text-size-adjust: 100%;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
   }
   main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
   h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
   .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
-  h2 {
-    font-size: 1.15rem; margin: 2.25rem 0 .75rem;
-    border-left: 4px solid var(--accent); padding-left: .6rem;
-  }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
   p { margin: .75rem 0; }
+  .nw { white-space: nowrap; }
 
-  .formula-box {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0;
-  }
-  .formula-box .katex { font-size: 1.3rem; }
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .condition-box { background: #fff8ee; border: 1px solid #f5d9a3; border-radius: 10px; padding: .85rem 1rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .condition-box .katex { font-size: 1.2rem; }
 
-  .condition-box {
-    background: #fff8ee; border: 1px solid #f5d9a3; border-radius: 10px;
-    padding: .85rem 1rem; text-align: center; overflow-x: auto; margin: .75rem 0;
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0 1rem; flex-wrap: wrap; }
+  .tab {
+    flex: 1 1 200px; appearance: none; background: #fff;
+    border: 1.5px solid #d4dbeb; color: var(--fg); border-radius: 10px;
+    padding: 1rem .75rem; font-size: 1rem; font-family: inherit;
+    cursor: pointer; min-height: 56px; user-select: none; touch-action: manipulation;
+    transition: border-color .15s ease, background .15s ease;
   }
+  .tab.active { border-color: var(--accent); background: #eef4ff; }
+  .tab:active { transform: scale(.98); }
 
-  .slider-area {
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
-    padding: 1.25rem; margin: 1rem 0;
-  }
-  .slider-label {
-    display: flex; justify-content: space-between; align-items: center;
-    margin-bottom: .5rem; font-size: .95rem;
-  }
-  .slider-label .val { font-weight: 700; font-size: 1.1rem; }
-  input[type="range"] {
-    width: 100%; height: 44px; cursor: pointer;
-    -webkit-appearance: none; appearance: none; background: transparent;
-  }
-  input[type="range"]::-webkit-slider-runnable-track {
-    height: 8px; background: #e0e0e0; border-radius: 4px;
-  }
-  input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none; width: 32px; height: 32px;
-    background: var(--accent); border-radius: 50%; margin-top: -12px;
-    box-shadow: 0 2px 6px rgba(0,0,0,.2);
-  }
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; transition: background .2s ease; }
+  .step.fresh { animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .85rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.15rem; }
+  .step.current > .formula-line .katex { font-size: 1.25rem; }
 
-  .result-grid {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;
-    margin: 1rem 0;
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none; touch-action: manipulation;
   }
-  .result-card {
-    background: #fff; border: 2px solid #e3e3e3; border-radius: 12px;
-    padding: 1rem; text-align: center; transition: border-color .3s ease, transform .3s ease;
-  }
-  .result-card.left { border-color: var(--c-left); }
-  .result-card.right { border-color: var(--c-right); }
-  .result-card .side-label { font-size: .8rem; color: var(--muted); margin-bottom: .25rem; }
-  .result-card .side-formula { margin-bottom: .5rem; overflow-x: auto; }
-  .result-card .side-formula .katex { font-size: 1.15rem; }
-  .result-card .value { font-size: 1.6rem; font-weight: 700; }
-  .result-card.left .value { color: var(--c-left); }
-  .result-card.right .value { color: var(--c-right); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
 
-  .match-banner {
-    text-align: center; padding: .75rem; border-radius: 10px;
-    font-weight: 700; font-size: 1.1rem; margin: .5rem 0;
-    background: #e8f5e9; color: var(--c-match); border: 1px solid #c8e6c9;
-    transition: transform .3s ease;
-  }
-  .match-banner.pulse { animation: pulse .5s ease; }
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
 
-  .xy-display {
-    display: flex; justify-content: center; gap: 2rem;
-    margin: .5rem 0; font-size: 1.1rem;
-  }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
 
-  .number-line {
-    position: relative; height: 60px; margin: 1rem 0 .5rem;
-    background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .5rem 1rem;
-  }
-  .number-line-track {
-    position: relative; height: 4px; background: #e0e0e0;
-    border-radius: 2px; top: 20px;
-  }
-  .nl-marker {
-    position: absolute; top: -8px; width: 20px; height: 20px;
-    border-radius: 50%; transform: translateX(-50%);
-    transition: left .15s ease;
-  }
-  .nl-marker.x-mark { background: var(--c-left); }
-  .nl-marker.y-mark { background: var(--c-right); }
-  .nl-label {
-    position: absolute; top: 24px; font-size: .75rem; font-weight: 700;
-    transform: translateX(-50%); transition: left .15s ease;
-  }
-  .nl-label.x-lbl { color: var(--c-left); }
-  .nl-label.y-lbl { color: var(--c-right); }
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .5rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .5rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
 
-  @keyframes pulse {
-    0% { transform: scale(1); }
-    50% { transform: scale(1.04); }
-    100% { transform: scale(1); }
-  }
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { height: 0; border-radius: 0; border-top: 3px dashed var(--c-blue); }
+  .legend > span > i.gdash { height: 0; border-radius: 0; border-top: 2px dashed #999; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ring { background: transparent; border: 2.5px solid var(--c-red); border-radius: 50%; width: 16px; height: 16px; }
+
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .35rem 0; }
+  .ok { color: var(--c-green); font-weight: 700; }
+  .ng { color: var(--c-orange); font-weight: 700; }
+
   @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-  .result-grid { animation: fadeIn .3s ease; }
 </style>
 </head>
 <body>
 <main>
-  <h1>条件付き等式の検証ツール</h1>
-  <p class="subtitle">スライダーを動かして、条件のもとで等式が常に成り立つことを確認しましょう。</p>
+  <h1>条件式による文字の消去</h1>
+  <p class="subtitle">条件式を使って文字を 1 つ消去し、条件のもとで成り立つ等式を証明しましょう。</p>
 
-  <h2>条件</h2>
-  <div class="condition-box" id="condition"></div>
+  <h2>考え方</h2>
+  <p>恒等式ではないが、ある条件のもとでは常に成り立つ等式があります。このような等式の証明では、<strong>条件式を用いて文字を 1 つ消去</strong>し、両辺を残りの文字だけの式で表して、両辺が一致することを示します。</p>
+  <div class="note" id="idea-steps"></div>
 
-  <h2>証明する等式</h2>
-  <div class="formula-box" id="identity"></div>
+  <h2>例題</h2>
+  <div class="condition-box" id="ex-cond"></div>
+  <p>のとき、次の等式を証明します。</p>
+  <div class="formula-box" id="ex-problem"></div>
 
-  <h2>検証</h2>
-  <p>スライダーで値を変えると、条件を満たしたまま両辺の値が計算されます。</p>
-
-  <div class="slider-area">
-    <div class="slider-label">
-      <span id="x-label"></span>
-      <span class="val" id="x-val"></span>
-    </div>
-    <input type="range" id="slider" min="-30" max="30" value="7" step="1">
-    <div class="xy-display">
-      <span id="xy-x"></span>
-      <span id="xy-y"></span>
-    </div>
+  <p class="subtitle">「次へ」で1ステップずつ進みます。代入する式は橙色で示します。</p>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev">&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
   </div>
 
-  <div class="number-line">
-    <div class="number-line-track" id="nl-track">
-      <div class="nl-marker x-mark" id="nl-x"></div>
-      <div class="nl-marker y-mark" id="nl-y"></div>
-      <div class="nl-label x-lbl" id="nl-x-lbl"></div>
-      <div class="nl-label y-lbl" id="nl-y-lbl"></div>
-    </div>
+  <h2>解く問題</h2>
+  <div class="condition-box" id="pr-cond"></div>
+  <p>のとき、次の等式を証明します。</p>
+  <div class="formula-box" id="f-problem"></div>
+  <p>右辺が <span id="f-zero"></span> なので、<span id="f-c"></span> を代入した左辺が <span id="f-zero2"></span> になることを示します。</p>
+  <div class="walkthrough" id="walkthrough2"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev2">&larr; 戻る</button>
+    <span class="step-counter" id="counter2"></span>
+    <button class="btn primary" id="next2">次へ &rarr;</button>
   </div>
 
-  <div class="result-grid">
-    <div class="result-card left">
-      <div class="side-label">左辺</div>
-      <div class="side-formula" id="left-formula"></div>
-      <div class="value" id="left-val"></div>
-    </div>
-    <div class="result-card right">
-      <div class="side-label">右辺</div>
-      <div class="side-formula" id="right-formula"></div>
-      <div class="value" id="right-val"></div>
-    </div>
+  <h2>動かして確かめよう</h2>
+  <div class="tabs" id="ftabs">
+    <button class="tab active" data-idx="0">2 つの部分を棒で比べる</button>
+    <button class="tab" data-idx="1"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row"><label><span id="lbl-0"></span> =</label><input type="range" id="s-0"><span class="slider-val" id="v-0"></span></div>
+  <div class="slider-row"><label><span id="lbl-1"></span> =</label><input type="range" id="s-1"><span class="slider-val" id="v-1"></span></div>
+  <div class="slider-row"><label><span id="lbl-2"></span> =</label><input type="range" id="s-2"><span class="slider-val" id="v-2"></span></div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-fit"></button>
+    <button class="btn" id="anim-keep"></button>
   </div>
 
-  <div class="match-banner" id="banner"></div>
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc" aria-live="polite"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
 </main>
 
 <script>
-  function tex(latex, el, dm) {
-    katex.render(latex, el, { throwOnError: false, displayMode: !!dm });
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+const nw = s => '<span class="nw">' + s + '</span>';
+// replace $...$ in a label with KaTeX; an adjacent opening bracket or following punctuation stays on the same line
+function md(s){ return s.replace(/([（「]*)\$([^$]+)\$([、。，,）」：・]*)/g, (_, o, l, q) => (o || q) ? '<span style="white-space:nowrap">' + o + T(l) + q + '</span>' : T(l)); }
+const C_R = '#d9534f', C_B = '#2a6df4', C_G = '#28a745', C_O = '#e67e22', C_P = '#7b61ff';
+const O = s => '\\textcolor{' + C_O + '}{' + s + '}';
+const LHS = 'a^2+b^2+c^2+2(ab+bc+ca)';
+
+const exampleSteps = [
+  { title: '条件から文字を 1 つ消去する（$c$ について解く）', tex: 'a+b+c=0 \\ \\text{ より } \\ ' + O('c=-(a+b)') },
+  { title: '左辺を書く', tex: '\\text{左辺} = 2a^2 + b' + O('c') },
+  { title: '$c=-(a+b)$ を代入する', tex: '= 2a^2 + b\\,' + O('\\{-(a+b)\\}') + ' = 2a^2 - b(a+b)' },
+  { title: '展開する', tex: '= 2a^2 - ab - b^2' },
+  { title: '右辺を書く', tex: '\\text{右辺} = (b-a)(' + O('c') + '-a)' },
+  { title: '$c=-(a+b)$ を代入する', tex: '= (b-a)\\{' + O('-(a+b)') + '-a\\}' },
+  { title: '2 つ目のかっこの中を整理する', tex: '= (b-a)(-2a-b)' },
+  { title: '展開する', tex: '= -2ab - b^2 + 2a^2 + ab = 2a^2 - ab - b^2' },
+  { title: '左辺と右辺が同じ式になった', tex: '\\therefore\\quad 2a^2 + bc = (b-a)(c-a)' }
+];
+const problemSteps = [
+  { title: '条件から文字を 1 つ消去する（$c$ について解く）', tex: 'a+b+c=0 \\ \\text{ より } \\ ' + O('c=-(a+b)') },
+  { title: '左辺を書く。$c$ を含むのは $c^2$、$bc$、$ca$ の 3 か所', tex: '\\text{左辺} = a^2+b^2+' + O('c') + '^2+2(ab+b' + O('c') + '+' + O('c') + 'a)' },
+  { title: '$c$ を含む項に $c=-(a+b)$ を代入する', tex: '\\begin{aligned} c^2 &= \\{' + O('-(a+b)') + '\\}^2 = (a+b)^2 \\\\ bc &= b\\{' + O('-(a+b)') + '\\} = -b(a+b) \\\\ ca &= \\{' + O('-(a+b)') + '\\}a = -a(a+b) \\end{aligned}' },
+  { title: '左辺に戻す', tex: '\\text{左辺} = a^2+b^2+(a+b)^2+2\\{ab-b(a+b)-a(a+b)\\}' },
+  { title: '展開する', tex: '= a^2+b^2+(a^2+2ab+b^2)+2(ab-ab-b^2-a^2-ab)' },
+  { title: '同類項をまとめる', tex: '= (2a^2+2ab+2b^2)+2(-a^2-ab-b^2)' },
+  { title: '2 つの部分は符号が反対で大きさが同じ', tex: '= 2a^2+2ab+2b^2-2a^2-2ab-2b^2 = 0' },
+  { title: '左辺が右辺の $0$ と等しくなった', tex: '\\therefore\\quad ' + LHS + '=0' }
+];
+
+// walkthrough with cumulative steps; only a newly shown step fades in
+function makeWalk(steps, boxId, prevId, nextId, cntId) {
+  let c = 0;
+  const box = document.getElementById(boxId), cnt = document.getElementById(cntId);
+  const pv = document.getElementById(prevId), nx = document.getElementById(nextId);
+  function render(fresh, scroll) {
+    let html = '';
+    for (let i = 0; i <= c; i++) {
+      html += '<div class="step' + (i === c ? ' current' : '') + (i === c && fresh ? ' fresh' : '') + '">' +
+        '<div class="label">' + md(steps[i].title) + '</div><div class="formula-line">' + T(steps[i].tex) + '</div></div>';
+    }
+    box.innerHTML = html;
+    cnt.textContent = 'ステップ ' + (c + 1) + ' / ' + steps.length;
+    pv.disabled = c === 0; nx.disabled = c === steps.length - 1;
+    if (scroll && box.lastElementChild) box.lastElementChild.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
-  function T(l) { return katex.renderToString(l, { throwOnError: false }); }
+  pv.addEventListener('click', () => { if (c > 0) { c--; render(false, false); } });
+  nx.addEventListener('click', () => { if (c < steps.length - 1) { c++; render(true, true); } });
+  render(false, false);
+}
 
-  function update() {
-    const raw = parseInt(document.getElementById('slider').value);
-    const x = raw / 10;
-    const y = 1 - x;
-    const lhs = x * x - x;
-    const rhs = y * y - y;
+// ---- 動かして確かめよう ----
+// values are kept as integers n on a half-step grid: value = n / 2 (exact decimals)
+const NAMES = ['a', 'b', 'c'], DEN = 2, MIN = [-4, -4, -8], MAX = [4, 4, 8], INIT = [4, 2, 2];
+const W = 600, TT = 26;
+const HALO = 'paint-order="stroke" stroke="#fff" stroke-width="3"';
+let mode = 0, n = INIT.slice(), anim = null;
 
-    document.getElementById('x-val').textContent = x.toFixed(1);
-    tex(`x = ${x.toFixed(1)}`, document.getElementById('xy-x'));
-    tex(`y = ${y.toFixed(1)}`, document.getElementById('xy-y'));
+function fmt(v) {
+  if (Math.abs(v) < 5e-13) v = 0;
+  let s = v.toFixed(6);
+  if (s.indexOf('.') >= 0) s = s.replace(/0+$/, '').replace(/\.$/, '');
+  if (s === '-0') s = '0';
+  return s;
+}
+const mn = s => String(s).replace('-', '−');
+const sq = v => v < 0 ? '(' + fmt(v) + ')^2' : fmt(v) + '^2';
+const sg = v => v < 0 ? fmt(v) : '+' + fmt(v);
+function val(k) { return n[k] / DEN; }
+// the two parts of the left side and their sum, exact over 4
+function parts() {
+  const [A, B, C] = n;
+  const P = (A * A + B * B + C * C) / 4, Q = 2 * (A * B + B * C + C * A) / 4;
+  return { cond: (A + B + C) / 2, P: P, Q: Q, S: P + Q, ab: A * B / 4, bc: B * C / 4, ca: C * A / 4 };
+}
+function condOk() { return n[0] + n[1] + n[2] === 0; }
+function fitted() { return -(n[0] + n[1]); }
 
-    tex(`x^2 - x = (${x.toFixed(1)})^2 - (${x.toFixed(1)})`, document.getElementById('left-formula'));
-    tex(`y^2 - y = (${y.toFixed(1)})^2 - (${y.toFixed(1)})`, document.getElementById('right-formula'));
+const vShown = [null, null, null];
+function setN(k, v) {
+  n[k] = Math.max(MIN[k], Math.min(MAX[k], Math.round(v)));
+  document.getElementById('s-' + k).value = n[k];
+  if (vShown[k] !== n[k]) { vShown[k] = n[k]; document.getElementById('v-' + k).innerHTML = T(fmt(val(k))); }
+}
+const fo = (X, Y, w, l, col, al) => '<foreignObject x="' + X + '" y="' + Y + '" width="' + w + '" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="white-space:nowrap;font-size:14px;text-align:' + (al || 'left') + ';color:' + col + '">' + l + '</div></foreignObject>';
 
-    const fmt = (v) => Number.isInteger(v) ? v.toString() : v.toFixed(2);
-    document.getElementById('left-val').textContent = fmt(lhs);
-    document.getElementById('right-val').textContent = fmt(rhs);
-
-    // Number line positioning
-    const minV = -3, maxV = 4;
-    const pct = (v) => Math.max(0, Math.min(100, ((v - minV) / (maxV - minV)) * 100));
-    document.getElementById('nl-x').style.left = pct(x) + '%';
-    document.getElementById('nl-y').style.left = pct(y) + '%';
-    document.getElementById('nl-x-lbl').style.left = pct(x) + '%';
-    document.getElementById('nl-y-lbl').style.left = pct(y) + '%';
-    document.getElementById('nl-x-lbl').textContent = 'x=' + x.toFixed(1);
-    document.getElementById('nl-y-lbl').textContent = 'y=' + y.toFixed(1);
-
-    const banner = document.getElementById('banner');
-    const match = Math.abs(lhs - rhs) < 1e-9;
-    banner.textContent = match ? '左辺 = 右辺 （常に一致！）' : '';
-    banner.classList.remove('pulse');
-    void banner.offsetWidth;
-    banner.classList.add('pulse');
-  }
-
-  function init() {
-    tex("x + y = 1", document.getElementById('condition'), true);
-    tex("x^2 - x = y^2 - y", document.getElementById('identity'), true);
-    tex("x", document.getElementById('x-label'));
-
-    document.getElementById('slider').addEventListener('input', update);
-    update();
-  }
-
-  if (window.katex) init();
-  else window.addEventListener("DOMContentLoaded", () => {
-    if (window.katex) init();
-    else { const w = setInterval(() => { if (window.katex) { clearInterval(w); init(); } }, 30); }
+// ---- bars: a^2+b^2+c^2, 2(ab+bc+ca) and their sum ----
+const BY = [-32, 64], BTH = 270;
+function by(v) { return TT + BTH - (v - BY[0]) / (BY[1] - BY[0]) * BTH; }
+function drawBars() {
+  const p = parts(), BW = 100;
+  let s = '';
+  for (let v = BY[0]; v <= BY[1]; v += 8) s += '<line x1="70" y1="' + by(v) + '" x2="574" y2="' + by(v) + '" stroke="#f0f0f0"/>';
+  const bars = [
+    { x: 100, v: p.P, col: C_B, name: T('a^2+b^2+c^2') },
+    { x: 250, v: p.Q, col: C_R, name: T('2(ab+bc+ca)') },
+    { x: 400, v: p.S, col: C_P, name: '左辺（2 つの和）' }
+  ];
+  const y0 = by(0);
+  bars.forEach(b => {
+    if (b.v === 0) return;
+    const y1 = by(b.v), h = Math.max(Math.abs(y1 - y0), 1.5);
+    s += '<rect x="' + b.x + '" y="' + (b.v > 0 ? y0 - h : y0) + '" width="' + BW + '" height="' + h + '" fill="' + b.col + '" opacity="0.8" rx="3"/>';
   });
+  // the blue part turned downward, to compare with the red part
+  if (p.P > 0) {
+    const h = Math.max(by(-p.P) - y0, 1.5);
+    s += '<rect x="' + (bars[1].x - 6) + '" y="' + y0 + '" width="' + (BW + 12) + '" height="' + h + '" fill="none" stroke="' + C_B + '" stroke-width="2.5" stroke-dasharray="7 5"/>';
+  }
+  s += '<line x1="70" y1="' + y0 + '" x2="574" y2="' + y0 + '" stroke="#999"/>';
+  const zero = p.S === 0;
+  if (zero) s += '<line x1="' + (bars[2].x - 8) + '" y1="' + y0 + '" x2="' + (bars[2].x + BW + 8) + '" y2="' + y0 + '" stroke="' + C_G + '" stroke-width="4"/>';
+  // names and values sit in the band under the plot, away from the moving bar ends
+  bars.forEach(b => {
+    s += fo(b.x - 25, TT + BTH + 4, BW + 50, b.name, '#555', 'center');
+    s += '<text x="' + (b.x + BW / 2) + '" y="' + (TT + BTH + 50) + '" text-anchor="middle" font-size="15" font-weight="700" fill="' + b.col + '" ' + HALO + '>' + mn(fmt(b.v)) + '</text>';
+  });
+  for (let v = BY[0]; v <= BY[1]; v += 16) s += '<text x="62" y="' + (by(v) + 4) + '" text-anchor="end" font-size="12" fill="#999" ' + HALO + '>' + mn(v) + '</text>';
+  document.getElementById('graph').innerHTML = s;
+  let h = '<span><b style="background:' + C_B + '"></b>' + T('a^2+b^2+c^2') + '</span><span><b style="background:' + C_R + '"></b>' + T('2(ab+bc+ca)') + '</span>' +
+    '<span><b style="background:' + C_P + '"></b>左辺（2 つの和）</span>';
+  if (p.P > 0) h += '<span><i class="dash"></i><span>' + T('a^2+b^2+c^2') + ' を下向きにした長さ</span></span>';
+  if (zero) h += '<span><i style="background:' + C_G + '"></i><span>左辺が ' + T('0') + '</span></span>';
+  document.getElementById('legend').innerHTML = h;
+}
+
+// ---- graph of the left side as a function of c (a, b fixed) ----
+const GX = [-4.5, 4.5], GY = [-2, 21], GTH = 310, mL = 50, mR = 34, PW = W - mL - mR;
+function gx(t) { return mL + (t - GX[0]) / (GX[1] - GX[0]) * PW; }
+function gy(v) { return TT + GTH - (v - GY[0]) / (GY[1] - GY[0]) * GTH; }
+function drawCurve() {
+  const p = parts(), a = val(0), b = val(1), c = val(2), c0 = -(a + b), f = t => (t + a + b) * (t + a + b);
+  let s = '<defs><clipPath id="plot-clip"><rect x="' + mL + '" y="' + TT + '" width="' + PW + '" height="' + GTH + '"/></clipPath></defs>';
+  for (let t = -4; t <= 4; t++) s += '<line x1="' + gx(t) + '" y1="' + TT + '" x2="' + gx(t) + '" y2="' + (TT + GTH) + '" stroke="#f0f0f0"/>';
+  for (let v = 4; v <= 20; v += 4) s += '<line x1="' + mL + '" y1="' + gy(v) + '" x2="' + (W - mR) + '" y2="' + gy(v) + '" stroke="#f0f0f0"/>';
+  s += '<line x1="' + mL + '" y1="' + gy(0) + '" x2="' + (W - mR) + '" y2="' + gy(0) + '" stroke="#999"/>';
+  // sample only the part inside the plot: (t-c0)^2 <= top value
+  const t1 = Math.max(GX[0], c0 - Math.sqrt(GY[1])), t2 = Math.min(GX[1], c0 + Math.sqrt(GY[1]));
+  let d = '';
+  for (let i = 0; i <= 240; i++) {
+    const t = t1 + (t2 - t1) * i / 240;
+    d += (i ? 'L' : 'M') + ' ' + gx(t).toFixed(2) + ' ' + gy(Math.min(f(t), GY[1])).toFixed(2) + ' ';
+  }
+  s += '<path d="' + d.trim() + '" fill="none" stroke="' + C_P + '" stroke-width="3" clip-path="url(#plot-clip)"/>';
+  s += '<circle cx="' + gx(c0) + '" cy="' + gy(0) + '" r="10" fill="none" stroke="' + C_O + '" stroke-width="3"/>';
+  const out = p.S > GY[1];
+  s += '<line x1="' + gx(c) + '" y1="' + gy(0) + '" x2="' + gx(c) + '" y2="' + gy(Math.min(p.S, GY[1])) + '" stroke="' + C_B + '" stroke-width="2" stroke-dasharray="6 4"/>';
+  if (out) {
+    const X = gx(c);
+    s += '<path d="M ' + (X - 8) + ' ' + (TT + 14) + ' L ' + X + ' ' + (TT + 1) + ' L ' + (X + 8) + ' ' + (TT + 14) + ' Z" fill="' + C_B + '"/>';
+  } else {
+    s += '<circle cx="' + gx(c) + '" cy="' + gy(p.S) + '" r="6" fill="' + C_B + '" stroke="#fff" stroke-width="2"/>';
+  }
+  // tick labels go last; the orange value of c=-(a+b) takes the slot of nearby gray ones
+  for (let t = -4; t <= 4; t++) {
+    if (Math.abs(t - c0) < 0.45) continue;
+    s += '<text x="' + gx(t) + '" y="' + (gy(0) + 24) + '" text-anchor="middle" font-size="13" fill="#999" ' + HALO + '>' + mn(t) + '</text>';
+  }
+  s += '<text x="' + gx(c0) + '" y="' + (gy(0) + 24) + '" text-anchor="middle" font-size="13" font-weight="700" fill="' + C_O + '" ' + HALO + '>' + mn(fmt(c0)) + '</text>';
+  for (let v = 0; v <= 20; v += 4) s += '<text x="' + (mL - 7) + '" y="' + (gy(v) + 4) + '" text-anchor="end" font-size="12" fill="#999" ' + HALO + '>' + v + '</text>';
+  s += fo(W - mR + 6, gy(0) - 14, 24, T('c'), '#999') + '<text x="' + mL + '" y="' + (TT - 9) + '" font-size="13" fill="#999">左辺の値</text>';
+  document.getElementById('graph').innerHTML = s;
+  let h = '<span><i style="background:' + C_P + '"></i><span>' + T('a,\\ b') + ' を固定して ' + T('c') + ' を動かしたときの左辺</span></span>' +
+    '<span><b class="dot" style="background:' + C_B + '"></b><span>いまの ' + T('c') + ' での左辺</span></span>' +
+    '<span><b class="ring" style="border-color:' + C_O + '"></b><span>' + nw(T('c=-(a+b)')) + ' の位置</span></span>';
+  if (out) h += '<span><b style="background:' + C_B + ';clip-path:polygon(50% 0,100% 100%,0 100%)"></b>左辺が図の上にはみ出している</span>';
+  document.getElementById('legend').innerHTML = h;
+}
+
+function drawCalc() {
+  const p = parts(), ok = condOk(), a = val(0), b = val(1), c = val(2);
+  let h = '<div>' + nw(T('a=' + fmt(a) + ',\\ b=' + fmt(b) + ',\\ c=' + fmt(c)) + ' のとき') + '</div>';
+  h += '<div>' + nw(T('a+b+c=' + fmt(p.cond))) + '　' + (ok ? '<span class="ok">条件を満たす</span>' : '<span class="ng">条件を満たさない</span>') + '</div>';
+  h += '<div>' + nw(T('a^2+b^2+c^2=' + sq(a) + '+' + sq(b) + '+' + sq(c) + '=' + fmt(p.P))) + '</div>';
+  h += '<div>' + nw(T('2(ab+bc+ca)=2(' + fmt(p.ab) + sg(p.bc) + sg(p.ca) + ')=' + fmt(p.Q))) + '</div>';
+  h += '<div>' + nw(T('\\text{左辺}=' + fmt(p.P) + sg(p.Q) + '=' + fmt(p.S))) + '　' +
+    (p.S === 0 ? '<span class="ok">右辺の ' + T('0') + ' と等しい</span>' : '<span class="ng">右辺の ' + T('0') + ' と等しくない</span>') + '</div>';
+  const keeping = anim && anim.keep && anim.segs[anim.seg] && anim.segs[anim.seg].k !== 2;
+  if (keeping) h += '<div>' + nw(T(O('a+b+c=0')) + ' を') + '保ったまま ' + T('a') + ' を動かしています。どの値でも左辺は ' + T('0') + ' のままです。</div>';
+  else if (anim) h += '<div>' + T('c') + ' を条件 ' + nw(T('a+b+c=0')) + ' を満たす値 ' + nw(T('c=' + fmt(anim.to / DEN))) + ' へ動かしています。</div>';
+  document.getElementById('live-calc').innerHTML = h;
+  document.getElementById('anim-fit').disabled = ok && !anim;
+}
+
+function draw() { if (mode === 0) drawBars(); else drawCurve(); drawCalc(); }
+
+function stopAnim() { if (anim) { cancelAnimationFrame(anim.id); anim = null; } }
+
+// segments: [{k, to, ms}]; with keep, c follows the condition while a moves
+function runAnim(segs, keep) {
+  stopAnim();
+  anim = { id: 0, keep: keep, segs: segs, seg: 0, t0: null, from: n[segs[0].k], to: segs[0].to };
+  draw();
+  function frame(ts) {
+    if (!anim) return;
+    const sgm = segs[anim.seg];
+    if (anim.t0 === null) { anim.t0 = ts; anim.from = n[sgm.k]; anim.to = sgm.to; }
+    const pr = Math.min((ts - anim.t0) / sgm.ms, 1);
+    const e = pr < 0.5 ? 2 * pr * pr : 1 - Math.pow(-2 * pr + 2, 2) / 2;
+    setN(sgm.k, anim.from + (anim.to - anim.from) * e);
+    if (keep && sgm.k !== 2) setN(2, fitted());
+    if (pr >= 1) {
+      anim.seg++; anim.t0 = null;
+      if (anim.seg >= segs.length) { anim = null; draw(); return; }
+    }
+    draw();
+    anim.id = requestAnimationFrame(frame);
+  }
+  anim.id = requestAnimationFrame(frame);
+}
+
+function msFor(dist) { return Math.max(700, dist / DEN * 450); }
+function fitAnim() {
+  const to = fitted();
+  if (n[2] === to) return;
+  runAnim([{ k: 2, to: to, ms: Math.min(3000, msFor(Math.abs(to - n[2]))) }], false);
+}
+function keepAnim() {
+  const segs = [];
+  if (n[2] !== fitted()) segs.push({ k: 2, to: fitted(), ms: 900 });
+  // range of a that keeps c=-(a+b) inside its slider
+  const lo = Math.max(MIN[0], -MAX[2] - n[1]), hi = Math.min(MAX[0], -MIN[2] - n[1]), a0 = n[0];
+  segs.push({ k: 0, to: hi, ms: msFor(Math.abs(hi - a0)) });
+  segs.push({ k: 0, to: lo, ms: msFor(hi - lo) });
+  segs.push({ k: 0, to: a0, ms: msFor(Math.abs(a0 - lo)) });
+  runAnim(segs, true);
+}
+
+function applyMode() {
+  stopAnim();
+  document.querySelectorAll('#ftabs .tab').forEach(t => t.classList.toggle('active', parseInt(t.dataset.idx, 10) === mode));
+  if (mode === 0) {
+    document.getElementById('mode-desc').innerHTML = '左辺を ' + nw(T('a^2+b^2+c^2') + '（青）') + 'と ' + nw(T('2(ab+bc+ca)') + '（赤）') + 'の 2 つの部分に分け、それぞれの値と和（紫）を棒の高さで表します。' +
+      T('a,\\ b,\\ c') + ' を自由に動かすと、ふつうは和が ' + T('0') + ' になりません。' + nw('「' + T('c') + ' を条件に合わせる」') + 'をタップすると、' + T('c') + ' が ' + nw(T(O('c=-(a+b)'))) + ' まで動き、赤の棒が青の点線（青の棒を下向きにした長さ）にちょうど重なって、和が ' + T('0') + ' になります。';
+    document.getElementById('note-box').innerHTML = nw(T('c=-(a+b)')) + ' を代入すると ' + nw(T('a^2+b^2+c^2=2a^2+2ab+2b^2') + '、') + nw(T('2(ab+bc+ca)=-(2a^2+2ab+2b^2)')) +
+      ' となり、2 つの部分は大きさが同じで符号が反対です。だから ' + T('a,\\ b') + ' がどんな値でも和は ' + T('0') + ' です。条件が無ければ一般に ' + T('0') + ' にならないので、恒等式ではなく、条件のもとで成り立つ等式です。';
+  } else {
+    document.getElementById('mode-desc').innerHTML = T('a,\\ b') + ' を固定して ' + T('c') + ' だけを動かすと、左辺 ' + nw(T(LHS)) + ' は ' + T('c') + ' の関数になります。そのグラフ（紫）と、いまの ' + T('c') + ' での左辺の値（青の点）を示します。' +
+      nw('「' + T('c') + ' を条件に合わせる」') + 'をタップすると、青の点が橙の輪' + nw('（' + T('c=-(a+b)')) + ' の位置）に来て、左辺が ' + T('0') + ' になります。';
+    document.getElementById('note-box').innerHTML = '別の見方：展開の公式 ' + nw(T('(a+b+c)^2=a^2+b^2+c^2+2ab+2bc+2ca')) + ' から、左辺は ' + nw(T('(a+b+c)^2')) + ' に等しくなります。' +
+      'そのため、グラフは ' + nw(T('c=-(a+b)')) + ' で ' + T('c') + ' 軸に接する放物線で、' + nw(T('a+b+c=0')) + ' なら左辺は ' + nw(T('0^2=0')) + ' です。それ以外の ' + T('c') + ' では左辺は正なので、条件が無ければ等式は成り立ちません。';
+  }
+  draw();
+}
+
+function init() {
+  document.getElementById('idea-steps').innerHTML = '手順：' + nw('① 条件式を 1 つの文字について解く') + '　' + nw('② 左辺・右辺にそれぞれ代入して計算する') + '　' + nw('③ 両辺が同じ式になることを確かめる');
+  tex('a+b+c=0', document.getElementById('ex-cond'), true);
+  tex('2a^2 + bc = (b-a)(c-a)', document.getElementById('ex-problem'), true);
+  tex('a+b+c=0', document.getElementById('pr-cond'), true);
+  tex(LHS + '=0', document.getElementById('f-problem'), true);
+  [['f-zero', '0'], ['f-zero2', '0'], ['f-c', 'c=-(a+b)']].forEach(q => tex(q[1], document.getElementById(q[0])));
+  tex('\\begin{aligned} &c=-(a+b) \\text{ より} \\\\ &\\text{左辺}=a^2+b^2+(a+b)^2+2\\{ab-b(a+b)-a(a+b)\\} \\\\ &\\phantom{\\text{左辺}}=(2a^2+2ab+2b^2)-2(a^2+ab+b^2)=0 \\\\ &\\therefore\\ a+b+c=0 \\text{ のとき } ' + LHS + '=0 \\end{aligned}', document.getElementById('result-box'), true);
+
+  makeWalk(exampleSteps, 'walkthrough', 'prev', 'next', 'counter');
+  makeWalk(problemSteps, 'walkthrough2', 'prev2', 'next2', 'counter2');
+
+  document.querySelector('#ftabs .tab[data-idx="1"]').innerHTML = T('c') + ' を動かしたグラフで見る';
+  NAMES.forEach((nm, k) => {
+    document.getElementById('lbl-' + k).innerHTML = T(nm);
+    const sl = document.getElementById('s-' + k);
+    sl.min = MIN[k]; sl.max = MAX[k]; sl.step = 1;
+    sl.setAttribute('aria-label', nm + ' の値（0.5 刻み）');
+    setN(k, n[k]);
+    sl.addEventListener('input', () => { stopAnim(); setN(k, parseInt(sl.value, 10)); draw(); });
+  });
+  document.querySelectorAll('#ftabs .tab').forEach(tab => {
+    tab.addEventListener('click', () => { mode = parseInt(tab.dataset.idx, 10); applyMode(); });
+  });
+  document.getElementById('anim-fit').innerHTML = T('c') + ' を条件に合わせる';
+  document.getElementById('anim-keep').innerHTML = '条件を保って ' + T('a') + ' を動かす';
+  document.getElementById('anim-fit').addEventListener('click', fitAnim);
+  document.getElementById('anim-keep').addEventListener('click', keepAnim);
+  applyMode();
+}
+
+if (window.katex) init();
+else window.addEventListener("DOMContentLoaded", () => {
+  if (window.katex) init();
+  else { const w = setInterval(() => { if (window.katex) { clearInterval(w); init(); } }, 30); }
+});
 </script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
 <title>極値からの関数の決定</title>
@@ -29,10 +29,10 @@
   .formula-box .katex { font-size: 1.2rem; }
   .formula-box > div { margin: .35rem 0; }
 
-  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: none; position: relative; }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container > .drag-zone { position: absolute; left: 0; right: 0; touch-action: none; }
   .svg-container svg { display: block; width: 100%; height: auto; }
-  /* draw() replaces the SVG contents, which would orphan a touch sequence that
-     started on a child; keep hit-testing on the wrapper so the drag survives */
+  /* draw() replaces the SVG contents; hit-testing stays on the wrapper so a touch sequence survives */
   .svg-container > svg { pointer-events: none; }
   /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
   .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
@@ -74,7 +74,7 @@
   .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
   .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
   .slider-row > input[type="range"] { flex: 1; min-height: 44px; }
-  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4rem; text-align: center; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
 
   .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
 
@@ -125,12 +125,12 @@
   <div class="slider-row">
     <label><span id="lbl-a"></span> =</label>
     <input type="range" id="a-slider" min="-3" max="5" step="0.25" value="0">
-    <span class="slider-val" id="a-value">0</span>
+    <span class="slider-val" id="a-value"></span>
   </div>
   <div class="slider-row">
     <label><span id="lbl-b"></span> =</label>
     <input type="range" id="b-slider" min="-8" max="12" step="0.25" value="2">
-    <span class="slider-val" id="b-value">2</span>
+    <span class="slider-val" id="b-value"></span>
   </div>
   <div class="anim-btn-row">
     <button class="btn" id="btn-reset">はじめの値に戻す</button>
@@ -139,15 +139,16 @@
 
   <div class="svg-container" id="svg-wrap">
     <svg id="graph" viewBox="0 0 600 510" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="drag-zone" id="drag-zone" aria-hidden="true"></div>
   </div>
   <div class="legend" id="legend"></div>
-  <p class="drag-hint">下の図の放物線をドラッグしても <span id="s-ab"></span> を変えられます。</p>
+  <p class="drag-hint">図の下の段で放物線をドラッグしても <span id="s-ab"></span> を変えられます。<span style="white-space:nowrap">上の段を指で上下に動かすと画面がスクロールします。</span></p>
 
   <div class="live-calc" id="live-calc"></div>
   <div class="note" id="note-box"></div>
 
   <h2>逆を確かめる</h2>
-  <p id="check-lead"></p>
+  <div id="check-lead"></div>
   <div class="table-wrap"><table class="compare-table" id="sign-table"></table></div>
 
   <h2>答え</h2>
@@ -157,12 +158,13 @@
 <script>
 function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
 function T(l){return katex.renderToString(l,{throwOnError:false});}
-
+function TP(l,p){return '<span style="white-space:nowrap">'+T(l)+p+'</span>';}
+function mn(v){return String(v).replace('-','\u2212');}
+const vtCache={}; function VT(s){ return vtCache[s]||(vtCache[s]=T(s)); } function setVal(id,s){ const el=document.getElementById(id); if(el.dataset.k!==s){ el.dataset.k=s; el.innerHTML=VT(s); } }
 const W=600,H=510,mL=64,mR=26,PW=W-mL-mR;
 const TT=24,TH=250,BT=306,BH=190;
 const HALO=' stroke="#fff" stroke-width="3.5" paint-order="stroke" stroke-linejoin="round"';
 const HALO2=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
-
 function fmt(v){
   if(Math.abs(v)<5e-13) v=0;
   let s=v.toFixed(6);
@@ -171,7 +173,18 @@ function fmt(v){
   return s;
 }
 function rel(v){ return Math.abs(parseFloat(v.toFixed(6))-v)<1e-11 ? '=' : '\\fallingdotseq'; }
-
+/* approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000 */
+function apx(v){
+  const a=Math.abs(v); if(a===0) return '0';
+  if(a<1e-6){ const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e); let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); } return s+'\\times 10^{'+e+'}'; }
+  v=v+Math.sign(v)*a*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+/* "= exact" or "\fallingdotseq approx" */
+function eqv(v){ return rel(v)==='=' ? '= '+fmt(v) : '\\fallingdotseq '+apx(v); }
 const MODES={
   2:{ tabTex:'x^3+ax^2+bx-1', ftex:'f(x)=x^3+ax^2+bx-1', fptex:"f'(x)=3x^2+2ax+b", k:3,
       f:(x,a,b)=>x*x*x+a*x*x+b*x-1, fp:(x,a,b)=>3*x*x+2*a*x+b,
@@ -194,19 +207,16 @@ const MODES={
       xmin:-2.4, xmax:3.4, y0:-8, y1:14, yticks:[-5,5,10],
       d0:-20, d1:12, dticks:[-15,-10,-5,5,10] }
 };
-
 let mode=1, aVal=0, bVal=2, animId=null;
-
 function px(M,x){ return mL+(x-M.xmin)/(M.xmax-M.xmin)*PW; }
 function pyT(M,y){ return TT+TH-(y-M.y0)/(M.y1-M.y0)*TH; }
 function pyB(M,y){ return BT+BH-(y-M.d0)/(M.d1-M.d0)*BH; }
-
 /* break the polyline wherever the curve leaves the panel instead of letting it fly out */
-function curvePath(M,fn,ylo,yhi,pyf,N){
+function curvePath(M,fn,ylo,yhi,pyf,N,skip){
   let d='', pen=false;
   for(let i=0;i<=N;i++){
     const x=M.xmin+(M.xmax-M.xmin)*i/N, y=fn(x);
-    if(y>=ylo && y<=yhi){ d+=(pen?'L':'M')+` ${px(M,x).toFixed(2)} ${pyf(M,y).toFixed(2)}`; pen=true; }
+    if(y>=ylo && y<=yhi && !(skip && inBoxes(px(M,x),pyf(M,y),skip,2.5))){ d+=(pen?'L':'M')+` ${px(M,x).toFixed(2)} ${pyf(M,y).toFixed(2)}`; pen=true; }
     else pen=false;
   }
   return d;
@@ -218,7 +228,6 @@ function roots(M,a,b){
   const r=Math.sqrt(disc);
   return [(-a-r)/M.k, (-a+r)/M.k].sort((p,q)=>p-q);
 }
-
 function init(){
   const spans={'s-x':'x','s-x2':'x','f-yfx':'y=f(x)','f-xp':'x=p','f-fpp':"f'(p)=0",
                'f-yfpx':"y=f'(x)",'f-fpp2':"f'(p)=0",'lbl-a':'a','lbl-b':'b','s-ab':'a,\\ b'};
@@ -227,7 +236,7 @@ function init(){
   tex("f(x)=-x^3+ax^2+bx\\ \\text{が}\\ x=-1\\ \\text{で極小値},\\ x=2\\ \\text{で極大値をとる}", document.getElementById('f-problem'), true);
   document.getElementById('result-box').innerHTML=
     '<div>'+T('a=\\dfrac{3}{2},\\qquad b=6')+'</div>'+
-    '<div>'+T('x=-1\\ \\text{のとき極小値}\\ -\\dfrac{7}{2},\\qquad x=2\\ \\text{のとき極大値}\\ 10')+'</div>';
+    '<div>'+T('x=-1\\ \\text{のとき極小値}\\ {-\\dfrac{7}{2}},\\qquad x=2\\ \\text{のとき極大値}\\ 10')+'</div>';
   document.getElementById('tab1').innerHTML=T(MODES[1].tabTex);
   document.getElementById('tab2').innerHTML=T(MODES[2].tabTex);
 
@@ -241,18 +250,17 @@ function init(){
   setupDrag();
   applyMode();
 }
-
 function initWalkthrough(){
   const steps=[
     { label:'Step 1: 導関数を求める', formula:"f'(x)=-3x^2+2ax+b" },
     { label:'Step 2: 極値をとる条件を式にする', formula:"f'(-1)=0,\\qquad f'(2)=0" },
     { label:'Step 3: 代入して連立方程式を作る', formula:"-3-2a+b=0,\\qquad -12+4a+b=0" },
-    { label:'Step 4: 差をとって a を出す', formula:"(-12+4a+b)-(-3-2a+b)=-9+6a=0\\;\\Longrightarrow\\;a=\\dfrac{3}{2}" },
-    { label:'Step 5: b を出す', formula:"b=3+2a=3+3=6" },
+    { label:'Step 4: 差をとって '+T('a')+' を出す', formula:"(-12+4a+b)-(-3-2a+b)=-9+6a=0\\;\\Longrightarrow\\;a=\\dfrac{3}{2}" },
+    { label:'Step 5: '+T('b')+' を出す', formula:"b=3+2a=3+3=6" },
     { label:'Step 6: 逆を確かめる（因数分解する）', formula:"f'(x)=-3x^2+3x+6=-3(x+1)(x-2)" },
-    { label:'Step 7: 符号の変わり方を見る', formula:"x=-1\\ \\text{で}\\ -\\to+\\ \\text{（極小）},\\quad x=2\\ \\text{で}\\ +\\to-\\ \\text{（極大）}" },
+    { label:'Step 7: 符号の変わり方を見る', formula:"x=-1\\ \\text{で}\\ {-}\\to{+}\\ \\text{（極小）},\\quad x=2\\ \\text{で}\\ {+}\\to{-}\\ \\text{（極大）}" },
     { label:'Step 8: 極値の値を計算する', formula:"f(-1)=1+\\dfrac{3}{2}-6=-\\dfrac{7}{2},\\qquad f(2)=-8+6+12=10" },
-    { label:'Step 9: 答え', formula:"a=\\dfrac{3}{2},\\ b=6,\\ \\text{極小値}\\ -\\dfrac{7}{2},\\ \\text{極大値}\\ 10" }
+    { label:'Step 9: 答え', formula:"a=\\dfrac{3}{2},\\ b=6,\\ \\text{極小値}\\ {-\\dfrac{7}{2}},\\ \\text{極大値}\\ 10" }
   ];
   let c=0;
   const container=document.getElementById('walkthrough'), counter=document.getElementById('counter');
@@ -272,77 +280,124 @@ function initWalkthrough(){
   render();
 }
 
+/* tick numbers: try below the axis, then above it, so the curve and the markers do not run through them;
+   whatever still crosses a number (the orange lines, or the curve when both spots are taken) is cut there */
+function boxHit(p,q){ return p.l<q.r && p.r>q.l && p.t<q.b && p.b>q.t; }
+function curveHit(M,fn,pyf,bx,pad){
+  const x0=M.xmin+(bx.l-pad-mL)/PW*(M.xmax-M.xmin), x1=M.xmin+(bx.r+pad-mL)/PW*(M.xmax-M.xmin);
+  for(let k=0,prev=null;k<=24;k++){ const y=pyf(M,fn(x0+(x1-x0)*k/24));
+    if(prev!==null && Math.max(prev,y)>=bx.t-pad && Math.min(prev,y)<=bx.b+pad) return true; prev=y; }
+  return false;
+}
+function circHit(c,bx){ return Math.hypot(c.x-Math.max(bx.l,Math.min(c.x,bx.r)),c.y-Math.max(bx.t,Math.min(c.y,bx.b)))<c.r+2; }
+function placeTicks(M,py0,fn,pyf,circles,avoid){
+  const out=[], tx=M.targets.map(t=>t.x);
+  for(let i=Math.ceil(M.xmin);i<=Math.floor(M.xmax);i++){
+    if(i===0 || tx.indexOf(i)>=0) continue;
+    const s=mn(i), cx=px(M,i), hw=s.length*3.2+2;
+    const mk=base=>({cx,base,s,bx:{l:cx-hw,r:cx+hw,t:base-10,b:base+3}});
+    const pick=[mk(py0+16),mk(py0-6)].find(p=>!(avoid.some(a=>boxHit(p.bx,a)) || curveHit(M,fn,pyf,p.bx,2.5) || circles.some(c=>circHit(c,p.bx))));
+    out.push(pick || mk(py0+16));
+  }
+  return out;
+}
+function inBoxes(X,Y,boxes,pad){ return boxes.some(b=>X>=b.l-pad && X<=b.r+pad && Y>=b.t-pad && Y<=b.b+pad); }
+/* a vertical line from y1 down to y2, leaving a gap at every tick number it would cross */
+function vline(X,y1,y2,boxes,attr){
+  const cuts=boxes.filter(b=>X>=b.l-2.5 && X<=b.r+2.5).map(b=>[b.t-2.5,b.b+2.5]).sort((p,q)=>p[0]-q[0]);
+  let s='', y=y1;
+  cuts.concat([[y2,y2]]).forEach(c=>{ if(c[0]>y) s+=`<line x1="${X}" y1="${y}" x2="${X}" y2="${c[0]}" ${attr}/>`; y=Math.max(y,c[1]); });
+  return s;
+}
+function grid(M,top,h,ys,y0){
+  let s=`<rect x="${mL}" y="${top}" width="${PW}" height="${h}" fill="#fff" stroke="#e3e3e3"/>`;
+  for(let i=Math.ceil(M.xmin);i<=Math.floor(M.xmax);i++)
+    s+=`<line x1="${px(M,i)}" y1="${top}" x2="${px(M,i)}" y2="${top+h}" stroke="${i===0?'#999':'#eee'}" stroke-width="${i===0?1.5:1}"/>`;
+  ys.forEach(y=>{ s+=`<line x1="${mL}" y1="${y}" x2="${mL+PW}" y2="${y}" stroke="#eee" stroke-width="1"/>`; });
+  return s+`<line x1="${mL}" y1="${y0}" x2="${mL+PW}" y2="${y0}" stroke="#999" stroke-width="1.5"/>`;
+}
+function tickText(M,ticks,yt,pyf){
+  return ticks.map(t=>`<text x="${t.cx}" y="${t.base}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${t.s}</text>`).join('')+
+    yt.map(v=>`<text x="${mL-8}" y="${pyf(M,v)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${mn(v)}</text>`).join('');
+}
+function chip(x,y,w,h,color,size,tx){
+  return `<foreignObject x="${x}" y="${y}" width="${w}" height="${h}"><div xmlns="http://www.w3.org/1999/xhtml" style="display:inline-block;background:#fff;font-size:${size}px;color:${color};font-weight:600;white-space:nowrap">${T(tx)}</div></foreignObject>`;
+}
+let legendKey='';
+function updateLegend(hasRoot,anyMiss,anyHit){
+  const key=[mode,hasRoot,anyMiss,anyHit].join('|');
+  if(key===legendKey) return; legendKey=key;
+  let h='<span><i style="background:var(--c-blue)"></i><span>グラフ</span></span>'+
+        '<span><i style="background:var(--c-purple)"></i><span>条件の '+T('x')+' の位置</span></span>';
+  if(hasRoot) h+='<span><i style="background:var(--c-orange)"></i><span>今の '+T("f'(x)=0")+' の位置</span></span>';
+  if(anyMiss) h+='<span><b style="background:var(--c-red)"></b><span>'+T("f'")+' の値が 0 でない</span></span>';
+  if(anyHit) h+='<span><b style="background:var(--c-green)"></b><span>'+T("f'")+' の値が 0</span></span>';
+  document.getElementById('legend').innerHTML=h;
+}
 function draw(){
   const M=MODES[mode], a=aVal, b=bVal;
-  const rt=roots(M,a,b);
+  const rt=roots(M,a,b).filter(r=>r>=M.xmin&&r<=M.xmax);
   const done=M.cond.every(c=>Math.abs(c.fn(a,b))<1e-9);
+  const fU=x=>M.f(x,a,b), fL=x=>M.fp(x,a,b);
+  const xLab=py0=>({l:mL+PW-30,r:mL+PW,t:py0-26,b:py0});
   let s='';
-
   /* ---- upper panel: y = f(x) ---- */
-  s+=`<rect x="${mL}" y="${TT}" width="${PW}" height="${TH}" fill="#fff" stroke="#e3e3e3"/>`;
-  for(let i=Math.ceil(M.xmin);i<=Math.floor(M.xmax);i++)
-    s+=`<line x1="${px(M,i)}" y1="${TT}" x2="${px(M,i)}" y2="${TT+TH}" stroke="${i===0?'#999':'#eee'}" stroke-width="${i===0?1.5:1}"/>`;
-  M.yticks.forEach(v=>{ s+=`<line x1="${mL}" y1="${pyT(M,v)}" x2="${mL+PW}" y2="${pyT(M,v)}" stroke="#eee" stroke-width="1"/>`; });
-  s+=`<line x1="${mL}" y1="${pyT(M,0)}" x2="${mL+PW}" y2="${pyT(M,0)}" stroke="#999" stroke-width="1.5"/>`;
-  rt.forEach(r=>{ if(r>=M.xmin&&r<=M.xmax) s+=`<line x1="${px(M,r)}" y1="${TT}" x2="${px(M,r)}" y2="${TT+TH}" stroke="var(--c-orange)" stroke-width="3"/>`; });
+  const pu0=pyT(M,0), dotsU=[];
+  rt.forEach(r=>{ const y=fU(r); if(y>=M.y0&&y<=M.y1) dotsU.push({x:px(M,r),y:pyT(M,y),r:8.5}); });
+  const ticksU=placeTicks(M,pu0,fU,pyT,dotsU,[xLab(pu0)]);
+  const boxU=ticksU.map(t=>t.bx);
+  s+=grid(M,TT,TH,M.yticks.map(v=>pyT(M,v)),pu0);
+  rt.forEach(r=>{ s+=vline(px(M,r),TT,TT+TH,boxU,'stroke="var(--c-orange)" stroke-width="3"'); });
   M.targets.forEach(t=>{ s+=`<line x1="${px(M,t.x)}" y1="${TT}" x2="${px(M,t.x)}" y2="${TT+TH}" stroke="var(--c-purple)" stroke-width="2" stroke-dasharray="7 5"/>`; });
-  s+=`<path d="${curvePath(M,x=>M.f(x,a,b),M.y0,M.y1,pyT,240)}" fill="none" stroke="var(--c-blue)" stroke-width="3"/>`;
-  let tk='';
-  for(let i=Math.ceil(M.xmin);i<=Math.floor(M.xmax);i++){ if(i===0) continue;
-    tk+=`<text x="${px(M,i)}" y="${pyT(M,0)+16}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${i}</text>`; }
-  M.yticks.forEach(v=>{ tk+=`<text x="${mL-8}" y="${pyT(M,v)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${v}</text>`; });
-  s+=tk;
-  rt.forEach(r=>{
-    const y=M.f(r,a,b);
-    if(r>=M.xmin&&r<=M.xmax&&y>=M.y0&&y<=M.y1)
-      s+=`<circle cx="${px(M,r)}" cy="${pyT(M,y)}" r="7" fill="var(--c-orange)" stroke="#fff" stroke-width="2.5"/>`;
-  });
-  if(done) M.targets.forEach(t=>{
-    const y=M.f(t.x,a,b), up=t.kind==='max';
+  s+=`<path d="${curvePath(M,fU,M.y0,M.y1,pyT,240,boxU)}" fill="none" stroke="var(--c-blue)" stroke-width="3"/>`;
+  s+=tickText(M,ticksU,M.yticks,pyT);
+  dotsU.forEach(d=>{ s+=`<circle cx="${d.x}" cy="${d.y}" r="7" fill="var(--c-orange)" stroke="#fff" stroke-width="2.5"/>`; });
+  /* beside the dashed line rather than on it: the first required x gets its word on the left, the second on the right */
+  if(done) M.targets.forEach((t,j)=>{
+    const y=fU(t.x), up=t.kind==='max', left=j===0;
     if(y>=M.y0&&y<=M.y1)
-      s+=`<text x="${px(M,t.x)}" y="${pyT(M,y)+(up?-16:28)}" text-anchor="middle" font-size="12" font-weight="700" fill="#555"${HALO}>${up?'極大':'極小'}</text>`;
+      s+=`<text x="${px(M,t.x)+(left?-8:8)}" y="${pyT(M,y)+(up?-14:26)}" text-anchor="${left?'end':'start'}" font-size="12" font-weight="700" fill="#555"${HALO}>${up?'極大':'極小'}</text>`;
   });
-  s+=`<foreignObject x="${mL+6}" y="${TT+3}" width="210" height="34"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;color:#2a6df4;font-weight:600;white-space:nowrap"><span style="display:inline-block;background:#fff">${T('y=f(x)')}</span></div></foreignObject>`;
-  s+=`<foreignObject x="${mL+PW-26}" y="${pyT(M,0)-24}" width="26" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#999;display:inline-block;background:#fff">${T('x')}</div></foreignObject>`;
+  s+=chip(mL+6,TT+3,80,30,'#2a6df4',13,'y=f(x)');
+  s+=`<foreignObject x="${mL+PW-26}" y="${pu0-24}" width="26" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#999;display:inline-block;background:#fff">${T('x')}</div></foreignObject>`;
+
+  /* the required x, written once in the gap between the panels where the dashed line breaks */
+  M.targets.forEach(t=>{
+    s+=`<foreignObject x="${px(M,t.x)-32}" y="${TT+TH+3}" width="64" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:12px;color:#7b61ff;font-weight:600;text-align:center;white-space:nowrap">${T('x='+fmt(t.x))}</div></foreignObject>`;
+  });
 
   /* ---- lower panel: y = f'(x) ---- */
-  s+=`<rect x="${mL}" y="${BT}" width="${PW}" height="${BH}" fill="#fff" stroke="#e3e3e3"/>`;
-  for(let i=Math.ceil(M.xmin);i<=Math.floor(M.xmax);i++)
-    s+=`<line x1="${px(M,i)}" y1="${BT}" x2="${px(M,i)}" y2="${BT+BH}" stroke="${i===0?'#999':'#eee'}" stroke-width="${i===0?1.5:1}"/>`;
-  M.dticks.forEach(v=>{ s+=`<line x1="${mL}" y1="${pyB(M,v)}" x2="${mL+PW}" y2="${pyB(M,v)}" stroke="#eee" stroke-width="1"/>`; });
-  s+=`<line x1="${mL}" y1="${pyB(M,0)}" x2="${mL+PW}" y2="${pyB(M,0)}" stroke="#999" stroke-width="1.5"/>`;
-  rt.forEach(r=>{ if(r>=M.xmin&&r<=M.xmax) s+=`<line x1="${px(M,r)}" y1="${BT}" x2="${px(M,r)}" y2="${BT+BH}" stroke="var(--c-orange)" stroke-width="3"/>`; });
+  const pl0=pyB(M,0);
+  const ticksL=placeTicks(M,pl0,fL,pyB,[],[xLab(pl0)]);
+  const boxL=ticksL.map(t=>t.bx);
+  s+=grid(M,BT,BH,M.dticks.map(v=>pyB(M,v)),pl0);
+  rt.forEach(r=>{ s+=vline(px(M,r),BT,BT+BH,boxL,'stroke="var(--c-orange)" stroke-width="3"'); });
   M.targets.forEach(t=>{ s+=`<line x1="${px(M,t.x)}" y1="${BT}" x2="${px(M,t.x)}" y2="${BT+BH}" stroke="var(--c-purple)" stroke-width="2" stroke-dasharray="7 5"/>`; });
-  s+=`<path d="${curvePath(M,x=>M.fp(x,a,b),M.d0,M.d1,pyB,240)}" fill="none" stroke="var(--c-blue)" stroke-width="3"/>`;
-  let tb='';
-  for(let i=Math.ceil(M.xmin);i<=Math.floor(M.xmax);i++){ if(i===0) continue;
-    tb+=`<text x="${px(M,i)}" y="${pyB(M,0)+16}" text-anchor="middle" font-size="11" fill="#aaa"${HALO2}>${i}</text>`; }
-  M.dticks.forEach(v=>{ tb+=`<text x="${mL-8}" y="${pyB(M,v)+4}" text-anchor="end" font-size="11" fill="#aaa"${HALO2}>${v}</text>`; });
-  s+=tb;
+  s+=`<path d="${curvePath(M,fL,M.d0,M.d1,pyB,240,boxL)}" fill="none" stroke="var(--c-blue)" stroke-width="3"/>`;
+  s+=tickText(M,ticksL,M.dticks,pyB);
   /* the gap between the parabola and the axis at each required x is what has to vanish */
+  let anyMiss=false, anyHit=false;
   M.targets.forEach(t=>{
-    const v=M.fp(t.x,a,b), hit=Math.abs(v)<1e-9;
+    const v=fL(t.x), hit=Math.abs(v)<1e-9;
+    if(hit) anyHit=true; else anyMiss=true;
     const vc=Math.max(M.d0,Math.min(M.d1,v));
-    if(!hit) s+=`<line x1="${px(M,t.x)}" y1="${pyB(M,0)}" x2="${px(M,t.x)}" y2="${pyB(M,vc)}" stroke="var(--c-red)" stroke-width="4" opacity="0.75"/>`;
+    if(!hit) s+=`<line x1="${px(M,t.x)}" y1="${pl0}" x2="${px(M,t.x)}" y2="${pyB(M,vc)}" stroke="var(--c-red)" stroke-width="4" opacity="0.75"/>`;
     s+=`<circle cx="${px(M,t.x)}" cy="${pyB(M,vc)}" r="8" fill="${hit?'var(--c-green)':'var(--c-red)'}" stroke="#fff" stroke-width="2.5"/>`;
     if(hit) s+=`<circle cx="${px(M,t.x)}" cy="${pyB(M,vc)}" r="8" fill="none" stroke="var(--c-green)" stroke-width="2" opacity="0.6"><animate attributeName="r" values="8;16;8" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.6;0;0.6" dur="1.6s" repeatCount="indefinite"/></circle>`;
   });
-  M.targets.forEach(t=>{
-    s+=`<foreignObject x="${px(M,t.x)-32}" y="${BT+3}" width="64" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:12px;color:#7b61ff;font-weight:600;text-align:center"><span style="display:inline-block;background:#fff;padding:0 2px">${T('x='+fmt(t.x))}</span></div></foreignObject>`;
-  });
-  s+=`<foreignObject x="${mL+6}" y="${BT+3}" width="120" height="34"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;color:#2a6df4;font-weight:600;white-space:nowrap"><span style="display:inline-block;background:#fff">${T("y=f'(x)")}</span></div></foreignObject>`;
-  s+=`<foreignObject x="${mL+PW-26}" y="${pyB(M,0)-24}" width="26" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#999;display:inline-block;background:#fff">${T('x')}</div></foreignObject>`;
+  s+=chip(mL+6,BT+3,90,30,'#2a6df4',13,"y=f'(x)");
+  s+=`<foreignObject x="${mL+PW-26}" y="${pl0-24}" width="26" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#999;display:inline-block;background:#fff">${T('x')}</div></foreignObject>`;
 
   document.getElementById('graph').innerHTML=s;
+  updateLegend(rt.length>0,anyMiss,anyHit);
   updateLive(done);
 }
-
 function updateLive(done){
   const M=MODES[mode], a=aVal, b=bVal;
-  let html=`<div>${T('a '+rel(a)+' '+fmt(a)+',\\qquad b '+rel(b)+' '+fmt(b))}</div>`;
+  let html=`<div>${T('a '+eqv(a)+',\\qquad b '+eqv(b))}</div>`;
   M.cond.forEach(c=>{
     const v=c.fn(a,b), hit=Math.abs(v)<1e-9;
-    html+=`<div class="${hit?'hit':'miss'}">${T(c.tex+' '+rel(v)+' '+fmt(v))}</div>`;
+    html+=`<div class="${hit?'hit':'miss'}">${T(c.tex+' '+eqv(v))}</div>`;
   });
   document.getElementById('live-calc').innerHTML=html;
   const note=document.getElementById('note-box');
@@ -357,7 +412,6 @@ function updateLive(done){
       T('a')+' と '+T('b')+' を動かしましょう。2 つとも 0 になる組み合わせはただ 1 つです。';
   }
 }
-
 function buildTable(){
   const M=MODES[mode], t=M.targets, sg=M.signs;
   const arrow=x=>x==='+'?'<span class="up">&#8599;</span>':'<span class="down">&#8600;</span>';
@@ -369,26 +423,26 @@ function buildTable(){
     if(i<t.length){
       r1+='<td class="mark">'+T(fmt(t[i].x))+'</td>';
       r2+='<td class="mark">'+T('0')+'</td>';
-      r3+='<td class="mark">'+T((t[i].kind==='max'?'\\text{極大}\\;':'\\text{極小}\\;')+t[i].valTex)+'</td>';
+      r3+='<td class="mark">'+T((t[i].kind==='max'?'\\text{極大}\\;':'\\text{極小}\\;')+'{'+t[i].valTex+'}')+'</td>';
     }
   }
   document.getElementById('sign-table').innerHTML=r1+'</tr>'+r2+'</tr>'+r3+'</tr>';
   document.getElementById('check-lead').innerHTML=
-    '求めた値を代入すると '+T(M.fAns)+' で、'+T(M.fpAns)+' です。符号の変わり方を並べると次のようになり、条件どおりになっていることが確かめられます。';
+    '<p>求めた値を代入すると '+T(M.fAns)+' で、導関数は次のように因数分解できます。</p>'+
+    '<div class="formula-box">'+T(M.fpAns)+'</div>'+
+    '<p>符号の変わり方を並べると次のようになり、条件どおりになっていることが確かめられます。</p>';
 }
-
 function setAB(a,b){
   const M=MODES[mode];
   aVal=Math.max(M.amin,Math.min(M.amax,Math.round(a*4)/4));
   bVal=Math.max(M.bmin,Math.min(M.bmax,Math.round(b*4)/4));
   document.getElementById('a-slider').value=aVal;
   document.getElementById('b-slider').value=bVal;
-  document.getElementById('a-value').textContent=fmt(aVal);
-  document.getElementById('b-value').textContent=fmt(bVal);
+  setVal('a-value',fmt(aVal)); setVal('b-value',fmt(bVal));
+  document.getElementById('btn-reset').disabled=(aVal===M.a0 && bVal===M.b0);
+  document.getElementById('btn-fit').disabled=(aVal===M.ans.a && bVal===M.ans.b);
 }
-
 function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
-
 function applyMode(){
   const M=MODES[mode];
   document.getElementById('tab1').classList.toggle('active', mode===1);
@@ -397,14 +451,8 @@ function applyMode(){
   aS.min=String(M.amin); aS.max=String(M.amax); aS.step='0.25';
   bS.min=String(M.bmin); bS.max=String(M.bmax); bS.step='0.25';
   document.getElementById('mode-desc').innerHTML=
-    '上が '+T(M.ftex)+'、下がその導関数 '+T(M.fptex)+' です。'+
+    '上が '+TP(M.ftex,'、')+'下がその導関数 '+T(M.fptex)+' です。'+
     '紫の点線が「ここで極値をとってほしい」位置、オレンジの線が今の '+T("f'(x)=0")+' の位置です。';
-  document.getElementById('legend').innerHTML=
-    '<span><i style="background:var(--c-blue)"></i>グラフ</span>'+
-    '<span><i style="background:var(--c-purple)"></i>条件の '+T('x')+' の位置</span>'+
-    '<span><i style="background:var(--c-orange)"></i>今の '+T("f'(x)=0")+' の位置</span>'+
-    '<span><b style="background:var(--c-red)"></b>'+T("f'")+' の値が 0 でない</span>'+
-    '<span><b style="background:var(--c-green)"></b>'+T("f'")+' の値が 0</span>';
   buildTable();
   setAB(M.a0,M.b0);
   draw();
@@ -426,8 +474,8 @@ function sweep(a0,b0,a1,b1,duration){
 }
 
 function setupDrag(){
-  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
-  let dragging=false, sx0=0, sy0=0, h0=0, c0=0;
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap'), zone=document.getElementById('drag-zone');
+  let dragging=false, sx0=0, sy0=0, h0=0, c0=0, lastTouch=0; const ZP=10; zone.style.top=((BT-ZP)/H*100)+'%'; zone.style.height=((BH+2*ZP)/H*100)+'%';
   function toData(cx,cy){
     const M=MODES[mode], rect=svg.getBoundingClientRect();
     const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
@@ -436,7 +484,7 @@ function setupDrag(){
   }
   function startDrag(cx,cy){
     const M=MODES[mode], p=toData(cx,cy);
-    if(p.sy<BT-10 || p.sy>BT+BH+10) return;
+    if(p.sy<BT-ZP || p.sy>BT+BH+ZP) return;
     stopAnim(); dragging=true;
     sx0=p.x; sy0=p.y;
     h0=-aVal/M.k; c0=bVal-aVal*aVal/M.k;
@@ -452,13 +500,13 @@ function setupDrag(){
   }
   function endDrag(){ dragging=false; }
 
-  wrap.addEventListener('mousedown', e => { e.preventDefault(); startDrag(e.clientX, e.clientY); });
+  wrap.addEventListener('mousedown', e => { e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX, e.clientY); });
   window.addEventListener('mousemove', e => { if(dragging){ e.preventDefault(); moveDrag(e.clientX, e.clientY); } });
   window.addEventListener('mouseup', endDrag);
-
-  wrap.addEventListener('touchstart', e => { const t=e.touches[0]; startDrag(t.clientX, t.clientY); }, {passive:true});
+  wrap.addEventListener('touchstart', e => { lastTouch=Date.now(); const t=e.touches[0]; startDrag(t.clientX, t.clientY); if(dragging&&e.cancelable) e.preventDefault(); }, {passive:false});
   wrap.addEventListener('touchmove', e => { if(dragging){ e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX, t.clientY); } }, {passive:false});
-  wrap.addEventListener('touchend', endDrag);
+  wrap.addEventListener('touchend', () => { lastTouch=Date.now(); endDrag(); });
+  wrap.addEventListener('touchcancel', () => { lastTouch=Date.now(); endDrag(); });
 }
 
 if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
