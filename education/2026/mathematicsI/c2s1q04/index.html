@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>部分集合の判定</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>部分集合の判定</h1>
+  <p class="subtitle">要素を 1 つずつ相手の集合に入れてみて、全部おさまるかどうかで部分集合かを見分けましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>集合 <span id="f-A"></span> のすべての要素が集合 <span id="f-B"></span> にも属している、つまり次が成り立つとき、<span id="f-A2"></span> を <span id="f-B2"></span> の部分集合といいます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>このことを次のように表します。<span id="f-A3"></span> は <span id="f-B3"></span> に含まれる、ともいいます。</p>
+  <div class="formula-box" id="f-sym"></div>
+  <p>要素を 1 つずつ確かめて、1 つでも相手に属さないものがあれば部分集合ではありません。また、どんな集合も自分自身の部分集合です。</p>
+  <div class="formula-box" id="f-self"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+    <button class="tab" id="tab4"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>調べた要素</label>
+    <input type="range" id="p-slider" min="0" max="3" step="0.001" value="0">
+    <span class="slider-val" id="p-value">0 / 3</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-run">順に調べる</button>
+    <button class="btn" id="anim-reset">はじめに戻す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 380" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグしても、調べる進み具合が変わります。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="piece-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=380,CR=18,TRAYY=58;
+const EX=300,EY=250,ERX=195,ERY=92;
+const E=[1,2,3,6], SEATX=[190,265,340,415];
+const OUTX=545,OUTY=250,PADL=60,PADR=560;
+
+const CASES={
+  1:{ name:'A', el:[1,2,3], setTex:'A=\\{1,\\,2,\\,3\\}',
+      note:()=>T('A')+' の要素 '+T('1,\\ 2,\\ 3')+' はどれも '+T('E')+' の要素なので、外に落ちるものがありません。すべての要素がおさまったので '+T('A \\subset E')+' です。' },
+  2:{ name:'B', el:[1,2,4], setTex:'B=\\{1,\\,2,\\,4\\}',
+      note:()=>T('4')+' だけが '+T('E')+' の外に落ちます。1 つでも外に出た時点で部分集合ではありません。残りの要素がすべておさまっていても結論は変わりません。' },
+  3:{ name:'C', el:[3], setTex:'C=\\{3\\}',
+      note:()=>'要素が 1 個だけの集合でも考え方は同じです。その 1 個が '+T('E')+' の要素であれば '+T('C \\subset E')+' になります。' },
+  4:{ name:'D', el:[1,2,3,6], setTex:'D=\\{x \\mid x \\text{ は } 6 \\text{ の正の約数}\\}=\\{1,\\,2,\\,3,\\,6\\}',
+      note:()=>T('6')+' の正の約数は '+T('1,\\ 2,\\ 3,\\ 6')+' なので '+T('D')+' は '+T('E')+' と同じ集合です。同じ集合どうしでもすべての要素が相手に属しているので '+T('D \\subset E')+' が成り立ちます。' }
+};
+let mode=1, C=CASES[1], pVal=0, animId=null, legendKey=null;
+
+function trayX(i,n){ return 300-(n-1)*45+i*90; }
+function targetOf(v){ const j=E.indexOf(v); return j>=0?{x:SEATX[j],y:EY}:{x:OUTX,y:OUTY}; }
+function ease(t){ return t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2; }
+function stateAt(){
+  const n=C.el.length;
+  let k=Math.floor(pVal+1e-9); if(k>n) k=n;
+  const frac=pVal-k;
+  return {n:n,k:k,frac:frac,moving:(k<n && frac>1e-9)};
+}
+
+function chip(x,y,v,fill){
+  return '<circle cx="'+x+'" cy="'+y+'" r="'+CR+'" fill="'+fill+'" stroke="#fff" stroke-width="2"/>'+
+         '<text x="'+x+'" y="'+(Number(y)+5)+'" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">'+v+'</text>';
+}
+function slot(x,y){
+  return '<circle cx="'+x+'" cy="'+y+'" r="'+CR+'" fill="none" stroke="#c9d3e8" stroke-width="2" stroke-dasharray="4 4"/>';
+}
+function fo(x,y,w,h,html,fs,col){
+  return '<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'">'+
+         '<div xmlns="http://www.w3.org/1999/xhtml" style="font-size:'+fs+'px;color:'+col+';display:inline-block;white-space:nowrap;background:#fff">'+html+'</div></foreignObject>';
+}
+
+function init(){
+  const spans={'f-A':'A','f-B':'B','f-A2':'A','f-B2':'B','f-A3':'A','f-B3':'B'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('x \\in A \\ \\text{ならば} \\ x \\in B', document.getElementById('f-rule'), true);
+  tex('A \\subset B \\qquad \\text{または} \\qquad B \\supset A', document.getElementById('f-sym'), true);
+  tex('A \\subset A', document.getElementById('f-self'), true);
+  tex('\\begin{gathered} A=\\{1,\\,2,\\,3\\},\\quad B=\\{1,\\,2,\\,4\\},\\quad C=\\{3\\},\\quad D=\\{x \\mid x \\text{ は } 6 \\text{ の正の約数}\\} \\\\[2pt] \\text{のうち、} E=\\{1,\\,2,\\,3,\\,6\\} \\ \\text{の部分集合であるものを選ぶ} \\end{gathered}',
+      document.getElementById('f-problem'), true);
+  tex('\\begin{gathered} A \\subset E,\\quad C \\subset E,\\quad D \\subset E,\\qquad B \\not\\subset E \\\\[2pt] \\text{よって } E \\ \\text{の部分集合であるものは } A,\\ C,\\ D \\end{gathered}',
+      document.getElementById('result-box'), true);
+  for(let i=1;i<=4;i++) document.getElementById('tab'+i).innerHTML=T(CASES[i].name);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 部分集合の意味を確かめる',
+      formula:'A \\subset B \\ \\text{とは「} x \\in A \\ \\text{ならば} \\ x \\in B \\text{」が成り立つこと}' },
+    { label:'Step 2: 比べる相手の集合の要素を並べる',
+      formula:'E=\\{1,\\,2,\\,3,\\,6\\} \\quad \\text{の要素は } 1,\\ 2,\\ 3,\\ 6 \\ \\text{の 4 個}' },
+    { label:'Step 3: '+T('A')+' の要素をすべて調べる',
+      formula:'1 \\in E,\\quad 2 \\in E,\\quad 3 \\in E \\qquad \\text{どれも属するので} \\quad A \\subset E' },
+    { label:'Step 4: '+T('B')+' の要素を 1 つずつ調べる',
+      formula:'1 \\in E,\\quad 2 \\in E,\\quad 4 \\notin E \\qquad \\text{属さないものがあるので} \\quad B \\not\\subset E' },
+    { label:'Step 5: '+T('C')+' の要素を調べる',
+      formula:'C \\ \\text{の要素は } 3 \\ \\text{だけで } 3 \\in E \\qquad \\text{よって} \\quad C \\subset E' },
+    { label:'Step 6: '+T('D')+' の要素を書き出す',
+      formula:'6=1 \\cdot 6=2 \\cdot 3 \\ \\text{より正の約数は } 1,\\ 2,\\ 3,\\ 6 \\qquad \\text{よって} \\quad D=\\{1,\\,2,\\,3,\\,6\\}' },
+    { label:'Step 7: '+T('D')+' と '+T('E')+' をくらべる',
+      formula:'D \\ \\text{と} \\ E \\ \\text{は同じ集合。どんな集合も自分自身の部分集合だから} \\quad D \\subset E' },
+    { label:'Step 8: 答えをまとめる',
+      formula:'E \\ \\text{の部分集合であるものは} \\quad A,\\ C,\\ D' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function draw(){
+  const st=stateAt(), n=st.n, k=st.k;
+  let s='', hasTray=false, hasGreen=false, hasRed=false, hasGray=false;
+  s+='<ellipse cx="'+EX+'" cy="'+EY+'" rx="'+ERX+'" ry="'+ERY+'" fill="#eef4ff" stroke="var(--c-blue)" stroke-width="2.5"/>';
+  if(st.moving){
+    const a={x:trayX(k,n),y:TRAYY}, b=targetOf(C.el[k]), e=ease(st.frac);
+    const cx=a.x+(b.x-a.x)*e, cy=a.y+(b.y-a.y)*e;
+    const dx=b.x-cx, dy=b.y-cy, d=Math.hypot(dx,dy), r0=CR+8, r1=CR+4;
+    if(d>r0+r1+6){
+      const ux=dx/d, uy=dy/d;
+      s+='<line x1="'+(cx+ux*r0).toFixed(1)+'" y1="'+(cy+uy*r0).toFixed(1)+'" x2="'+(b.x-ux*r1).toFixed(1)+'" y2="'+(b.y-uy*r1).toFixed(1)+
+         '" stroke="var(--c-orange)" stroke-width="2" stroke-dasharray="5 5" opacity="0.55"/>';
+    }
+  }
+  for(let i=0;i<n;i++){
+    const x=trayX(i,n);
+    if(i<k || (i===k && st.moving)) s+=slot(x,TRAYY);
+    else { s+=chip(x,TRAYY,C.el[i],'var(--c-blue)'); hasTray=true; }
+  }
+  for(let j=0;j<E.length;j++){
+    const v=E[j], x=SEATX[j], idx=C.el.indexOf(v);
+    if(idx>=0 && idx<k){ s+=chip(x,EY,v,'var(--c-green)'); hasGreen=true; }
+    else if(idx===k && st.moving) s+=slot(x,EY);
+    else { s+=chip(x,EY,v,'#bdbdbd'); hasGray=true; }
+  }
+  const oi=C.el.findIndex(v=>E.indexOf(v)<0);
+  if(oi>=0 && oi<k){ s+=chip(OUTX,OUTY,C.el[oi],'var(--c-red)'); hasRed=true; }
+  else s+=slot(OUTX,OUTY);
+  if(st.moving){
+    const a={x:trayX(k,n),y:TRAYY}, b=targetOf(C.el[k]), e=ease(st.frac);
+    const fx=(a.x+(b.x-a.x)*e).toFixed(1), fy=(a.y+(b.y-a.y)*e).toFixed(1);
+    s+='<circle cx="'+fx+'" cy="'+fy+'" r="'+(CR+6)+'" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.5">'+
+       '<animate attributeName="r" values="24;32;24" dur="1.6s" repeatCount="indefinite"/>'+
+       '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.6s" repeatCount="indefinite"/></circle>';
+    s+=chip(fx,fy,C.el[k],'var(--c-orange)');
+  }
+  s+=fo(30,44,110,28,T(C.name)+' の要素',13,'#555');
+  s+=fo(92,164,34,30,T('E'),16,'var(--c-blue)');
+  s+=fo(508,284,84,26,T('E')+' の外',13,'#8a8a8a');
+  document.getElementById('graph').innerHTML=s;
+  updateLegend(hasTray,st.moving,hasGreen,hasRed,hasGray);
+  updateLive();
+  buildTable();
+}
+
+function updateLegend(hasTray,hasMoving,hasGreen,hasRed,hasGray){
+  const key=[hasTray,hasMoving,hasGreen,hasRed,hasGray].join(',');
+  if(key===legendKey) return;
+  legendKey=key;
+  const it=(col,txt)=>'<span><b style="background:'+col+'"></b><span>'+txt+'</span></span>';
+  let h='';
+  if(hasTray) h+=it('var(--c-blue)','これから調べる要素');
+  if(hasMoving) h+=it('var(--c-orange)','いま調べている要素');
+  if(hasGreen) h+=it('var(--c-green)',T('E')+' の中に見つかった要素');
+  if(hasRed) h+=it('var(--c-red)',T('E')+' の中に無かった要素');
+  if(hasGray) h+=it('#bdbdbd',T('E')+' のもとからの要素');
+  document.getElementById('legend').innerHTML=h;
+}
+
+function updateLive(){
+  const st=stateAt(), n=st.n, k=st.k;
+  let h='<div>'+T(C.setTex)+'</div>';
+  if(st.moving){
+    h+='<div style="color:var(--c-orange)">いま調べている要素 '+T(String(C.el[k]))+'　'+T('E')+' の中をさがしています</div>';
+  }
+  const parts=[];
+  for(let i=0;i<k;i++){
+    const v=C.el[i], inE=E.indexOf(v)>=0;
+    parts.push('<span style="color:'+(inE?'var(--c-green)':'var(--c-red)')+'">'+T(v+(inE?' \\in E':' \\notin E'))+'</span>');
+  }
+  h+= parts.length ? '<div>'+parts.join('　')+'</div>'
+                   : '<div style="color:var(--muted)">まだ調べた要素はありません</div>';
+  const bad=C.el.slice(0,k).some(v=>E.indexOf(v)<0);
+  if(bad) h+='<div style="color:var(--c-red)">'+T(C.name+' \\not\\subset E')+'　'+T('E')+' に属さない要素が見つかりました</div>';
+  else if(k===n) h+='<div style="color:var(--c-green)">'+T(C.name+' \\subset E')+'　すべての要素が '+T('E')+' の要素です</div>';
+  else if(k>0) h+='<div style="color:var(--muted)">ここまでの '+k+' 個はすべて '+T('E')+' の要素です</div>';
+  else h+='<div style="color:var(--muted)">スライダーを右へ動かすと判定が進みます</div>';
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function buildTable(){
+  const st=stateAt(), k=st.k;
+  let r1='<tr><th class="rowhead">'+T(C.name)+' の要素</th>', r2='<tr><th class="rowhead">'+T('E')+' に属するか</th>';
+  C.el.forEach((v,i)=>{
+    r1+='<td>'+T(String(v))+'</td>';
+    if(i<k){
+      const inE=E.indexOf(v)>=0;
+      r2+= inE ? '<td style="color:var(--c-green);font-weight:700">属する</td>'
+               : '<td class="mark">属さない</td>';
+    } else r2+='<td style="color:var(--muted)">まだ</td>';
+  });
+  document.getElementById('piece-table').innerHTML=r1+'</tr>'+r2+'</tr>';
+}
+
+function setP(v,fine){
+  const n=C.el.length, q=fine?0.001:0.01;
+  let x=Math.max(0,Math.min(n,v));
+  x=Math.round(x/q)*q;
+  pVal=Math.round(x*1000)/1000;
+  const sl=document.getElementById('p-slider');
+  sl.value=String(pVal);
+  let k=Math.floor(pVal+1e-9); if(k>n) k=n;
+  document.getElementById('p-value').textContent=k+' / '+n;
+}
+
+function applyMode(){
+  C=CASES[mode];
+  legendKey=null;
+  for(let i=1;i<=4;i++) document.getElementById('tab'+i).className='tab'+(mode===i?' active':'');
+  document.getElementById('p-slider').max=String(C.el.length);
+  document.getElementById('mode-desc').innerHTML=
+    'いま調べているのは '+T(C.setTex)+' です。スライダーを右へ動かすか「順に調べる」をタップすると、'+
+    T(C.name)+' の要素が図の上の段から 1 つずつ飛び出して、'+T('E')+' の中に入るかどうかを確かめます。'+
+    T('E')+' の外へ落ちる要素が 1 つでもあれば部分集合ではありません。';
+  document.getElementById('note-box').innerHTML=C.note();
+  setP(0);
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function sweep(from,to,duration){
+  stopAnim();
+  let t0=null;
+  setP(from);
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    setP(from+(to-from)*pr, pr<1);
+    draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const sl=document.getElementById('p-slider');
+  sl.addEventListener('input',()=>{ stopAnim(); setP(parseFloat(sl.value)); draw(); });
+  for(let i=1;i<=4;i++){
+    document.getElementById('tab'+i).addEventListener('click',(function(m){
+      return function(){ stopAnim(); mode=m; applyMode(); };
+    })(i));
+  }
+  document.getElementById('anim-run').addEventListener('click',()=>{
+    const n=C.el.length;
+    sweep(0,n,Math.max(2000,Math.min(3400,n*850)));
+  });
+  document.getElementById('anim-reset').addEventListener('click',()=>{ stopAnim(); setP(0); draw(); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toP(cx){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W;
+    return (sx-PADL)/(PADR-PADL)*C.el.length;
+  }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const sy=(cy-rect.top)/rect.height*H;
+    if(sy>28 && sy<352){ stopAnim(); dragging=true; setP(toP(cx)); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ setP(toP(cx)); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

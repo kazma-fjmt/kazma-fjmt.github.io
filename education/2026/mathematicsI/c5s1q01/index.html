@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>度数分布表から作る箱ひげ図</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .formula-box > div { margin: .25rem 0; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  /* only the band around the number line and the box is draggable; the histogram lets a finger scroll */
+  .svg-container .drag-zone { position: absolute; left: 0; width: 100%; touch-action: none; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.boxsw { background: #dce8ff; border: 2px solid var(--c-blue); border-radius: 2px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>度数分布表から作る箱ひげ図</h1>
+  <p class="subtitle">31 日分の平均気温を小さい順に並べ、累積度数を手がかりに四分位数を読み取って箱ひげ図に組み立てます。</p>
+
+  <h2>基本の考え方</h2>
+  <p>データを小さい順に並べたとき、まん中にくる値が中央値 <span id="f-q2"></span> です（個数が偶数のときは、まん中に並ぶ 2 つの値の平均値とします）。中央値を境にデータを下の組と上の組に分け、下の組の中央値を第 1 四分位数 <span style="white-space:nowrap"><span id="f-q1"></span>、</span>上の組の中央値を第 3 四分位数 <span id="f-q3"></span> といいます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>値の個数が奇数のときは、中央値そのものをどちらの組にも入れません。31 個なら下の組も上の組も 15 個ずつになるので、四分位数は「小さい方から数えて何番目の値か」ではっきり決まります。</p>
+  <div class="formula-box" id="f-rank"></div>
+  <p>階級ごとの度数を上から順に足した累積度数を使うと、小さい方から数えて何番目の値がどの階級に入るかがすぐにわかります。あとはその階級にふくまれる値を小さい順に見れば、値そのものが読み取れます。</p>
+
+  <h2>解く問題</h2>
+  <p>ある年の 3 月の、日ごとの平均気温 31 個のデータがあります。これを幅 2 の階級にまとめた度数分布表は、下の「動かして確かめよう」にあります。</p>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>組み立て</label>
+    <input type="range" id="p-slider" min="0" max="3" step="0.02" value="3">
+    <span class="slider-val" id="p-value" style="min-width:5rem">完成</span>
+  </div>
+  <div class="slider-row">
+    <label>順位</label>
+    <input type="range" id="k-slider" min="1" max="31" step="1" value="16">
+    <span class="slider-val" id="k-value">16</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-p">はじめから組み立てる</button>
+    <button class="btn" id="anim-k">順位を送る</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 444" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="drag-zone" id="drag-zone"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">数直線と箱のあたりを横にドラッグすると、指に近い値の点が選ばれます。同じ値の点が上下に 2 つ積まれているところでは、点の列の上で指を上下にずらすと選び分けられます。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <p>度数分布表の階級は「以上 〜 未満」で区切っています。選んでいる順位が入る階級に色がつきます。</p>
+  <div class="table-wrap"><table class="compare-table" id="freq-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=444,mL=44,mR=42,PW=W-mL-mR;
+const XMIN=2.4,XMAX=19.6;
+const HB=196,BU=16,NL=258,BOXT=302,BOXB=346,BOXM=324,AXY=384;
+const DZ_TOP=NL-44, DZ_BOT=AXY+30, ROW_BOT=NL+6;
+const RAW=[12.4,9.4,9.7,13.9,15.6,8.3,5.2,5.9,11.6,7.3,9.2,9.9,11.6,14.3,15.9,13.2,7.4,11.3,13.0,8.4,3.8,9.5,11.9,11.3,13.0,14.1,15.7,17.2,18.1,13.8,13.4];
+const S=RAW.slice().sort((a,b)=>a-b);
+const N=S.length;
+const CLS=[3,5,7,9,11,13,15,17,19];
+const F=[0,0,0,0,0,0,0,0], CUM=[], CB=[], DUP=[];
+const I1=7,I2=15,I3=23;
+const Q1=S[I1],Q2=S[I2],Q3=S[I3],VMIN=S[0],VMAX=S[N-1];
+let pVal=3, kVal=16, animId=null, lastK=-1, lastLeg='';
+let QT1='',QT2='',QT3='';
+
+function cls(v){ return Math.min(7,Math.max(0,Math.floor((v-3)/2))); }
+(function(){
+  for(let i=0;i<N;i++) F[cls(S[i])]++;
+  let s=0;
+  for(let c=0;c<8;c++){ CB[c]=s; s+=F[c]; CUM[c]=s; }
+  for(let i=0;i<N;i++){ let d=0; for(let j=0;j<i;j++) if(S[j]===S[i]) d++; DUP[i]=d; }
+})();
+
+function px(x){ return mL+(x-XMIN)/(XMAX-XMIN)*PW; }
+function invX(sx){ return XMIN+(sx-mL)/PW*(XMAX-XMIN); }
+function f1(v){ return v.toFixed(1); }
+function cl01(v){ return Math.max(0,Math.min(1,v)); }
+function ease(t){ return t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2; }
+function barPos(i){ const c=cls(S[i]); return { x:px((CLS[c]+CLS[c+1])/2), y:HB-(i-CB[c]+0.5)*BU }; }
+function linePos(i){ return { x:px(S[i]), y:NL-8-DUP[i]*10 }; }
+
+function init(){
+  const spans={'f-q1':'Q_1','f-q2':'Q_2','f-q3':'Q_3'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  QT1=T('Q_1'); QT2=T('Q_2'); QT3=T('Q_3');
+  tex('\\text{最小値}\\ \\leqq\\ Q_1\\ \\leqq\\ Q_2\\ \\leqq\\ Q_3\\ \\leqq\\ \\text{最大値}', document.getElementById('f-rule'), true);
+  tex('31=15+1+15 \\quad \\text{（下の組 }15\\text{ 個、中央値、上の組 }15\\text{ 個）}', document.getElementById('f-rank'), true);
+  document.getElementById('f-problem').innerHTML=
+    '<div>'+T('\\text{度数分布表を利用して } Q_1,\\ Q_2,\\ Q_3 \\text{ を求める}')+'</div>'+
+    '<div>'+T('\\text{最小値・最大値とあわせて箱ひげ図をかく}')+'</div>';
+  document.getElementById('result-box').innerHTML=
+    '<div>'+T('\\text{中央値 } Q_2 = 11.6 \\ (^\\circ\\mathrm{C})')+'</div>'+
+    '<div>'+T('\\text{第 }1\\text{ 四分位数 } Q_1 = 9.2 \\ (^\\circ\\mathrm{C})')+'</div>'+
+    '<div>'+T('\\text{第 }3\\text{ 四分位数 } Q_3 = 13.9 \\ (^\\circ\\mathrm{C})')+'</div>'+
+    '<div>'+T('\\text{箱ひげ図は } 3.8,\\ 9.2,\\ 11.6,\\ 13.9,\\ 18.1 \\text{ の }5\\text{ つの値でかく}')+'</div>';
+  document.getElementById('mode-desc').innerHTML=
+    '「組み立て」のつまみは、左端が度数分布表そのままのヒストグラム、右端ができあがった箱ひげ図で、'+
+    'はじめは右端の完成した形にしてあります。つまみを左へ戻すと 31 個の値は柱の中にもどり、'+
+    '右へ動かすと値が数直線の上のそれぞれの位置へ並んで、第 8・第 16・第 24 番目の値を目印に箱とひげが組み立てられます。'+
+    'つまみの横には、いまの段階が「柱」「並べる」「四分位数」「箱」「ひげ」「完成」の順に出ます。'+
+    '「順位」のつまみでは、小さい方から何番目の値を見るかを選べます。';
+  document.getElementById('note-box').innerHTML=
+    '度数分布表だけでわかるのは、四分位数がどの階級に入るかまでです。'+
+    '値そのものは、その階級にふくまれる値を小さい順に見て読み取ります。'+
+    '箱の中にはデータのおよそ半分が入り、箱の左右のひげは最小値・最大値まで伸びます。'+
+    'この箱ひげ図では左のひげの方が右のひげより長いので、低い方の 4 分の 1 の散らばりが大きいとわかります。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  updateInfo(true);
+  draw();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 31 個の値を小さい順に並べる',
+      formula:'3.8,\\ 5.2,\\ 5.9,\\ 7.3,\\ 7.4,\\ \\cdots,\\ 15.7,\\ 15.9,\\ 17.2,\\ 18.1' },
+    { label:'Step 2: 中央値が何番目かを決める',
+      formula:'31=15+1+15 \\quad\\text{より}\\quad Q_2 \\text{ は第 }16\\text{ 番目の値}' },
+    { label:'Step 3: 下の組と上の組の中央の位置を決める',
+      formula:'\\text{下の組は第 }1\\sim 15\\text{ 番目、その中央は第 }8\\text{ 番目}' },
+    { label:'Step 4: 上の組についても同じようにする',
+      formula:'\\text{上の組は第 }17\\sim 31\\text{ 番目、その中央は第 }24\\text{ 番目}' },
+    { label:'Step 5: 度数分布表の度数を上から足して累積度数をつくる',
+      formula:'1,\\ 3,\\ 7,\\ 12,\\ 18,\\ 26,\\ 29,\\ 31' },
+    { label:'Step 6: 第 8 番目の値が入る階級を探して読み取る',
+      formula:['7 < 8 \\leqq 12 \\quad\\text{より}\\quad 9.0\\text{ 以上 }11.0\\text{ 未満の階級の }1\\text{ 番目}',
+               '\\text{この階級の値 }\\ \\textcolor{#e67e22}{\\mathbf{9.2}},\\ 9.4,\\ 9.5,\\ 9.7,\\ 9.9 \\quad\\text{より}\\quad Q_1 = 9.2'] },
+    { label:'Step 7: 第 16 番目の値も同じように読み取る',
+      formula:['12 < 16 \\leqq 18 \\quad\\text{より}\\quad 11.0\\text{ 以上 }13.0\\text{ 未満の階級の }4\\text{ 番目}',
+               '\\text{この階級の値 }\\ 11.3,\\ 11.3,\\ 11.6,\\ \\textcolor{#e67e22}{\\mathbf{11.6}},\\ 11.9,\\ 12.4 \\quad\\text{より}\\quad Q_2 = 11.6'] },
+    { label:'Step 8: 第 24 番目の値も同じように読み取る',
+      formula:['18 < 24 \\leqq 26 \\quad\\text{より}\\quad 13.0\\text{ 以上 }15.0\\text{ 未満の階級の }6\\text{ 番目}',
+               '\\text{この階級の値 }\\ 13.0,\\ 13.0,\\ 13.2,\\ 13.4,\\ 13.8,\\ \\textcolor{#e67e22}{\\mathbf{13.9}},\\ 14.1,\\ 14.3 \\quad\\text{より}\\quad Q_3 = 13.9'] },
+    { label:'Step 9: 最小値と最大値を加えて箱ひげ図をかく',
+      formula:'3.8 \\ \\to\\ 9.2 \\ \\to\\ 11.6 \\ \\to\\ 13.9 \\ \\to\\ 18.1' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div>'+[].concat(steps[i].formula).map(f=>'<div class="formula-line">'+T(f)+'</div>').join('')+'</div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function draw(){
+  const a=ease(cl01(pVal)), b=ease(cl01(pVal-1)), c=cl01(pVal-2);
+  const boxF=ease(Math.min(1,c/0.55)), whF=ease(Math.max(0,(c-0.45)/0.55));
+  const ki=kVal-1, kv=S[ki], kc=cls(kv);
+  const HALO=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
+  const FOS='height:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;background:#fff';
+  let s='';
+
+  for(let ci=0;ci<8;ci++){
+    if(F[ci]===0) continue;
+    const x0=px(CLS[ci]), x1=px(CLS[ci+1]);
+    s+='<rect x="'+x0.toFixed(2)+'" y="'+(HB-F[ci]*BU)+'" width="'+(x1-x0).toFixed(2)+'" height="'+(F[ci]*BU)+
+       '" fill="'+(ci===kc?'#ffd9b3':'#cfe0ff')+'" fill-opacity="'+(1-0.6*a).toFixed(3)+
+       '" stroke="#9ab8e8" stroke-opacity="'+(1-0.5*a).toFixed(3)+'"/>';
+  }
+  for(let ci=0;ci<=8;ci++){
+    const x=px(CLS[ci]).toFixed(2);
+    s+='<line x1="'+x+'" y1="'+HB+'" x2="'+x+'" y2="'+AXY+'" stroke="#f2f2f2"/>';
+  }
+  s+='<line x1="'+mL+'" y1="'+HB+'" x2="'+(mL+PW)+'" y2="'+HB+'" stroke="#bbb" stroke-width="1.5"/>';
+  for(let v=0;v<=8;v+=2){
+    const y=HB-v*BU;
+    s+='<line x1="'+(mL-5)+'" y1="'+y+'" x2="'+mL+'" y2="'+y+'" stroke="#bbb"/>';
+    s+='<text x="'+(mL-9)+'" y="'+(y+4)+'" text-anchor="end" font-size="11" fill="#aaa"'+HALO+'>'+v+'</text>';
+  }
+  s+='<text x="'+mL+'" y="52" font-size="12" fill="#888"'+HALO+'>度数</text>';
+  s+='<line x1="'+mL+'" y1="'+NL+'" x2="'+(mL+PW)+'" y2="'+NL+'" stroke="#ddd" stroke-width="1.5"/>';
+
+  if(b>0.02){
+    [Q1,Q2,Q3].forEach(q=>{
+      const x=px(q).toFixed(2);
+      s+='<line x1="'+x+'" y1="'+NL+'" x2="'+x+'" y2="'+(NL+(BOXM-NL)*b).toFixed(2)+
+         '" stroke="var(--c-red)" stroke-width="1.5" stroke-dasharray="5 4" opacity="'+(0.25+0.5*b).toFixed(2)+'"/>';
+    });
+  }
+
+  if(c>0){
+    if(whF>0){
+      const cap=14*whF;
+      [[px(Q1),px(VMIN)],[px(Q3),px(VMAX)]].forEach(w=>{
+        const xe=(w[0]+(w[1]-w[0])*whF).toFixed(2);
+        s+='<line x1="'+w[0].toFixed(2)+'" y1="'+BOXM+'" x2="'+xe+'" y2="'+BOXM+'" stroke="var(--c-green)" stroke-width="2.5"/>';
+        s+='<line x1="'+xe+'" y1="'+(BOXM-cap).toFixed(2)+'" x2="'+xe+'" y2="'+(BOXM+cap).toFixed(2)+'" stroke="var(--c-green)" stroke-width="2.5"/>';
+      });
+    }
+    const xm=px(Q2), xa=xm+(px(Q1)-xm)*boxF, xb=xm+(px(Q3)-xm)*boxF;
+    s+='<rect x="'+xa.toFixed(2)+'" y="'+BOXT+'" width="'+(xb-xa).toFixed(2)+'" height="'+(BOXB-BOXT)+
+       '" fill="#dce8ff" fill-opacity="0.85" stroke="var(--c-blue)" stroke-width="2"/>';
+    s+='<line x1="'+xm.toFixed(2)+'" y1="'+BOXT+'" x2="'+xm.toFixed(2)+'" y2="'+BOXB+'" stroke="var(--c-blue)" stroke-width="3"/>';
+  }
+
+  // the orange dashed line goes under a white plate behind the heading (so no dashes show between
+  // its characters) and under the points (so the plate never hides a moving point)
+  const kb=barPos(ki), kl=linePos(ki);
+  const kx=kb.x+(kl.x-kb.x)*a, ky=kb.y+(kl.y-kb.y)*a, kvx=px(kv);
+  s+='<line x1="'+kx.toFixed(2)+'" y1="'+(ky+9).toFixed(2)+'" x2="'+kvx.toFixed(2)+'" y2="348'+
+     '" stroke="var(--c-orange)" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.7"/>';
+  const hd=a<0.12?'柱をつくっている 1 つ 1 つの値':(a>0.88?'小さい順に並べた 31 個の値':'');
+  if(hd){
+    let hw=0; for(const ch of hd) hw+=(ch.charCodeAt(0)>255?12:6.5);
+    s+='<rect x="'+(mL-3)+'" y="212" width="'+(hw+6).toFixed(1)+'" height="18" fill="#fff"/>';
+  }
+  for(let i=0;i<N;i++){
+    if(i===ki) continue;
+    const bp=barPos(i), lp=linePos(i);
+    const key=(i===I1||i===I2||i===I3);
+    s+='<circle cx="'+(bp.x+(lp.x-bp.x)*a).toFixed(2)+'" cy="'+(bp.y+(lp.y-bp.y)*a).toFixed(2)+
+       '" r="'+(key?5.5:4.5)+'" fill="'+(key?'var(--c-red)':'#8c96b2')+'" stroke="#fff" stroke-width="1.5"/>';
+  }
+  s+='<circle cx="'+kx.toFixed(2)+'" cy="'+ky.toFixed(2)+'" r="6.5" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+  s+='<circle cx="'+kx.toFixed(2)+'" cy="'+ky.toFixed(2)+'" r="6.5" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.55">'+
+     '<animate attributeName="r" values="6.5;13;6.5" dur="1.8s" repeatCount="indefinite"/>'+
+     '<animate attributeName="opacity" values="0.55;0;0.55" dur="1.8s" repeatCount="indefinite"/></circle>';
+
+  if(hd) s+='<text x="'+mL+'" y="226" font-size="12" fill="#888"'+HALO+'>'+hd+'</text>';
+
+  s+='<line x1="'+mL+'" y1="'+AXY+'" x2="'+(mL+PW)+'" y2="'+AXY+'" stroke="#999" stroke-width="1.5"/>';
+  for(let ci=0;ci<=8;ci++){
+    const x=px(CLS[ci]).toFixed(2);
+    s+='<line x1="'+x+'" y1="'+AXY+'" x2="'+x+'" y2="'+(AXY+6)+'" stroke="#999"/>';
+    s+='<text x="'+x+'" y="'+(AXY+20)+'" text-anchor="middle" font-size="11" fill="#aaa"'+HALO+'>'+f1(CLS[ci])+'</text>';
+  }
+  if(b>0.05){
+    [Q1,Q2,Q3].forEach(q=>{
+      s+='<text x="'+px(q).toFixed(2)+'" y="360" text-anchor="middle" font-size="12" fill="var(--c-red)" font-weight="bold"'+HALO+'>'+f1(q)+'</text>';
+    });
+  }
+  if(whF>0.05){
+    [VMIN,VMAX].forEach(q=>{
+      s+='<text x="'+px(q).toFixed(2)+'" y="360" text-anchor="middle" font-size="12" fill="var(--c-green)" font-weight="bold"'+HALO+'>'+f1(q)+'</text>';
+    });
+  }
+  s+='<text x="'+kvx.toFixed(2)+'" y="380" text-anchor="middle" font-size="12" fill="var(--c-orange)" font-weight="bold"'+HALO+'>'+f1(kv)+'</text>';
+  if(b>0.05){
+    [[Q1,'Q_1'],[Q2,'Q_2'],[Q3,'Q_3']].forEach(q=>{
+      s+='<foreignObject x="'+(px(q[0])-15).toFixed(2)+'" y="274" width="30" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+
+         FOS+';font-size:14px;color:var(--c-red)">'+T(q[1])+'</div></foreignObject>';
+    });
+  }
+  s+='<foreignObject x="254" y="410" width="92" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="'+
+     FOS+';font-size:13px;color:#999">'+T('\\text{気温}\\ (^\\circ\\mathrm{C})')+'</div></foreignObject>';
+  document.getElementById('graph').innerHTML=s;
+
+  // the legend lists exactly what this frame drew; the bar swatches fade with the bars
+  const barStep=Math.round((1-0.6*a)*10), redDash=b>0.02, boxOn=c>0, whOn=whF>0;
+  const leg=[barStep,redDash?1:0,boxOn?1:0,whOn?1:0].join(',');
+  if(leg!==lastLeg){
+    lastLeg=leg;
+    const fo=(barStep/10).toFixed(2), so=(1-(1-barStep/10)*5/6).toFixed(2);
+    // swatch and its text go into one span each, so the flex gap never splits the text from its formula
+    const li=(sw,t)=>'<span>'+sw+'<span>'+t+'</span></span>';
+    const DASH=(col,d,g)=>'<i style="height:2px;border-radius:0;background:repeating-linear-gradient(90deg,'+col+' 0 '+d+'px,transparent '+d+'px '+(d+g)+'px)"></i>';
+    let h=li('<b style="background:rgba(207,224,255,'+fo+');border:1px solid rgba(154,184,232,'+so+')"></b>','階級の柱（度数）')+
+          li('<b style="background:rgba(255,217,179,'+fo+');border:1px solid rgba(154,184,232,'+so+')"></b>','選んでいる順位が入る階級')+
+          li('<b class="dot" style="background:#8c96b2"></b>','データの値')+
+          li('<b class="dot" style="background:var(--c-red)"></b>','四分位数になる値')+
+          li('<b class="dot" style="background:var(--c-orange);box-shadow:0 0 0 3px rgba(230,126,34,.3)"></b>','選んでいる順位の値（まわりの輪が脈打つ）')+
+          li(DASH('var(--c-orange)',4,4),'選んでいる値の位置（数直線まで）');
+    if(redDash) h+=li(DASH('var(--c-red)',5,4),'四分位数の位置');
+    if(boxOn) h+=li('<b class="boxsw"></b>','箱（'+QT1+' から '+QT3+' まで）')+
+                 li('<i style="width:3px;height:14px;border-radius:0;background:var(--c-blue)"></i>','箱の中の太線（中央値 '+QT2+'）');
+    if(whOn) h+=li('<i style="height:3px;background:var(--c-green)"></i>','ひげ（最小値・最大値まで）');
+    document.getElementById('legend').innerHTML=h;
+  }
+}
+
+function updateInfo(force){
+  if(!force && kVal===lastK) return;
+  lastK=kVal;
+  const kv=S[kVal-1], c=cls(kv);
+  const roles={1:'これは最小値です。',8:'これが第 1 四分位数 '+QT1+' です。',16:'これが中央値 '+QT2+' です。',
+               24:'これが第 3 四分位数 '+QT3+' です。',31:'これは最大値です。'};
+  const hit=Object.prototype.hasOwnProperty.call(roles,kVal);
+  document.getElementById('live-calc').innerHTML=
+    '<div>'+T('\\text{累積度数より }'+CB[c]+' < '+kVal+' \\leqq '+CUM[c]+'\\text{ だから }'+f1(CLS[c])+'\\text{ 以上 }'+f1(CLS[c+1])+'\\text{ 未満の階級}')+'</div>'+
+    '<div style="color:var(--c-orange)">'+T('\\text{第 }'+kVal+'\\text{ 番目の値}='+f1(kv)+'\\ (^\\circ\\mathrm{C})')+'</div>'+
+    '<div style="color:'+(hit?'var(--c-red)':'var(--muted)')+'">'+
+      (hit?roles[kVal]:'第 8・第 16・第 24 番目の値が、それぞれ <span style="white-space:nowrap">'+QT1+'・</span><span style="white-space:nowrap">'+QT2+'・</span>'+QT3+' になります。')+'</div>';
+  let h='<tr><th class="rowhead">'+T('\\text{階級}\\ (^\\circ\\mathrm{C})')+'</th><th class="rowhead">度数</th>'+
+        '<th class="rowhead">累積度数</th><th class="rowhead">順位</th></tr>';
+  for(let i=0;i<8;i++){
+    const m=(i===c)?' class="mark"':'';
+    const rk=(F[i]===1)?T(String(CUM[i])):T((CB[i]+1)+'\\sim '+CUM[i]);
+    h+='<tr><td'+m+'>'+T(f1(CLS[i])+'\\sim '+f1(CLS[i+1]))+'</td><td'+m+'>'+F[i]+'</td><td'+m+'>'+CUM[i]+'</td><td'+m+'>'+rk+'</td></tr>';
+  }
+  h+='<tr><td class="rowhead">計</td><td class="rowhead">'+N+'</td><td class="rowhead">—</td><td class="rowhead">—</td></tr>';
+  document.getElementById('freq-table').innerHTML=h;
+}
+
+function setP(v){
+  pVal=Math.round(Math.max(0,Math.min(3,v))*50)/50;
+  document.getElementById('p-slider').value=pVal;
+  document.getElementById('p-value').textContent=stageName(pVal);
+}
+// stage names follow the lower end of each interval, matching what draw() has finished
+function stageName(p){
+  if(p<=0) return '柱';
+  if(p<1) return '並べる';
+  if(p<2) return '四分位数';
+  if(p<3) return (p-2<=0.45)?'箱':'ひげ';
+  return '完成';
+}
+function setK(v){
+  kVal=Math.round(Math.max(1,Math.min(N,v)));
+  document.getElementById('k-slider').value=kVal;
+  document.getElementById('k-value').textContent=kVal;
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function sweep(what,from,to,duration){
+  stopAnim();
+  let t0=null;
+  if(what==='p'){ setP(from); } else { setK(from); updateInfo(); }
+  if(what==='k'){
+    // 順位は、前回送った時刻から duration ms 経つごとに 1 つ進める
+    draw();
+    let tLast=performance.now();
+    const step=()=>{
+      const now=performance.now();
+      if(kVal<to && now-tLast>=duration){ tLast=now; setK(kVal+1); updateInfo(); draw(); }
+      animId = kVal<to ? requestAnimationFrame(step) : null;
+    };
+    animId=requestAnimationFrame(step);
+    return;
+  }
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    const v=from+(to-from)*e;
+    if(what==='p'){ setP(v); } else { setK(v); updateInfo(); }
+    draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ps=document.getElementById('p-slider'), ks=document.getElementById('k-slider');
+  ps.addEventListener('input',()=>{ stopAnim(); setP(parseFloat(ps.value)); draw(); });
+  ks.addEventListener('input',()=>{ stopAnim(); setK(parseFloat(ks.value)); updateInfo(); draw(); });
+  document.getElementById('anim-p').addEventListener('click',()=>sweep('p',0,3,4200));
+  document.getElementById('anim-k').addEventListener('click',()=>sweep('k',1,N,160));
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toSY(cy){ const rect=svg.getBoundingClientRect(); return (cy-rect.top)/rect.height*H; }
+  // equal values sit stacked above the number line: on that row the finger's height picks
+  // the upper or lower point; lower down (box, axis) a quartile wins, else the smaller rank
+  function nearest(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const v=invX((cx-rect.left)/rect.width*W), sy=toSY(cy), onRow=sy<ROW_BOT;
+    let best=1, bd=Infinity, by=Infinity;
+    for(let i=0;i<N;i++){
+      const d=Math.abs(S[i]-v), key=(i===I1||i===I2||i===I3), dy=Math.abs(linePos(i).y-sy);
+      if(d<bd){ bd=d; best=i+1; by=dy; }
+      else if(d===bd){
+        if(onRow ? dy<by : key){ best=i+1; by=dy; }
+      }
+    }
+    return best;
+  }
+  function apply(cx,cy){ setK(nearest(cx,cy)); updateInfo(); draw(); }
+  function startDrag(cx,cy){
+    const sy=toSY(cy);
+    if(sy>DZ_TOP && sy<DZ_BOT){ stopAnim(); dragging=true; apply(cx,cy); }
+  }
+  function moveDrag(cx,cy){ if(dragging) apply(cx,cy); }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e=>{ const t=e.touches[0]; startDrag(t.clientX,t.clientY); }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(dragging){ e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX,t.clientY); } }, {passive:false});
+  wrap.addEventListener('touchend', endDrag);
+  wrap.addEventListener('touchcancel', endDrag);
+  const zone=document.getElementById('drag-zone');
+  zone.style.top=(DZ_TOP/H*100)+'%';
+  zone.style.height=((DZ_BOT-DZ_TOP)/H*100)+'%';
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

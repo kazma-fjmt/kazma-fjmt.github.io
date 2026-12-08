@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>箱ひげ図から読み取れること</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .claim { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: left; }
+  .claim > div { margin: .4rem 0; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>箱ひげ図から読み取れること</h1>
+  <p class="subtitle">月ごとの箱ひげ図を見くらべて、ちらばりの大きさと、日数まで分かるかどうかを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>箱ひげ図は、データを小さい順に並べたときの 5 つの値（最小値・第 1 四分位数・中央値・第 3 四分位数・最大値）を 1 本の図にまとめたものです。たてにかいた箱ひげ図では、それぞれの部分が次のものを表します。</p>
+  <div class="table-wrap"><table class="compare-table" id="name-table"></table></div>
+  <p>ちらばりの大きさは、次の 2 つの量で表します。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <div class="note" id="note-quarter"></div>
+
+  <h2>解く問題</h2>
+  <p>下の図は、ある年の東京における各月の日ごとの平均気温のデータを、月ごとの箱ひげ図に表して並べたものです（たての軸の単位は <span style="white-space:nowrap"><span id="f-unit"></span>）。</span>この図について述べた次の 2 つの記述は、それぞれ正しいといえるでしょうか。</p>
+  <div class="claim" id="claim-box"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">月ごとのちらばり</button>
+    <button class="tab" id="tab2"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="row-m">
+    <label>月</label>
+    <input type="range" id="m-slider" min="1" max="12" step="1" value="2">
+    <span class="slider-val" id="m-value">2月</span>
+  </div>
+  <div class="slider-row" id="row-u">
+    <label>気温の寄せぐあい</label>
+    <input type="range" id="u-slider" min="0" max="1" step="0.01" value="0">
+    <span class="slider-val" id="u-value">0.00</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-m">月を動かしてみる</button>
+    <button class="btn primary" id="anim-u">日ごとの気温を動かす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 452" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint">図を横にドラッグするかタップしても月が変わります。<span style="white-space:nowrap">上下になぞると</span><span style="white-space:nowrap">画面がスクロールします。</span></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=452,mL=46,mR=16,PW=W-mL-mR;
+const TT=34,TH=232,slotW=PW/12,AMAX=33;
+const BT=322,BH=100,BMAX=15;
+const T2T=40,T2H=316,Y2A=14,Y2B=30,PX=[56,326],PWD=258;
+const HALO=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
+const FOS='height:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;color:#666';
+
+const MONTHS=[
+  {m:1, d:31, mn:0.5, q1:3.5, md:4.5, q3:6.0, mx:9.0},
+  {m:2, d:28, mn:1.5, q1:4.0, md:5.0, q3:6.5, mx:9.5},
+  {m:3, d:31, mn:4.0, q1:9.5, md:11.5, q3:13.5, mx:18.0},
+  {m:4, d:30, mn:12.0, q1:16.0, md:17.5, q3:19.0, mx:21.5},
+  {m:5, d:31, mn:12.0, q1:19.5, md:20.5, q3:22.5, mx:24.5},
+  {m:6, d:30, mn:16.0, q1:20.5, md:22.0, q3:23.5, mx:27.0},
+  {m:7, d:31, mn:22.0, q1:27.5, md:28.5, q3:30.0, mx:31.5},
+  {m:8, d:31, mn:22.5, q1:27.5, md:28.5, q3:29.5, mx:31.5},
+  {m:9, d:30, mn:16.0, q1:21.0, md:22.5, q3:25.0, mx:29.0},
+  {m:10,d:31, mn:15.0, q1:17.5, md:18.0, q3:21.0, mx:25.5},
+  {m:11,d:30, mn:9.5, q1:13.0, md:14.0, q3:15.5, mx:18.0},
+  {m:12,d:31, mn:3.5, q1:6.0, md:8.0, q3:10.0, mx:18.0}
+];
+let mode=1, mVal=2, uVal=0, animId=null;
+let drawn={}, legendKey=null;
+
+function f1(v){ return v.toFixed(1); }
+function pyA(v){ return TT+TH-v/AMAX*TH; }
+function pyB(v){ return BT+BH-v/BMAX*BH; }
+function py2(v){ return T2T+T2H-(v-Y2A)/(Y2B-Y2A)*T2H; }
+function cxOf(i){ return mL+slotW*(i+0.5); }
+function rankOf(arr,v){ let lt=0,eq=0; arr.forEach(x=>{ if(x<v-1e-9) lt++; else if(Math.abs(x-v)<1e-9) eq++; }); return {r:lt+1,t:eq}; }
+
+/* 5 つの値を変えずに、それ以外の日の気温だけを低い方・高い方へ寄せる */
+function grp(lo,hi,k,u){
+  const p=Math.pow(6,1-2*u), a=[];
+  for(let i=1;i<=k;i++) a.push(lo+(hi-lo)*Math.pow(i/(k+1),p));
+  return a;
+}
+function daysSep(u){ return [16.0].concat(grp(16,21,6,u),[21.0],grp(21,21.9,6,u),[21.9,23.1],grp(23.1,25,6,u),[25.0],grp(25,29,6,u),[29.0]); }
+function daysOct(u){ return [15.0].concat(grp(15,17.5,6,u),[17.5],grp(17.5,18,7,u),[18.0],grp(18,21,7,u),[21.0],grp(21,25.5,6,u),[25.5]); }
+function countHot(a){ return a.filter(v=>v>=20).length; }
+
+function boxPlot(cx,M,py,bw,hw,sel){
+  const c=cx.toFixed(2), x0=(cx-bw/2).toFixed(2), x1=(cx+bw/2).toFixed(2);
+  const st=sel?'var(--c-orange)':'#4a7fd4', sw=sel?2.5:1.5;
+  let s='';
+  s+='<line x1="'+c+'" y1="'+py(M.mx).toFixed(2)+'" x2="'+c+'" y2="'+py(M.mn).toFixed(2)+'" stroke="#6d93d9" stroke-width="1.5"/>';
+  [M.mx,M.mn].forEach(v=>{ s+='<line x1="'+(cx-hw).toFixed(2)+'" y1="'+py(v).toFixed(2)+'" x2="'+(cx+hw).toFixed(2)+'" y2="'+py(v).toFixed(2)+'" stroke="#6d93d9" stroke-width="1.5"/>'; });
+  s+='<rect x="'+x0+'" y="'+py(M.q3).toFixed(2)+'" width="'+bw+'" height="'+(py(M.q1)-py(M.q3)).toFixed(2)+'" fill="#dbe7fb" stroke="'+st+'" stroke-width="'+sw+'"/>';
+  s+='<line x1="'+x0+'" y1="'+py(M.md).toFixed(2)+'" x2="'+x1+'" y2="'+py(M.md).toFixed(2)+'" stroke="var(--c-red)" stroke-width="2.5"/>';
+  return s;
+}
+function axisLabel(){
+  return '<foreignObject x="2" y="4" width="200" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+FOS+';font-size:12px">'+
+         T('\\text{日ごとの平均気温}\\ (^\\circ\\mathrm{C})')+'</div></foreignObject>';
+}
+
+function drawTab1(){
+  const bx=(mL+slotW*(mVal-1)).toFixed(2), sw=slotW.toFixed(2);
+  const fl={};
+  let s='';
+  s+='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  s+='<rect x="'+mL+'" y="'+BT+'" width="'+PW+'" height="'+BH+'" fill="#fff" stroke="#e3e3e3"/>';
+  s+='<rect x="'+bx+'" y="'+TT+'" width="'+sw+'" height="'+TH+'" fill="#fff4e6"/>';
+  s+='<rect x="'+bx+'" y="'+BT+'" width="'+sw+'" height="'+BH+'" fill="#fff4e6"/>';
+  fl.sel=true;
+  const ya=[0,5,10,15,20,25,30], yb=[0,5,10,15];
+  ya.forEach(v=>{ s+='<line x1="'+mL+'" y1="'+pyA(v).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+pyA(v).toFixed(2)+'" stroke="#eee"/>'; });
+  yb.forEach(v=>{ s+='<line x1="'+mL+'" y1="'+pyB(v).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+pyB(v).toFixed(2)+'" stroke="#eee"/>'; });
+  MONTHS.forEach((M,i)=>{
+    const cx=cxOf(i), sel=(i===mVal-1);
+    s+=boxPlot(cx,M,pyA,22,6,sel);
+    fl.box=fl.median=fl.whisker=true;
+    const rg=M.mx-M.mn, iq=M.q3-M.q1;
+    s+='<rect x="'+(cx-10).toFixed(2)+'" y="'+pyB(rg).toFixed(2)+'" width="20" height="'+(pyB(0)-pyB(rg)).toFixed(2)+'" fill="#bcd2f7"/>';
+    s+='<rect x="'+(cx-5).toFixed(2)+'" y="'+pyB(iq).toFixed(2)+'" width="10" height="'+(pyB(0)-pyB(iq)).toFixed(2)+'" fill="var(--c-purple)"/>';
+    if(rg>0) fl.range=true;
+    if(iq>0) fl.iqr=true;
+  });
+  const M=MONTHS[mVal-1], cs=cxOf(mVal-1).toFixed(2);
+  s+='<circle cx="'+cs+'" cy="'+pyA(M.md).toFixed(2)+'" r="12" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.6">'+
+     '<animate attributeName="r" values="10;18;10" dur="2s" repeatCount="indefinite"/>'+
+     '<animate attributeName="opacity" values="0.6;0;0.6" dur="2s" repeatCount="indefinite"/></circle>';
+  ya.forEach(v=>{ s+='<text x="38" y="'+(pyA(v)+4).toFixed(2)+'" text-anchor="end" font-size="11" fill="#aaa"'+HALO+'>'+v+'</text>'; });
+  yb.forEach(v=>{ s+='<text x="38" y="'+(pyB(v)+4).toFixed(2)+'" text-anchor="end" font-size="11" fill="#aaa"'+HALO+'>'+v+'</text>'; });
+  MONTHS.forEach((M,i)=>{
+    const sel=(i===mVal-1), col=sel?'var(--c-orange)':'#888', fw=sel?'700':'400';
+    [282,438].forEach(y=>{ s+='<text x="'+cxOf(i).toFixed(2)+'" y="'+y+'" text-anchor="middle" font-size="12" font-weight="'+fw+'" fill="'+col+'"'+HALO+'>'+M.m+'</text>'; });
+  });
+  s+=axisLabel();
+  s+='<foreignObject x="'+mL+'" y="288" width="210" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+FOS+';font-size:12px">'+
+     T('\\text{ちらばりの大きさ}\\ (^\\circ\\mathrm{C})')+'</div></foreignObject>';
+  drawn=fl;
+  return s;
+}
+
+function drawTab2(){
+  const data=[{M:MONTHS[8],a:daysSep(uVal)},{M:MONTHS[9],a:daysOct(uVal)}];
+  const fl={};
+  let s='', tk='';
+  s+=axisLabel();
+  for(let k=0;k<2;k++) s+='<rect x="'+PX[k]+'" y="'+T2T+'" width="'+PWD+'" height="'+T2H+'" fill="#fff" stroke="#e3e3e3"/>';
+  for(let v=Y2A;v<=Y2B;v+=2){
+    for(let k=0;k<2;k++) s+='<line x1="'+PX[k]+'" y1="'+py2(v).toFixed(2)+'" x2="'+(PX[k]+PWD)+'" y2="'+py2(v).toFixed(2)+'" stroke="#eee"/>';
+    const red=(v===20);
+    tk+='<text x="48" y="'+(py2(v)+4).toFixed(2)+'" text-anchor="end" font-size="11" fill="'+(red?'var(--c-red)':'#aaa')+'" font-weight="'+(red?'700':'400')+'"'+HALO+'>'+v+'</text>';
+  }
+  /* 縦軸の目盛りの数字（右端 x=48）にかからないよう、左の枠の端から引く */
+  s+='<line x1="'+PX[0]+'" y1="'+py2(20).toFixed(2)+'" x2="'+(W-mR)+'" y2="'+py2(20).toFixed(2)+'" stroke="var(--c-red)" stroke-width="2" stroke-dasharray="6 4"/>';
+  fl.line=true;
+  data.forEach((D,k)=>{
+    s+=boxPlot(PX[k]+26,D.M,py2,26,8,false);
+    fl.box=fl.median=fl.whisker=true;
+    const n=D.a.length, gap=190/(n-1);
+    D.a.forEach((v,j)=>{
+      s+='<circle cx="'+(PX[k]+58+gap*j).toFixed(2)+'" cy="'+py2(v).toFixed(2)+'" r="2.8" fill="'+(v>=20?'var(--c-orange)':'#9bb7e8')+'"/>';
+      if(v>=20) fl.hot=true; else fl.cool=true;
+    });
+    tk+='<text x="'+(PX[k]+PWD/2)+'" y="378" text-anchor="middle" font-size="13" fill="#666"'+HALO+'>'+D.M.m+'月（'+D.M.d+'日）</text>';
+    s+='<foreignObject x="'+PX[k]+'" y="388" width="'+PWD+'" height="32"><div xmlns="http://www.w3.org/1999/xhtml" style="'+FOS+';font-size:13px;color:var(--c-orange)">'+
+       T('20^\\circ\\mathrm{C}\\ \\text{以上の日}\\ '+countHot(D.a)+'\\ \\text{日}')+'</div></foreignObject>';
+  });
+  drawn=fl;
+  return s+tk;
+}
+
+function lc1(){
+  const M=MONTHS[mVal-1], rg=M.mx-M.mn, iq=M.q3-M.q1;
+  const rr=rankOf(MONTHS.map(x=>x.mx-x.mn),rg), ri=rankOf(MONTHS.map(x=>x.q3-x.q1),iq);
+  const tie=o=>o.t>1?'（同じ値が '+o.t+' か月）':'';
+  return '<div>選んだ月: '+M.m+' 月</div>'+
+    '<div>'+T('\\text{範囲}='+f1(M.mx)+'-'+f1(M.mn)+'='+f1(rg))+'　小さい方から '+rr.r+' 番目'+tie(rr)+'</div>'+
+    '<div style="color:var(--c-purple)">'+T('\\text{四分位範囲}='+f1(M.q3)+'-'+f1(M.q1)+'='+f1(iq))+'　小さい方から '+ri.r+' 番目'+tie(ri)+'</div>';
+}
+function lc2(){
+  const c9=countHot(daysSep(uVal)), c10=countHot(daysOct(uVal));
+  return '<div>'+T('9\\text{月}:\\ 20^\\circ\\mathrm{C}\\ \\text{以上の日は}\\ '+c9+'\\ \\text{日}\\ (30\\ \\text{日中})')+'</div>'+
+    '<div>'+T('10\\text{月}:\\ 20^\\circ\\mathrm{C}\\ \\text{以上の日は}\\ '+c10+'\\ \\text{日}\\ (31\\ \\text{日中})')+'</div>'+
+    '<div style="color:var(--c-orange)">2 つの箱ひげ図はまったく変わらないのに、10 月の日数は 8 日から 15 日まで変わります（9 月もこの例では 23 日から 28 日まで変わりますが、どの場合も 20 日以上です）。</div>';
+}
+
+/* 凡例は、いま図に描いた要素のフラグから組み立てる */
+function legendHtml(f){
+  /* 見本の後ろの文と式は 1 つの span に包み、項目内の gap が文と式の間に入らないようにする */
+  const it=[], c20=T('20^\\circ\\mathrm{C}');
+  const li=(sw,body)=>'<span>'+sw+'<span>'+body+'</span></span>';
+  if(f.box) it.push(li('<b style="background:#dbe7fb;border:1px solid #4a7fd4"></b>','箱（第1四分位数から第3四分位数まで）'));
+  if(f.median) it.push(li('<i style="background:var(--c-red);height:3px"></i>','中央値'));
+  if(f.whisker) it.push(li('<i style="background:#6d93d9;height:2px"></i>','ひげ（最小値・最大値まで）'));
+  if(f.sel) it.push(li('<b style="background:#fff4e6;border:1px solid var(--c-orange)"></b>','選んだ月（オレンジの印）'));
+  if(f.range) it.push(li('<b style="background:#bcd2f7"></b>','下のグラフ: 範囲の大きさ'));
+  if(f.iqr) it.push(li('<b style="background:var(--c-purple)"></b>','下のグラフ: 四分位範囲の大きさ'));
+  if(f.hot) it.push(li('<b class="dot" style="background:var(--c-orange)"></b>',c20+' 以上の日'));
+  if(f.cool) it.push(li('<b class="dot" style="background:#9bb7e8"></b>',c20+' 未満の日'));
+  if(f.line) it.push(li('<i style="background:repeating-linear-gradient(90deg,var(--c-red) 0 6px,transparent 6px 10px);height:2px;border-radius:0"></i>',c20+' の線'));
+  return it.join('');
+}
+function draw(){
+  document.getElementById('graph').innerHTML = mode===1?drawTab1():drawTab2();
+  document.getElementById('live-calc').innerHTML = mode===1?lc1():lc2();
+  const lg=legendHtml(drawn);
+  if(lg!==legendKey){ legendKey=lg; document.getElementById('legend').innerHTML=lg; }
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: ちらばりの大きさを表す 2 つの量を確かめる',
+      formula:'\\begin{aligned}&\\text{範囲}=\\text{最大値}-\\text{最小値}, \\qquad \\text{四分位範囲}=\\text{第3四分位数}-\\text{第1四分位数}\\\\[8pt]&\\text{（以下、気温の値の単位はすべて }^\\circ\\mathrm{C}\\text{）}\\end{aligned}' },
+    { label:'Step 2: 記述 ① — 2 月の 5 つの値を図から読み取る',
+      formula:'\\begin{aligned}&\\text{最小値}\\ 1.5, \\quad \\text{第1四分位数}\\ 4.0, \\quad \\text{中央値}\\ 5.0\\\\[8pt]&\\text{第3四分位数}\\ 6.5, \\quad \\text{最大値}\\ 9.5\\end{aligned}' },
+    { label:'Step 3: 記述 ① — 2 月の範囲と四分位範囲を計算する',
+      formula:'\\text{範囲}=9.5-1.5=8.0, \\qquad \\text{四分位範囲}=6.5-4.0=2.5' },
+    { label:'Step 4: 記述 ① — ほかの月とくらべて結論を出す',
+      formula:'\\begin{aligned}&\\text{範囲 }8.0\\text{ は 1 月・11 月（約 }8.5\\text{）と並んで 12 か月で最も小さい部類}\\\\[8pt]&\\text{四分位範囲 }2.5\\text{ も小さい方なので正しい}\\end{aligned}' },
+    { label:'Step 5: 記述 ② の前半 — 9 月の第 1 四分位数に注目する',
+      formula:'\\begin{aligned}&\\text{9月は }30\\text{ 日。小さい方 }15\\text{ 日の中央、つまり小さい方から }8\\text{ 番目が第1四分位数}\\\\[8pt]&\\text{その値は }21.0\\text{ で }20\\text{ より大きい}\\end{aligned}' },
+    { label:'Step 6: 記述 ② の前半 — 何日あるかを数える',
+      formula:'\\text{小さい方から }8\\text{ 番目の日がすでに }21.0\\text{ だから }30-7=23\\text{ 日以上が }20\\text{ 以上で正しい}' },
+    { label:'Step 7: 記述 ② の後半 — 10 月は日数が決まらない',
+      formula:'\\begin{aligned}&\\text{10月は }31\\text{ 日。中央値は }16\\text{ 番目、第3四分位数は大きい方 }15\\text{ 日の中央で }24\\text{ 番目}\\\\[8pt]&\\text{24 番目以降の }8\\text{ 日は }21.0\\text{ 以上、}16\\text{ 番目までは }18.0\\text{ 以下}\\\\[8pt]&\\text{残る }17\\sim23\\text{ 番目の }7\\text{ 日は }18.0\\text{ と }21.0\\text{ の間で、値が決まらない}\\end{aligned}' },
+    { label:'Step 8: 記述 ② の結論',
+      formula:'8 \\leqq (20^\\circ\\mathrm{C}\\text{ 以上の日数}) \\leqq 15 \\quad\\text{より「10 日以下」とは決められない}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function setM(v){
+  const nv=Math.max(1,Math.min(12,Math.round(v))), ch=(nv!==mVal);
+  mVal=nv;
+  document.getElementById('m-slider').value=mVal;
+  document.getElementById('m-value').textContent=mVal+'月';
+  return ch;
+}
+function setU(v){
+  const nv=Math.max(0,Math.min(1,Math.round(v*100)/100)), ch=(Math.abs(nv-uVal)>1e-9);
+  uVal=nv;
+  document.getElementById('u-slider').value=uVal;
+  document.getElementById('u-value').textContent=uVal.toFixed(2);
+  return ch;
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function sweep(kind,to,dur){
+  stopAnim();
+  const from = kind==='m'?mVal:uVal;
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    const e = kind==='m' ? pr : (pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2);
+    const moved = kind==='m' ? setM(from+(to-from)*e) : setU(from+(to-from)*e);
+    if(moved||pr===1) draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function applyMode(){
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  const one=mode===1;
+  document.getElementById('row-m').style.display=one?'':'none';
+  document.getElementById('anim-m').style.display=one?'':'none';
+  document.getElementById('drag-hint').style.display=one?'':'none';
+  /* タブ1 のドラッグは横方向だけなので縦の指の動きはスクロールに回す。タブ2 にはドラッグが無い */
+  document.getElementById('svg-wrap').style.touchAction=one?'pan-y':'auto';
+  document.getElementById('row-u').style.display=one?'none':'';
+  document.getElementById('anim-u').style.display=one?'none':'';
+  legendKey=null;
+  document.getElementById('mode-desc').innerHTML = one ?
+    'スライダーで月を選ぶと、その月の箱ひげ図にオレンジの印がつきます。下のグラフは月ごとの範囲と四分位範囲の大きさを棒で表したものなので、ほかの月と直接くらべられます。' :
+    '9 月と 10 月について、箱ひげ図（左）と、その月の日ごとの平均気温を低い順に並べた点（右）をならべました。スライダーを動かすと、5 つの値はそのままで、それ以外の日の気温だけが低い方・高い方へ寄ります。'+T('20^\\circ\\mathrm{C}')+' 以上の日数がどう変わるか確かめましょう。';
+  document.getElementById('note-box').innerHTML = one ?
+    'ここで使っている月ごとの 5 つの値は、図から目で読み取ったおよその値です。箱の高さ（四分位範囲）とひげの先から先まで（範囲）は、どちらも小さいほど気温が安定していたことを表します。' :
+    '箱ひげ図が伝えるのは 5 つの値だけです。同じ箱ひげ図になるデータはいくつもあるので、ある気温以上の日が何日あったかは、箱ひげ図だけでは決まりません。';
+  draw();
+}
+
+function setupControls(){
+  const ms=document.getElementById('m-slider'), us=document.getElementById('u-slider');
+  ms.addEventListener('input',()=>{ stopAnim(); setM(parseFloat(ms.value)); draw(); });
+  us.addEventListener('input',()=>{ stopAnim(); setU(parseFloat(us.value)); draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ stopAnim(); mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ stopAnim(); mode=2; applyMode(); });
+  document.getElementById('anim-m').addEventListener('click',()=>{ const to=mVal>=6.5?1:12; sweep('m',to,Math.abs(to-mVal)/11*3400+600); });
+  document.getElementById('anim-u').addEventListener('click',()=>{ const to=uVal>=0.5?0:1; sweep('u',to,Math.abs(to-uVal)*2600+600); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toM(cx){
+    const rect=svg.getBoundingClientRect();
+    return Math.floor(((cx-rect.left)/rect.width*W-mL)/slotW)+1;
+  }
+  function startDrag(cx){ if(mode!==1) return; stopAnim(); dragging=true; if(setM(toM(cx))) draw(); }
+  function moveDrag(cx){ if(dragging&&setM(toM(cx))) draw(); }
+  function endDrag(){ dragging=false; }
+  let lastTouch=0;
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  /* 指の最初の動きで向きを決める。横ならドラッグで月を変え、縦ならスクロールに任せる。動かさずに離せばタップとしてその月を選ぶ */
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{
+    lastTouch=Date.now();
+    tp = (mode===1&&e.touches.length===1) ? {x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''} : null;
+  }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return;
+    const p=e.touches[0], dx=p.clientX-tp.x, dy=p.clientY-tp.y;
+    if(!tp.dir){
+      if(Math.abs(dx)<6&&Math.abs(dy)<6) return;
+      tp.dir = Math.abs(dx)>Math.abs(dy) ? 'h' : 'v';
+      if(tp.dir==='h') startDrag(tp.x);
+    }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(p.clientX); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+function init(){
+  document.getElementById('f-unit').innerHTML=T('^\\circ\\mathrm{C}');
+  document.getElementById('tab2').innerHTML=T('20^\\circ\\mathrm{C}')+' 以上の日数';
+  const names=[['下のひげの先','最小値'],['箱の下端','第1四分位数'],['箱の中の線','中央値（第2四分位数）'],
+    ['箱の上端','第3四分位数'],['上のひげの先','最大値'],['箱の高さ','四分位範囲'],['ひげの先から先まで','範囲']];
+  let h='<tr><th class="rowhead">図の部分</th><th class="rowhead">表すもの</th></tr>';
+  names.forEach(r=>{ h+='<tr><td>'+r[0]+'</td><td'+(r[1]==='四分位範囲'||r[1]==='範囲'?' class="mark"':'')+'>'+r[1]+'</td></tr>'; });
+  document.getElementById('name-table').innerHTML=h;
+  tex('\\begin{aligned}\\text{範囲}&=\\text{最大値}-\\text{最小値}\\\\[8pt]\\text{四分位範囲}&=\\text{第3四分位数}-\\text{第1四分位数}\\end{aligned}',
+      document.getElementById('f-rule'), true);
+  document.getElementById('note-quarter').innerHTML=
+    'データを小さい順に並べると、第 1 四分位数より小さい方に全体のおよそ 4 分の 1、箱の中におよそ半分、第 3 四分位数より大きい方におよそ 4 分の 1 の値が入ります。'+
+    '逆にいえば、箱ひげ図から分かるのはこの 5 つの値までで、その間で個々の値がどう散らばっているかまでは分かりません。'+
+    'なお、箱ひげ図は横向きにかくことも多く、そのときは上の表の「下」が左、「上」が右になります。';
+  document.getElementById('claim-box').innerHTML=
+    '<div>① この年の 2 月は、ほかの月と比べて範囲も四分位範囲も比較的小さく、1 年の中でも日ごとの平均気温が安定した月である。</div>'+
+    '<div>② 9 月は平均気温が '+T('20^\\circ\\mathrm{C}')+' 以上の日が 20 日以上あるが、10 月は 10 日以下である。</div>';
+  document.getElementById('result-box').innerHTML=
+    '<div>① 正しい。2 月の範囲 '+T('8.0')+' は 1 月・11 月（約 <span style="white-space:nowrap">'+T('8.5')+'）</span>と並んで 12 か月の中で最も小さい部類で、四分位範囲 '+T('2.5')+' も小さい方だから。</div>'+
+    '<div>② 正しいとはいえない。9 月が '+T('20^\\circ\\mathrm{C}')+' 以上 20 日以上あるのは正しいが、10 月は 8 日から 15 日までのどれもありえて、10 日以下とは決められないから。</div>';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>集合が等しいことの確かめ方</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>集合が等しいことの確かめ方</h1>
+  <p class="subtitle">要素をすべて書き出し、2 つの向きの包含がそろうかどうかを図で確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>集合 <span id="f-A"></span> と集合 <span id="f-B"></span> の要素がすべて一致しているとき、この 2 つの集合は<strong>等しい</strong>といい、次のように書きます。</p>
+  <div class="formula-box" id="f-eq"></div>
+  <p>これは、次の 2 つの包含が同時に成り立つことと同じです。どちらか一方だけでは足りません。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>包含 <span id="f-sub"></span> は<span style="white-space:nowrap">「<span id="f-x1"></span></span> ならば <span style="white-space:nowrap"><span id="f-x2"></span>」</span>という意味でした。つまり、<span id="f-A2"></span> の要素を 1 つずつ見て相手に入っているかを調べ、次に向きを逆にして同じことを調べればよいことになります。</p>
+  <div class="formula-box" id="f-def"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+  <div class="formula-box" id="f-problem2"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>調べる段階</label>
+    <input type="range" id="k-slider" min="0" max="6" step="1" value="0">
+    <span class="slider-val" id="k-value">1 / 7</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-run">順に調べる</button>
+    <button class="btn" id="anim-reset">はじめにもどす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 380" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグしても調べる段階が進みます。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="cmp-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NW(h){return '<span style="white-space:nowrap">'+h+'</span>';}
+function N(l,p){return NW(T(l)+p);}
+function md(h){return h.replace(/\$([^$]+)\$/g,(m,l)=>T(l));}
+
+const W=600,H=380;
+const CXL=232, CXR=368, CY=185, RR=112;
+const SLOTL=188, SLOTM=300, SLOTR=412;
+const REF=[1,3];
+const RT='\\{1,3\\}';
+
+const CASES={
+  1:{ name:'A', elems:[1,2,3],
+      defTex:'A=\\{x \\mid x \\text{ は正の整数},\\ x<4\\}=\\{1,2,3\\}' },
+  2:{ name:'B', elems:[1,3],
+      defTex:'B=\\{x \\mid x^2-4x+3=0\\}=\\{1,3\\}' }
+};
+let mode=1, kVal=0, animId=null, legendKey=null;
+
+function C(){ return CASES[mode]; }
+function maxStep(){ return C().elems.length+REF.length+1; }
+function inRef(e){ return REF.indexOf(e)>=0; }
+function inCand(e){ return C().elems.indexOf(e)>=0; }
+
+function status(list,test,done,k,c){
+  if(list.slice(0,Math.max(0,Math.min(c,list.length))).some(e=>!test(e))) return 'ng';
+  return k>=done?'ok':'pending';
+}
+function subStatus(k){ const m=C().elems.length; return status(C().elems,inRef,m,k,k); }
+function supStatus(k){ const m=C().elems.length; return status(REF,inCand,m+REF.length,k,k-m); }
+function phaseOf(k){
+  const m=C().elems.length;
+  if(k>=1&&k<=m) return 1;
+  if(k>m&&k<=m+REF.length) return 2;
+  return 0;
+}
+function curElem(k){
+  const p=phaseOf(k);
+  return p===1?C().elems[k-1]:(p===2?REF[k-C().elems.length-1]:null);
+}
+
+function init(){
+  const spans={'f-A':'P','f-B':'Q','f-A2':'P','f-sub':'P \\subset Q','f-x1':'x \\in P','f-x2':'x \\in Q'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('P = Q', document.getElementById('f-eq'), true);
+  tex('P = Q \\quad \\Longleftrightarrow \\quad P \\subset Q \\ \\text{ かつ } \\ P \\supset Q', document.getElementById('f-rule'), true);
+  tex('P \\subset Q \\quad \\Longleftrightarrow \\quad (x \\in P \\ \\text{ ならば } \\ x \\in Q)', document.getElementById('f-def'), true);
+  tex('\\text{次の 2 つの集合のうち、} \\{1,3\\} \\text{ に等しいものはどれか}', document.getElementById('f-problem'), true);
+  tex('A=\\{x \\mid x \\text{ は正の整数},\\ x<4\\}, \\qquad B=\\{x \\mid x^2-4x+3=0\\}', document.getElementById('f-problem2'), true);
+  tex('\\{1,3\\} \\text{ に等しいのは } B \\qquad (A=\\{1,2,3\\},\\ \\ B=\\{1,3\\})', document.getElementById('result-box'), true);
+  document.getElementById('tab1').innerHTML=T('A \\text{ と } \\{1,3\\}');
+  document.getElementById('tab2').innerHTML=T('B \\text{ と } \\{1,3\\}');
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 比べる相手の集合の要素を書き出す',
+      formula:'\\{1,3\\} \\text{ の要素は } 1 \\text{ と } 3 \\text{ の } 2 \\text{ つ}' },
+    { label:'Step 2: 条件から $A$ の要素を書き並べる',
+      formula:'A=\\{x \\mid x \\text{ は正の整数},\\ x<4\\} \\quad\\text{より}\\quad A=\\{1,2,3\\}' },
+    { label:'Step 3: $A$ のすべての要素が相手に属するかを調べる',
+      formula:'2 \\in A \\ \\text{ だが } \\ 2 \\notin \\{1,3\\} \\quad\\text{よって}\\quad A \\not\\subset \\{1,3\\}' },
+    { label:'Step 4: 片方の向きがくずれたので等しくない',
+      formula:'A \\supset \\{1,3\\} \\ \\text{ は成り立つが } \\ A \\subset \\{1,3\\} \\ \\text{ が成り立たない} \\quad\\text{よって}\\quad A \\ne \\{1,3\\}' },
+    { label:'Step 5: $B$ の条件の方程式を解く',
+      formula:'x^2-4x+3=0 \\quad\\text{より}\\quad (x-1)(x-3)=0 \\quad\\text{よって}\\quad x=1,\\ 3' },
+    { label:'Step 6: $B$ の要素を書き並べる',
+      formula:'B=\\{x \\mid x^2-4x+3=0\\}=\\{1,3\\}' },
+    { label:'Step 7: $B$ について 2 つの向きの包含を確かめる',
+      formula:'B \\subset \\{1,3\\} \\ \\text{ かつ } \\ B \\supset \\{1,3\\} \\quad\\text{よって}\\quad B=\\{1,3\\}' },
+    { label:'Step 8: 図の上での意味',
+      formula:'\\text{どちらかの側にだけ残る要素が 1 つも無いとき、2 つの集合は等しい}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function stackY(i,k){ return CY+(i-(k-1)/2)*60; }
+
+function positions(){
+  const pos={}, grp=[[C().elems.filter(e=>!inRef(e)),SLOTL,false],
+                     [C().elems.filter(e=>inRef(e)),SLOTM,true],
+                     [REF.filter(e=>!inCand(e)),SLOTR,false]];
+  grp.forEach(g=>g[0].forEach((e,i)=>{ pos[e]={x:g[1],y:stackY(i,g[0].length),ok:g[2]}; }));
+  return pos;
+}
+
+function arrow(x1,y1,x2,y2,col){
+  const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy)||1, ux=dx/L, uy=dy/L;
+  const hd=Math.min(15,L*0.4), hw=hd*0.45, bx=x2-ux*hd, by=y2-uy*hd;
+  return '<line x1="'+x1.toFixed(2)+'" y1="'+y1.toFixed(2)+'" x2="'+bx.toFixed(2)+'" y2="'+by.toFixed(2)+
+         '" stroke="'+col+'" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 6">'+
+         '<animate attributeName="stroke-dashoffset" values="26;0" dur="1.1s" repeatCount="indefinite"/></line>'+
+         '<polygon points="'+x2.toFixed(2)+','+y2.toFixed(2)+' '+(bx-uy*hw).toFixed(2)+','+(by+ux*hw).toFixed(2)+
+         ' '+(bx+uy*hw).toFixed(2)+','+(by-ux*hw).toFixed(2)+'" fill="'+col+'"/>';
+}
+
+function badge(cx,cy,st){
+  const c='cx="'+cx.toFixed(2)+'" cy="'+cy.toFixed(2)+'" ';
+  if(st==='ok') return '<circle '+c+'r="11" fill="#fff" stroke="var(--c-green)" stroke-width="3.5"/>';
+  if(st==='ng') return '<circle '+c+'r="11" fill="#fff" stroke="var(--c-red)" stroke-width="2"/>'+
+    '<line x1="'+(cx-6)+'" y1="'+(cy-6)+'" x2="'+(cx+6)+'" y2="'+(cy+6)+'" stroke="var(--c-red)" stroke-width="3" stroke-linecap="round"/>'+
+    '<line x1="'+(cx+6)+'" y1="'+(cy-6)+'" x2="'+(cx-6)+'" y2="'+(cy+6)+'" stroke="var(--c-red)" stroke-width="3" stroke-linecap="round"/>';
+  return '<line x1="'+(cx-9)+'" y1="'+cy+'" x2="'+(cx+9)+'" y2="'+cy+'" stroke="#bbb" stroke-width="3" stroke-linecap="round"/>';
+}
+
+function draw(){
+  const k=kVal, nm=C().name, ph=phaseOf(k), cur=curElem(k), pos=positions();
+  const sub=subStatus(k), sup=supStatus(k), last=(k===maxStep());
+  const LB='height:100%;display:flex;align-items:center;justify-content:center;font-size:17px;white-space:nowrap;color:#333';
+  const VB='height:100%;display:flex;align-items:center;font-size:15px;white-space:nowrap;color:#333';
+  let s='';
+  const lgf={both:false,only:false,cur:false,ring:false,frame:false,st:{}};
+
+  if(last && sub==='ok' && sup==='ok'){
+    lgf.frame=true;
+    s+='<rect x="106" y="60" width="388" height="250" rx="20" fill="none" stroke="var(--c-green)" stroke-width="3" stroke-dasharray="10 8">'+
+       '<animate attributeName="stroke-dashoffset" values="36;0" dur="1.4s" repeatCount="indefinite"/></rect>';
+  }
+  const stL=(ph===1)?'var(--c-blue)':((ph===2)?'var(--c-orange)':'#bbb');
+  const stR=(ph===1)?'var(--c-orange)':((ph===2)?'var(--c-blue)':'#bbb');
+  const wL=(ph===0)?2:((ph===1)?2.5:3.5), wR=(ph===0)?2:((ph===1)?3.5:2.5);
+  s+='<circle cx="'+CXL+'" cy="'+CY+'" r="'+RR+'" fill="none" stroke="'+stL+'" stroke-width="'+wL+'"/>';
+  s+='<circle cx="'+CXR+'" cy="'+CY+'" r="'+RR+'" fill="none" stroke="'+stR+'" stroke-width="'+wR+'"/>';
+
+  for(const key in pos){
+    const p=pos[key];
+    if(p.ok) lgf.both=true; else lgf.only=true;
+    const fill=p.ok?'#daefdd':'#fbe0dd', stk=p.ok?'var(--c-green)':'var(--c-red)';
+    s+='<circle cx="'+p.x+'" cy="'+p.y+'" r="20" fill="'+fill+'" stroke="'+stk+'" stroke-width="2.5"/>';
+    s+='<text x="'+p.x+'" y="'+(p.y+7)+'" text-anchor="middle" font-size="19" font-weight="700" fill="#333">'+key+'</text>';
+  }
+
+  if(cur!==null){
+    const p=pos[cur];
+    lgf.cur=true;
+    s+='<circle cx="'+p.x+'" cy="'+p.y+'" r="29" fill="none" stroke="var(--c-orange)" stroke-width="3">'+
+       '<animate attributeName="r" values="26;33;26" dur="1.6s" repeatCount="indefinite"/>'+
+       '<animate attributeName="opacity" values="1;0.35;1" dur="1.6s" repeatCount="indefinite"/></circle>';
+    const tx=(ph===1)?CXR:CXL, ty=66;
+    const dx=tx-p.x, dy=ty-p.y, L=Math.hypot(dx,dy)||1;
+    s+=arrow(p.x+dx/L*36, p.y+dy/L*36, tx-dx/L*4, ty-dy/L*4, 'var(--c-orange)');
+    const pass=(ph===1)?inRef(cur):inCand(cur);
+    /* keep the badge clear of both circle outlines: elements in the overlap get it
+       in the empty right crescent, those on the left get it on the side away from the arrow */
+    const bx=(p.x===SLOTM)?p.x+60:p.x-38;
+    s+=badge(bx, p.y-30, pass?'ok':'ng');
+    lgf.st[pass?'ok':'ng']=true;
+  }
+  if(last && !(sub==='ok'&&sup==='ok')){
+    C().elems.filter(e=>!inRef(e)).concat(REF.filter(e=>!inCand(e))).forEach(e=>{
+      lgf.ring=true;
+      s+='<circle cx="'+pos[e].x+'" cy="'+pos[e].y+'" r="34" fill="none" stroke="var(--c-red)" stroke-width="3" stroke-dasharray="8 7">'+
+         '<animate attributeName="stroke-dashoffset" values="30;0" dur="1.2s" repeatCount="indefinite"/></circle>';
+    });
+  }
+
+  s+='<foreignObject x="182" y="14" width="100" height="36"><div xmlns="http://www.w3.org/1999/xhtml" style="'+LB+'">'+T(nm)+'</div></foreignObject>';
+  s+='<foreignObject x="318" y="14" width="100" height="36"><div xmlns="http://www.w3.org/1999/xhtml" style="'+LB+'">'+T(RT)+'</div></foreignObject>';
+
+  const bar=[[36,sub,nm+' \\subset '+RT,ph===1],[312,sup,nm+' \\supset '+RT,ph===2]];
+  bar.forEach(b=>{
+    s+='<rect x="'+b[0]+'" y="316" width="252" height="48" rx="10" fill="#f8f9fc" stroke="'+(b[3]?'var(--c-orange)':'#e3e3e3')+'" stroke-width="'+(b[3]?2.5:1)+'"/>';
+    s+='<foreignObject x="'+(b[0]+16)+'" y="324" width="170" height="32"><div xmlns="http://www.w3.org/1999/xhtml" style="'+VB+'">'+T(b[2])+'</div></foreignObject>';
+    s+=badge(b[0]+226, 340, b[1]);
+    lgf.st[b[1]]=true;
+  });
+  document.getElementById('graph').innerHTML=s;
+  updateLegend(lgf);
+  updateLive();
+}
+
+function updateLegend(f){
+  const key=JSON.stringify(f);
+  if(key===legendKey) return;
+  legendKey=key;
+  let lg='';
+  if(f.both) lg+='<span><b style="background:#daefdd;border:2px solid var(--c-green)"></b>両方に属する要素（重なりの中）</span>';
+  if(f.only) lg+='<span><b style="background:#fbe0dd;border:2px solid var(--c-red)"></b>片方にしか属さない要素</span>';
+  if(f.cur) lg+='<span><b style="background:#fff;border:3px solid var(--c-orange);border-radius:50%"></b>いま調べている要素</span>'+
+               '<span><i style="background:var(--c-orange)"></i>調べている向き（矢印の先が相手の集合）</span>';
+  const ws=[];
+  if(f.st.ok) ws.push('緑の丸は成り立つ');
+  if(f.st.ng) ws.push('赤のばつは成り立たない');
+  if(f.st.pending) ws.push('灰色の線はまだ調べていない');
+  if(ws.length) lg+='<span>判定の印（'+ws.join('・')+'）</span>';
+  if(f.ring) lg+='<span><b style="background:#fff;border:2px dashed var(--c-red);border-radius:50%"></b>赤い破線のリング（等しくない原因になった要素）</span>';
+  if(f.frame) lg+='<span><b style="background:#fff;border:2px dashed var(--c-green)"></b>緑の破線のわく（2 つの向きがそろった合図）</span>';
+  document.getElementById('legend').innerHTML=lg;
+}
+
+function word(st){
+  if(st==='ok') return '<span style="color:var(--c-green);font-weight:700">成り立つ</span>';
+  if(st==='ng') return '<span style="color:var(--c-red);font-weight:700">成り立たない</span>';
+  return '<span style="color:var(--muted)">まだ調べていない</span>';
+}
+
+function updateLive(){
+  const k=kVal, nm=C().name;
+  const ph=phaseOf(k), cur=curElem(k), sub=subStatus(k), sup=supStatus(k);
+  let line='';
+  if(ph===0&&k===0){
+    line='両方の集合の要素を書き出しました。ここから 2 つの向きの包含を順に調べます。';
+  }else if(ph===1||ph===2){
+    const pass=(ph===1)?inRef(cur):inCand(cur);
+    const src=(ph===1)?nm:RT, dst=(ph===1)?RT:nm, rel=(ph===1)?' \\subset ':' \\supset ';
+    line=T(cur+' \\in '+src+(pass?' \\ \\text{ かつ } \\ ':' \\ \\text{ だが } \\ ')+cur+(pass?' \\in ':' \\notin ')+dst)+
+         (pass?'　この要素は重なりの中にあります':'　<span style="color:var(--c-red)">ここで '+T(nm+rel+RT)+' がくずれます</span>');
+  }else{
+    line=(sub==='ok'&&sup==='ok')
+      ? '<span style="color:var(--c-green);font-weight:700">2 つの向きがそろいました。'+T(nm+' = '+RT)+' です。</span>'
+      : '<span style="color:var(--c-red);font-weight:700">片方の向きがくずれています。'+T(nm+' \\ne '+RT)+' です。</span>';
+  }
+  document.getElementById('live-calc').innerHTML=
+    '<div>'+T(C().defTex)+'</div>'+
+    '<div>'+line+'</div>'+
+    '<div>'+N(nm+' \\subset '+RT,'：')+word(sub)+'　　'+N(nm+' \\supset '+RT,'：')+word(sup)+'</div>';
+}
+
+function setStep(v){
+  const mx=maxStep();
+  kVal=Math.max(0,Math.min(mx,Math.round(v)));
+  document.getElementById('k-slider').value=kVal;
+  document.getElementById('k-value').textContent=(kVal+1)+' / '+(mx+1);
+}
+
+function buildTable(){
+  const nm=C().name;
+  let r0='<tr><th class="rowhead">要素</th>', r1='<tr><th class="rowhead">'+T(nm)+'</th>', r2='<tr><th class="rowhead">'+T(RT)+'</th>';
+  C().elems.concat(REF.filter(e=>!inCand(e))).sort((a,b)=>a-b).forEach(e=>{
+    const a=inCand(e), b=inRef(e), cls=(a!==b)?' class="mark"':'';
+    r0+='<td'+cls+'>'+e+'</td>';
+    r1+='<td'+cls+'>'+T(a?'\\in':'\\notin')+'</td>';
+    r2+='<td'+cls+'>'+T(b?'\\in':'\\notin')+'</td>';
+  });
+  document.getElementById('cmp-table').innerHTML=r0+'</tr>'+r1+'</tr>'+r2+'</tr>';
+}
+
+function applyMode(){
+  const nm=C().name;
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  document.getElementById('k-slider').max=String(maxStep());
+  legendKey=null;
+  document.getElementById('mode-desc').innerHTML=
+    '左の円が '+N(nm,'、')+'右の円が '+T(RT)+' です。段階を進めると、まず '+T(nm)+' の要素が 1 つずつ「相手にも属するか」と調べられ'+
+    NW('（'+T(nm+' \\subset '+RT)+' の確認）、')+'つぎに向きを逆にして '+T(RT)+' の要素が調べられます'+NW('（'+T(nm+' \\supset '+RT)+' の確認）。')+
+    (mode===1
+      ? T('2')+' の番で矢印の先に '+T('2')+' が見つからず、片方の向きだけがくずれる様子を見てください。'
+      : '三日月の形をした部分（重なりの外）に残る要素が 1 つも無いので、2 つの向きがどちらも成り立ちます。');
+  document.getElementById('note-box').innerHTML=
+    '包含の記号 '+T('\\subset')+' は等しい場合もふくむので、どんな集合でも '+T('P \\subset P')+' はいつも成り立ちます。'+
+    T('P \\subset Q')+' だけが分かっても'+NW('「'+T('Q'))+' の方に余分な要素があるかもしれない」状態で、'+
+    T('P \\supset Q')+' もそろって初めて '+T('P = Q')+' がいえます。'+
+    (mode===1
+      ? 'この問の '+T('A=\\{1,2,3\\}')+' と '+T('\\{1,3\\}')+' でも、'+T('A \\supset \\{1,3\\}')+' は成り立ちますが '+
+        T('A')+' の方に '+T('2')+' が余分なので、等しくはありません。'
+      : 'この問の '+T('B=\\{1,3\\}')+' と '+T('\\{1,3\\}')+' では、'+T('B \\subset \\{1,3\\}')+' と '+
+        T('B \\supset \\{1,3\\}')+' がどちらも成り立つので、等しいといえます。');
+  buildTable(); setStep(0); draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function runSweep(){
+  stopAnim();
+  const mx=maxStep(), dur=mx*760;
+  let t0=null;
+  setStep(0); draw();
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    const s=Math.min(mx,Math.floor(pr*mx*1.0000001));
+    if(s!==kVal){ setStep(s); draw(); }
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ks=document.getElementById('k-slider');
+  ks.addEventListener('input',()=>{ stopAnim(); setStep(parseFloat(ks.value)); draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ stopAnim(); mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ stopAnim(); mode=2; applyMode(); });
+  document.getElementById('anim-run').addEventListener('click',runSweep);
+  document.getElementById('anim-reset').addEventListener('click',()=>{ stopAnim(); setStep(0); draw(); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toStep(cx){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W;
+    return (sx-40)/(W-80)*maxStep();
+  }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const sy=(cy-rect.top)/rect.height*H;
+    if(sy>8 && sy<H-8){ stopAnim(); dragging=true; setStep(toStep(cx)); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ setStep(toStep(cx)); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

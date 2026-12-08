@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>平日と休日に分けた散布図と相関係数</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; padding: .2rem 0; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .table-note { color: var(--muted); font-size: .85rem; text-align: center; margin: .25rem 0 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ring { border-radius: 50%; background: none; border: 3px solid var(--c-purple); }
+  .legend > span > i.dash { height: 2px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--c-purple) 0 5px, transparent 5px 10px); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>平日と休日に分けた散布図と相関係数</h1>
+  <p class="subtitle">同じ記録を平日と休日に分けて散布図をかき、相関係数がどれだけ変わるかを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>2 つの変量 <span id="f-x"></span> と <span id="f-y"></span> の関係の強さは、偏差の積の平均である共分散を、それぞれの標準偏差で割った相関係数ではかります。</p>
+  <div class="formula-box" id="f-cov"></div>
+  <div class="formula-box" id="f-r"></div>
+  <p>相関係数は <span id="f-range"></span> の範囲の値をとり、<span id="f-one"></span> に近いほど強い正の相関があります。</p>
+  <p>平日か休日かのように、数値で表すことが難しい区分がまざっているときは、その区分でデータを 2 つに分けてから散布図をかくと、まざったままでは見えなかった関係がはっきりすることがあります。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+  <p>使うのは、ある年の首都圏の 7 月 1 日から 8 月 31 日までの 62 日ぶんの記録です。土曜・日曜・祝日と、8 月 13 日から 8 月 16 日までのお盆休みを休日とし、残りの 40 日を平日としています。</p>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">まとめて</button>
+    <button class="tab" id="tab2">平日</button>
+    <button class="tab" id="tab3">休日</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>打った点の数</label>
+    <input type="range" id="m-slider" min="4" max="62" step="1" value="62">
+    <span class="slider-val" id="m-value">62</span>
+  </div>
+  <div class="slider-row">
+    <label>偏差の積の色分け</label>
+    <input type="range" id="u-slider" min="0" max="1" step="0.02" value="0">
+    <span class="slider-val" id="u-value">0.00</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-m">1 週間ずつ点を打つ</button>
+    <button class="btn" id="anim-u">色分けを切りかえる</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 420" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="stat-table"></table></div>
+  <p class="table-note">表の数値は、打った点の数によらずその区分のすべての日で計算し、小数第 2 位まで求めたものです。</p>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <p>散布図は、上の図でタブを「平日」「休日」に切りかえると見られます。相関係数は次のようになります。</p>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+/* [日付, 電力需要実績(GWh), 平均気温(degC), 1=平日 / 0=休日] */
+const DATA=[
+['7月1日',805,28.5,0],['7月2日',945,28.7,1],['7月3日',954,28.4,1],['7月4日',917,27.4,1],['7月5日',889,26.1,1],['7月6日',815,21.7,1],
+['7月7日',752,24.1,0],['7月8日',760,26.8,0],['7月9日',912,27.4,1],['7月10日',954,28.1,1],['7月11日',970,28.5,1],['7月12日',916,26.4,1],
+['7月13日',971,28.7,1],['7月14日',916,29.9,0],['7月15日',874,29.7,0],['7月16日',934,29.8,0],['7月17日',1033,29.9,1],['7月18日',1067,30.4,1],
+['7月19日',1054,29.9,1],['7月20日',1046,30.0,1],['7月21日',969,30.5,0],['7月22日',941,31.0,0],['7月23日',1072,31.5,1],['7月24日',1059,29.6,1],
+['7月25日',1009,28.4,1],['7月26日',903,26.3,1],['7月27日',856,25.5,1],['7月28日',768,24.6,0],['7月29日',808,27.8,0],['7月30日',938,28.0,1],
+['7月31日',988,28.9,1],['8月1日',1042,30.3,1],['8月2日',1077,30.7,1],['8月3日',1067,30.2,1],['8月4日',948,29.5,0],['8月5日',930,30.7,0],
+['8月6日',1006,28.0,1],['8月7日',832,23.1,1],['8月8日',831,24.8,1],['8月9日',908,27.8,1],['8月10日',973,29.3,1],['8月11日',865,28.5,0],
+['8月12日',770,27.4,0],['8月13日',821,27.8,0],['8月14日',844,29.1,0],['8月15日',854,29.4,0],['8月16日',846,28.1,0],['8月17日',758,25.2,1],
+['8月18日',677,22.2,0],['8月19日',662,23.1,0],['8月20日',783,24.2,1],['8月21日',925,27.8,1],['8月22日',1002,29.8,1],['8月23日',1006,29.0,1],
+['8月24日',970,28.4,1],['8月25日',951,30.0,0],['8月26日',936,30.4,0],['8月27日',1014,28.6,1],['8月28日',929,26.0,1],['8月29日',897,26.0,1],
+['8月30日',971,28.1,1],['8月31日',987,27.8,1]];
+
+const W=600,H=420,mL=58,mR=24,PW=W-mL-mR;
+const TT=34,TH=330;
+const XMIN=21,XMAX=32,YMIN=620,YMAX=1120;
+const CB='var(--c-blue)', CO='var(--c-orange)';
+const TINT_P='#e6f4ea', TINT_N='#fdeaea';
+
+const CASES={
+  1:{ label:'まとめて', rows:DATA.slice(),
+      desc:'62 日ぶんの点をまとめて 1 つの散布図に打ちます。青が平日、オレンジが休日です。点が 1 本の細長い帯にそろわず、青の集まりが上、オレンジの集まりが下にずれているのが見えます。' },
+  2:{ label:'平日', rows:DATA.filter(d=>d[3]===1),
+      desc:'平日の 40 日だけを取り出した散布図です。点がほぼ 1 本の帯にそろい、平均気温が高い日ほど電力需要実績が大きいことがはっきり見えます。' },
+  3:{ label:'休日', rows:DATA.filter(d=>d[3]===0),
+      desc:'休日の 22 日だけを取り出した散布図です。平日より下のあたりに点が集まりますが、平均気温との関係の強さは平日と同じくらいです。' }
+};
+let mode=1, C=CASES[1], mVal=62, uVal=0, animId=null;
+
+function px(x){ return mL+(x-XMIN)/(XMAX-XMIN)*PW; }
+function py(y){ return TT+TH-(y-YMIN)/(YMAX-YMIN)*TH; }
+
+/* toFixed は 2 進数の誤差で 28.175 を 28.17 と切り下げるので、四捨五入してから桁をそろえる */
+function rnd(v,d){ const p=Math.pow(10,d), sg=v<0?-1:1; return sg*Math.round(Math.abs(v)*p+1e-9)/p; }
+function fx(v,d){ let s=rnd(v,d).toFixed(d); if(/^-0(\.0*)?$/.test(s)) s=s.slice(1); return s; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+function bgcd(a,b){ if(a<0n) a=-a; if(b<0n) b=-b; while(b){ const t=a%b; a=b; b=t; } return a; }
+function bsqrt(n){ if(n<2n) return n; let x=BigInt(Math.floor(Math.sqrt(Number(n))))+1n;
+  while(x*x>n) x=(x+n/x)/2n; while((x+1n)*(x+1n)<=n) x++; return x; }
+// Exact decimal string of num/den, or null when it does not terminate
+function decStr(num,den){
+  if(den<0n){ num=-num; den=-den; }
+  const g=bgcd(num,den); if(g>1n){ num/=g; den/=g; }
+  let d=den, k=0; while(d%2n===0n) d/=2n; while(d%5n===0n) d/=5n;
+  if(d!==1n) return null;
+  while((10n**BigInt(k))%den!==0n) k++;
+  const neg=num<0n, a=(neg?-num:num)*(10n**BigInt(k))/den; let t=a.toString();
+  if(k>0){ t=t.padStart(k+1,'0'); t=t.slice(0,t.length-k)+'.'+t.slice(t.length-k); }
+  return (neg&&a!==0n?'-':'')+t;
+}
+// Exact decimal string of sqrt(num/den) (num,den>=0), or null when it is not a terminating decimal
+function sqrtStr(num,den){
+  const g=bgcd(num,den); if(g>1n){ num/=g; den/=g; }
+  const p=bsqrt(num), q=bsqrt(den); return (p*p!==num || q*q!==den) ? null : decStr(p,q);
+}
+// Exact values from integers (x is given to 0.1, y is an integer); null when not a terminating decimal
+function exact(rows){
+  let SX=0n, SY=0n, SXX=0n, SYY=0n, SXY=0n;
+  for(const d of rows){ const X=BigInt(Math.round(d[2]*10)), Y=BigInt(d[1]); SX+=X; SY+=Y; SXX+=X*X; SYY+=Y*Y; SXY+=X*Y; }
+  const N=BigInt(rows.length), QX=N*SXX-SX*SX, QY=N*SYY-SY*SY, QC=N*SXY-SX*SY;
+  let r=QC===0n ? '0' : null;
+  if(r===null && QX>0n && QY>0n){ const t=sqrtStr(QC*QC,QX*QY); if(t!==null) r=(QC<0n?'-':'')+t; }
+  return { mx:decStr(SX,10n*N), my:decStr(SY,N), sx:sqrtStr(QX,100n*N*N), sy:sqrtStr(QY,N*N),
+           sxy:decStr(QC,10n*N*N), r:r };
+}
+// "= exact" when the value is a terminating decimal, otherwise "~= approx"
+function val(st,ex,key){ return ex[key]!==null ? '= '+ex[key] : '\\fallingdotseq '+apx(st[key]); }
+// The bare number shown by val(): the exact decimal, or the approximation
+function num(st,ex,key){ return ex[key]!==null ? ex[key] : apx(st[key]); }
+
+function stats(rows){
+  const n=rows.length;
+  let mx=0,my=0;
+  for(const d of rows){ mx+=d[2]; my+=d[1]; }
+  mx/=n; my/=n;
+  let vxx=0,vyy=0,vxy=0;
+  for(const d of rows){ const a=d[2]-mx, b=d[1]-my; vxx+=a*a; vyy+=b*b; vxy+=a*b; }
+  vxx/=n; vyy/=n; vxy/=n;
+  const sx=Math.sqrt(vxx), sy=Math.sqrt(vyy);
+  const ok=sx>1e-12&&sy>1e-12;
+  return { n:n, mx:mx, my:my, sx:sx, sy:sy, sxy:vxy, r:ok?vxy/(sx*sy):0, ok:ok };
+}
+const FULL={ 1:stats(CASES[1].rows), 2:stats(CASES[2].rows), 3:stats(CASES[3].rows) };
+
+function init(){
+  const spans={'f-x':'x','f-y':'y','f-one':'1','f-range':'-1 \\leqq r \\leqq 1'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('s_{xy}=\\dfrac{1}{n}\\{(x_1-\\bar{x})(y_1-\\bar{y})+\\cdots+(x_n-\\bar{x})(y_n-\\bar{y})\\}',
+      document.getElementById('f-cov'), true);
+  tex('r=\\dfrac{s_{xy}}{s_x\\,s_y}', document.getElementById('f-r'), true);
+  tex('\\begin{gathered}x=\\text{平均気温}\\ (^\\circ\\mathrm{C}),\\qquad y=\\text{電力需要実績}\\ (\\mathrm{GWh})\\\\[6pt]'+
+      '\\text{この 2 つを、平日と休日に分けて散布図にかき、それぞれの相関係数を求める}\\end{gathered}',
+      document.getElementById('f-problem'), true);
+  tex('\\begin{gathered}\\text{平日}\\ (40\\ \\text{日})\\quad r '+val(FULL[2],exact(CASES[2].rows),'r')+'\\\\[6pt]'+
+      '\\text{休日}\\ (22\\ \\text{日})\\quad r '+val(FULL[3],exact(CASES[3].rows),'r')+'\\\\[6pt]'+
+      '\\text{どちらも強い正の相関がある}\\end{gathered}',
+      document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const W=FULL[2], EW=exact(CASES[2].rows), H=FULL[3], EH=exact(CASES[3].rows), EA=exact(CASES[1].rows);
+  const w=k=>val(W,EW,k), h=k=>val(H,EH,k), wn=k=>num(W,EW,k), hn=k=>num(H,EH,k);
+  const steps=[
+    { label:'Step 1: 区分で 2 つのデータに分ける',
+      formula:'\\text{全 62 日}=\\text{平日 40 日}+\\text{休日 22 日}' },
+    { label:'Step 2: 横と縦に何をとるかを決める',
+      formula:'x=\\text{平均気温}\\ (^\\circ\\mathrm{C}),\\qquad y=\\text{電力需要実績}\\ (\\mathrm{GWh})' },
+    { label:'Step 3: 平日の 40 個の点を日付の順に打つ',
+      formula:'(28.7,\\ 945),\\ (28.4,\\ 954),\\ (27.4,\\ 917),\\ \\ldots' },
+    { label:'Step 4: 平日の 2 つの平均を求める',
+      formula:'\\bar{x} '+w('mx')+', \\qquad \\bar{y} '+w('my') },
+    { label:'Step 5: 平日の標準偏差と共分散を求める',
+      formula:'s_x '+w('sx')+', \\qquad s_y '+w('sy')+', \\qquad s_{xy} '+w('sxy') },
+    { label:'Step 6: 平日の相関係数を求める',
+      formula:'r=\\dfrac{s_{xy}}{s_x\\,s_y} \\fallingdotseq \\dfrac{'+wn('sxy')+'}{'+wn('sx')+' \\times '+wn('sy')+'} '+w('r') },
+    { label:'Step 7: 休日の 22 個の点でも同じ計算をする',
+      formula:'\\bar{x} '+h('mx')+', \\quad \\bar{y} '+h('my')+', \\quad s_x '+h('sx')+', \\quad s_y '+h('sy')+', \\quad s_{xy} '+h('sxy') },
+    { label:'Step 8: 休日の相関係数を求める',
+      formula:'r=\\dfrac{s_{xy}}{s_x\\,s_y} \\fallingdotseq \\dfrac{'+hn('sxy')+'}{'+hn('sx')+' \\times '+hn('sy')+'} '+h('r') },
+    { label:'Step 9: まとめて計算したときとくらべる',
+      formula:'\\text{まとめて}\\ r '+val(FULL[1],EA,'r')+' \\quad \\text{に対して} \\quad \\text{平日}\\ '+wn('r')+',\\ \\text{休日}\\ '+hn('r') }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function draw(){
+  const sub=C.rows.slice(0,mVal), st=stats(sub), last=sub[sub.length-1];
+  const shade=uVal>0.004;
+  /* flags of what is actually painted, for the legend; the tint counts only once it is visible */
+  const fl={ w:false, h:false, mean:false, tintP:false, tintN:false };
+  const HALO=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
+  const AXL='font-size:13px;color:#777;display:inline-block;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff';
+  let s='';
+
+  s+='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+
+  if(shade && st.ok){
+    const cx=px(st.mx), cy=py(st.my);
+    const bl=[[mL,TT,cx-mL,cy-TT,TINT_N],[cx,TT,mL+PW-cx,cy-TT,TINT_P],
+              [mL,cy,cx-mL,TT+TH-cy,TINT_P],[cx,cy,mL+PW-cx,TT+TH-cy,TINT_N]];
+    bl.forEach(b=>{ if(b[2]>0.5&&b[3]>0.5){
+      if(uVal>=0.1){ if(b[4]===TINT_P) fl.tintP=true; else fl.tintN=true; }
+      s+='<rect x="'+b[0].toFixed(2)+'" y="'+b[1].toFixed(2)+'" width="'+b[2].toFixed(2)+'" height="'+b[3].toFixed(2)+'" fill="'+b[4]+'" opacity="'+uVal.toFixed(2)+'"/>'; } });
+  }
+
+  const xt=[22,24,26,28,30,32], yt=[700,800,900,1000,1100];
+  xt.forEach(v=>{ s+='<line x1="'+px(v).toFixed(2)+'" y1="'+TT+'" x2="'+px(v).toFixed(2)+'" y2="'+(TT+TH)+'" stroke="#eee"/>'; });
+  yt.forEach(v=>{ s+='<line x1="'+mL+'" y1="'+py(v).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(v).toFixed(2)+'" stroke="#eee"/>'; });
+
+  if(st.ok){
+    const cx=px(st.mx), cy=py(st.my);
+    fl.mean=true;
+    s+='<line x1="'+cx.toFixed(2)+'" y1="'+TT+'" x2="'+cx.toFixed(2)+'" y2="'+(TT+TH)+'" stroke="var(--c-purple)" stroke-width="1.6" stroke-dasharray="5 5"/>';
+    s+='<line x1="'+mL+'" y1="'+cy.toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+cy.toFixed(2)+'" stroke="var(--c-purple)" stroke-width="1.6" stroke-dasharray="5 5"/>';
+  }
+
+  sub.forEach(d=>{
+    if(d[3]===1) fl.w=true; else fl.h=true;
+    s+='<circle cx="'+px(d[2]).toFixed(2)+'" cy="'+py(d[1]).toFixed(2)+'" r="5" fill="'+(d[3]===1?CB:CO)+'" stroke="#fff" stroke-width="1.5" opacity="0.92"/>';
+  });
+
+  if(last){
+    const lx=px(last[2]).toFixed(2), ly=py(last[1]).toFixed(2), lc=last[3]===1?CB:CO;
+    s+='<circle cx="'+lx+'" cy="'+ly+'" r="7" fill="none" stroke="'+lc+'" stroke-width="2.5" opacity="0.7">'+
+       '<animate attributeName="r" values="7;14;7" dur="1.8s" repeatCount="indefinite"/>'+
+       '<animate attributeName="opacity" values="0.7;0;0.7" dur="1.8s" repeatCount="indefinite"/></circle>';
+  }
+
+  if(st.ok){
+    const cx=px(st.mx).toFixed(2), cy=py(st.my).toFixed(2);
+    s+='<circle cx="'+cx+'" cy="'+cy+'" r="9" fill="none" stroke="var(--c-purple)" stroke-width="3"/>';
+    s+='<circle cx="'+cx+'" cy="'+cy+'" r="2.5" fill="var(--c-purple)"/>';
+  }
+
+  xt.forEach(v=>{ s+='<text x="'+px(v).toFixed(2)+'" y="'+(TT+TH+14)+'" text-anchor="middle" font-size="11" fill="#aaa"'+HALO+'>'+v+'</text>'; });
+  yt.forEach(v=>{ s+='<text x="'+(mL-8)+'" y="'+(py(v)+4).toFixed(2)+'" text-anchor="end" font-size="11" fill="#aaa"'+HALO+'>'+v+'</text>'; });
+
+  s+='<foreignObject x="6" y="2" width="220" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+
+     T('y:\\ \\text{電力需要実績}\\ (\\mathrm{GWh})')+'</div></foreignObject>';
+  s+='<foreignObject x="'+(mL+PW/2-100)+'" y="384" width="200" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;'+AXL+'">'+
+     T('x:\\ \\text{平均気温}\\ (^\\circ\\mathrm{C})')+'</div></foreignObject>';
+  document.getElementById('graph').innerHTML=s;
+
+  drawLegend(fl);
+  let lc='<div>ここまでに打った点 '+T(st.n+'\\ \\text{個}')+'（最後は '+(last?last[0]:'')+'）'+
+         (mVal===C.rows.length?'　<span style="color:var(--c-green)">すべて打ち終わりました</span>':'')+'</div>';
+  if(st.ok){
+    const ex=exact(sub);
+    lc+='<div>'+T('\\bar{x} '+val(st,ex,'mx')+', \\quad \\bar{y} '+val(st,ex,'my'))+'</div>'+
+        '<div>'+T('s_x '+val(st,ex,'sx')+', \\quad s_y '+val(st,ex,'sy')+', \\quad s_{xy} '+val(st,ex,'sxy'))+'</div>'+
+        '<div style="color:var(--c-purple)">'+T('r=\\dfrac{s_{xy}}{s_x\\,s_y} '+val(st,ex,'r'))+'</div>';
+  }else{
+    lc+='<div>同じ値ばかりなので相関係数はまだ求められません。</div>';
+  }
+  document.getElementById('live-calc').innerHTML=lc;
+}
+
+function drawLegend(fl){
+  let g='';
+  if(fl.w) g+='<span><b class="dot" style="background:'+CB+'"></b>平日の日</span>';
+  if(fl.h) g+='<span><b class="dot" style="background:'+CO+'"></b>休日の日</span>';
+  if(fl.mean) g+='<span><b class="ring"></b>平均の点</span><span><i class="dash"></i>平均を通る線</span>';
+  /* the swatch fill carries the same opacity as the tinted rooms in the figure */
+  const op=uVal.toFixed(2);
+  if(fl.tintP) g+='<span><b style="background:rgba(230,244,234,'+op+');border:1px solid #cfe5d6"></b>偏差の積が正</span>';
+  if(fl.tintN) g+='<span><b style="background:rgba(253,234,234,'+op+');border:1px solid #f0cfcf"></b>偏差の積が負</span>';
+  document.getElementById('legend').innerHTML=g;
+}
+
+function setM(v){
+  const N=C.rows.length;
+  const nv=Math.max(4,Math.min(N,Math.round(v)));
+  const moved=nv!==mVal;
+  mVal=nv;
+  const sl=document.getElementById('m-slider');
+  if(sl.value!==String(mVal)) sl.value=String(mVal);
+  document.getElementById('m-value').textContent=String(mVal);
+  return moved;
+}
+function setU(v){
+  uVal=Math.round(Math.max(0,Math.min(1,v))*50)/50;
+  document.getElementById('u-slider').value=String(uVal);
+  document.getElementById('u-value').textContent=fx(uVal,2);
+}
+
+function buildTable(){
+  const rows=[
+    ['日数 '+T('n'), st=>String(st.n)],
+    ['平均気温の平均 '+T('\\bar{x}'), st=>fx(st.mx,2)],
+    ['電力需要実績の平均 '+T('\\bar{y}'), st=>fx(st.my,2)],
+    ['平均気温の標準偏差 '+T('s_x'), st=>fx(st.sx,2)],
+    ['電力需要実績の標準偏差 '+T('s_y'), st=>fx(st.sy,2)],
+    ['共分散 '+T('s_{xy}'), st=>fx(st.sxy,2)],
+    ['相関係数 '+T('r'), st=>fx(st.r,2)]
+  ];
+  let h='<tr><th class="rowhead">統計量</th>';
+  for(let k=1;k<=3;k++) h+='<th class="rowhead">'+CASES[k].label+'</th>';
+  h+='</tr>';
+  rows.forEach((row,ri)=>{
+    h+='<tr><th class="rowhead">'+row[0]+'</th>';
+    for(let k=1;k<=3;k++){
+      const hit=(ri===rows.length-1 && k===mode);
+      h+='<td'+(hit?' class="mark"':'')+'>'+row[1](FULL[k])+'</td>';
+    }
+    h+='</tr>';
+  });
+  document.getElementById('stat-table').innerHTML=h;
+}
+
+function applyMode(){
+  C=CASES[mode];
+  for(let k=1;k<=3;k++) document.getElementById('tab'+k).className='tab'+(mode===k?' active':'');
+  const sl=document.getElementById('m-slider');
+  sl.max=String(C.rows.length);
+  mVal=C.rows.length;
+  setM(C.rows.length);
+  document.getElementById('mode-desc').textContent=C.desc+
+    '「打った点の数」を動かすと日付の順に点が増え、「偏差の積の色分け」を動かすと平均で区切った 4 つの部屋が色分けされます。タブを切りかえると、その区分の点をすべて打った状態にもどります。';
+  document.getElementById('note-box').innerHTML=
+    '62 日をまとめて計算すると '+T('r '+val(FULL[1],exact(CASES[1].rows),'r'))+' ですが、平日と休日に分けるとどちらも '+T('0.9')+
+    ' をこえます。休日は同じ平均気温でも電力需要実績が小さいので、まとめた散布図では 2 つの集まりが上下にずれて重なり、平均気温との関係がぼやけてしまうのです。'+
+    '数値で表すことが難しい区分がまざっているときは、その区分で分けてから散布図や相関係数を調べるとよい、ということがこのデータからわかります。';
+  buildTable();
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+// 7月1日から数えて 7 日目・14 日目…までの点の数（1 週間ごとの区切り）
+function weekStops(){
+  const N=C.rows.length, out=[];
+  const dayNo=d=>{ const m=d[0].match(/(\d+)月(\d+)日/); return (+m[1]===7?0:31)+(+m[2]); };
+  for(let w=7;;w+=7){
+    const c=Math.max(4,C.rows.filter(d=>dayNo(d)<=w).length);
+    if(c>=N){ out.push(N); break; }
+    if(!out.length||c>out[out.length-1]) out.push(c);
+  }
+  return out;
+}
+// 前回点を足した時刻から STEP ms 経つごとに、次の 1 週間ぶんの点を足す
+function sweepM(){
+  stopAnim();
+  const stops=weekStops(), STEP=450;
+  let i=0, tLast=performance.now();
+  setM(stops[0]); draw();
+  function frame(){
+    const now=performance.now();
+    if(i<stops.length-1 && now-tLast>=STEP){ tLast=now; i++; setM(stops[i]); draw(); }
+    animId = i<stops.length-1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+function sweepU(){
+  stopAnim();
+  const from=uVal, to=uVal>=0.5?0:1, dur=Math.max(900,Math.abs(to-from)*2000);
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    setU(from+(to-from)*e);
+    draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ms=document.getElementById('m-slider'), us=document.getElementById('u-slider');
+  ms.addEventListener('input',()=>{ stopAnim(); setM(parseFloat(ms.value)); draw(); });
+  us.addEventListener('input',()=>{ stopAnim(); setU(parseFloat(us.value)); draw(); });
+  for(let k=1;k<=3;k++){
+    document.getElementById('tab'+k).addEventListener('click',()=>{ stopAnim(); mode=k; applyMode(); });
+  }
+  document.getElementById('anim-m').addEventListener('click',sweepM);
+  document.getElementById('anim-u').addEventListener('click',sweepU);
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

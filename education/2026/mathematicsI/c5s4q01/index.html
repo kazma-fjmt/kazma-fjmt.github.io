@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>コイン投げで調べる仮説検定</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; touch-action: pan-y; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+  .drag-hint .nw { white-space: nowrap; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 0; }
+  .legend > span > b.ring { background: transparent; border: 3px solid var(--c-green); border-radius: 0; }
+  .legend > span > i.tri { width: 0; height: 0; border-radius: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 11px solid var(--c-green); }
+  .legend > span > i.dash-o { height: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--c-orange) 0 7.5px, transparent 7.5px 12.5px); }
+  .legend > span > b.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c-orange); box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(230,126,34,.4); }
+  .legend > span > i.dash-r { height: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--c-red) 0 6.25px, transparent 6.25px 11.25px); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>コイン投げで調べる仮説検定</h1>
+  <p class="subtitle">当てずっぽうならどれくらい起こるかを確率で調べて、主張を認めてよいかどうかを判断する手順を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>よく当たる・見分けがつくという主張を確かめるときは、まずそれを否定する側の仮説「当てずっぽうで答えている」を立てます。その仮説のもとで、得られた結果と同じかそれ以上に極端なことが起こる確率を調べ、その確率の大きさで判断します。この方法を<strong>仮説検定</strong>といいます。</p>
+  <p>当てずっぽうは、コイン投げに置きかえて考えます。1 回の答えにつき均質なコイン 1 枚を投げ、表が出れば当たり、裏が出れば外れとみなします。コインを 30 枚投げて表の回数を数える実験を 10000 回くり返した結果を使うと、表が <span id="f-k1"></span> 回以上出る確率は次のように求められます。</p>
+  <div class="formula-box" id="f-prob"></div>
+  <p>仮説検定では、起こる確率が <span id="f-p5"></span> 未満である事象を、ほとんど起こり得ない事象であると考えます。</p>
+  <div class="formula-box" id="f-rule"></div>
+
+  <h2>解く問題</h2>
+  <p>ある人が、紅茶にミルクを注いだミルクティーと、ミルクに紅茶を注いだミルクティーの味の違いが分かると主張しました。どちらを先に注いだか分からないようにした 30 杯について、どちらを先に注いだか当ててもらったところ、9 杯で誤った回答をしました。</p>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">勝敗予想の的中</button>
+    <button class="tab" id="tab2">ミルクティーの正解</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>基準の回数 <span id="lbl-k"></span> =</label>
+    <input type="range" id="k-slider" min="18" max="25" step="1" value="19">
+    <span class="slider-val" id="k-value">19</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-g">実験の結果を積み上げる</button>
+    <button class="btn" id="anim-k">基準の回数を動かす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 430" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">ヒストグラムの上を横にドラッグするかタップしても基準の回数が動きます（動く範囲は上のスライダーと同じ 18 から 25 までです）。<span class="nw">指を上下に動かすと画面がスクロールします。</span></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="cmp-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+// コインを 30 枚投げる試行を 10000 回くり返したときの、表が出た回数の度数（回数 5 から 25）
+const FR=[2,6,22,54,150,274,529,802,1110,1369,1447,1271,1069,851,517,311,147,53,13,1,2];
+const VMIN=5, VMAX=25, NB=FR.length, NTRY=10000;
+const KMIN=18, KMAX=25;
+
+const W=600,H=430,mL=52,mR=26,PW=W-mL-mR;
+const BW=PW/NB, TOP=24, TH=266, BASE=TOP+TH, FMAX=1560;
+const MTY=376, MTH=26, PMAX=20;
+
+const CASES={
+  1:{ unit:'試合', verb:'的中', obs:19, wrong:11,
+      claim:'予想はよく当たる',
+      situ:'サッカーの試合の勝敗予想がよく当たるという猫に、30 試合の勝敗を予想させたところ 19 試合で的中しました。',
+      desc:'当てずっぽうで予想したとき、19 試合以上で的中することがどのくらい起こりやすいかを調べます。' },
+  2:{ unit:'杯', verb:'正解', obs:21, wrong:9,
+      claim:'味の違いが分かる',
+      situ:'味の違いが分かるという主張のもとで 30 杯を答えてもらったところ、9 杯で誤った回答、つまり 21 杯で正解しました。',
+      desc:'当てずっぽうで答えたとき、21 杯以上で正解することがどのくらい起こりやすいかを調べます。' }
+};
+let mode=1, C=CASES[1], kVal=19, gVal=1, animId=null, legendKey=null;
+
+function cum(k){ let s=0; for(let v=k;v<=VMAX;v++) s+=FR[v-VMIN]; return s; }
+function terms(k){ const a=[]; for(let v=k;v<=VMAX;v++) a.push(FR[v-VMIN]); return a.join('+'); }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+// 度数は整数なので、確率（百分率）は度数 / 100 で誤差なく表せる
+function pct(k){ return fmt(cum(k)/100); }
+function rel(k){ const c=cum(k); return c<500?'<':(c>500?'>':'='); }
+function rejects(k){ return cum(k)<500; }
+
+function pxb(v){ return mL+(v-VMIN)*BW; }
+function pcx(v){ return pxb(v)+BW/2; }
+function pyf(f){ return BASE-f/FMAX*TH; }
+function mxp(p){ return mL+Math.min(p,PMAX)/PMAX*PW; }
+
+function init(){
+  const spans={'f-k1':'k','f-p5':'5\\ \\%','lbl-k':'k'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\text{確率}=\\dfrac{\\text{表が } k \\text{ 回以上出た度数の合計}}{10000}',document.getElementById('f-prob'),true);
+  tex('\\begin{aligned}&\\text{確率が } 5\\ \\% \\text{ 未満} && \\text{ほとんど起こり得ない} && \\text{仮説を否定する}\\\\[6pt]'+
+      '&\\text{確率が } 5\\ \\% \\text{ 以上} && \\text{十分に起こり得る} && \\text{仮説を否定できない}\\end{aligned}',
+      document.getElementById('f-rule'),true);
+  tex('\\begin{gathered}\\text{30 杯のうち 9 杯で誤った回答だった}\\\\[6pt]'+
+      '\\text{味の違いが分かるという主張は誤りであると判断できるか}\\end{gathered}',
+      document.getElementById('f-problem'),true);
+  tex('\\begin{gathered}\\text{正解した杯数は } 30-9=21\\\\[10pt]'+
+      '\\text{実験の結果から、当てずっぽうで } 21 \\text{ 杯以上正解する確率は}\\\\[4pt]'+
+      '\\dfrac{216}{10000}=2.16\\ \\% < 5\\ \\%\\\\[10pt]'+
+      '\\text{よって仮説は否定され、主張が誤りであるとは判断できない}\\end{gathered}',
+      document.getElementById('result-box'),true);
+  document.getElementById('note-box').innerHTML=
+    '確率が '+T('5\\ \\%')+' 以上で仮説を否定できないときは、当てずっぽうであると決まったわけではありません。'+
+    '当てずっぽうなのかそうでないのかについては判断できない、という意味になります。'+
+    'また、ここでの確率は 10000 回のコイン投げの実験にもとづく値です。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 主張を否定する側の仮説を立てる',
+      formula:'\\text{仮説: 味の違いは分からず、当てずっぽうで答えている}' },
+    { label:'Step 2: 正解した杯数を数える',
+      formula:'30-9=21 \\qquad \\text{30 杯のうち 21 杯で正解}' },
+    { label:'Step 3: 当てずっぽうをコイン投げに置きかえる',
+      formula:'\\text{1 杯につきコイン 1 枚を投げ、表なら正解とみなす}' },
+    { label:'Step 4: 表が 21 回以上出た度数を実験の結果から合計する',
+      formula:'147+53+13+1+2=216' },
+    { label:'Step 5: 確率を求める',
+      formula:'\\dfrac{216}{10000}=0.0216=2.16\\ \\%' },
+    { label:'Step 6: 基準の割合とくらべる',
+      formula:'2.16\\ \\% < 5\\ \\% \\qquad \\text{ほとんど起こり得ない事象}' },
+    { label:'Step 7: 仮説を否定する',
+      formula:'\\text{当てずっぽうという仮説を否定して、味の違いが分かると判断してよい}' },
+    { label:'Step 8: 答えをまとめる',
+      formula:'\\text{味の違いが分かるという主張が誤りであるとは判断できない}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function drawSvg(){
+  const HALO=' paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"';
+  let s='', nums='';
+  // 図に描いた要素の記録。凡例はここから組み立てる
+  const F={lo:0, hi:0, nums:0, kline:false, obs:false, band:false, dot:false, line5:false};
+  s+='<rect x="'+mL+'" y="'+TOP+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  [500,1000,1500].forEach(f=>{
+    s+='<line x1="'+mL+'" y1="'+pyf(f).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+pyf(f).toFixed(2)+'" stroke="#eee"/>';
+    s+='<text x="'+(mL-8)+'" y="'+(pyf(f)+4).toFixed(2)+'" text-anchor="end" font-size="11" fill="#aaa"'+HALO+'>'+f+'</text>';
+  });
+  // 度数の棒。基準 k 以上の棒はオレンジで、その度数を棒の上に書く
+  // （積み上げの途中は、いまの棒の高さに当たる度数を整数に丸めて書く）
+  for(let v=VMIN;v<=VMAX;v++){
+    const f=FR[v-VMIN], h=Math.max(f/FMAX*TH*gVal,f>0?1:0), y=BASE-h;
+    const hi=v>=kVal;
+    if(h<=0) continue;
+    s+='<rect x="'+(pxb(v)+1).toFixed(2)+'" y="'+y.toFixed(2)+'" width="'+(BW-2).toFixed(2)+'" height="'+h.toFixed(2)+
+       '" fill="'+(hi?'var(--c-orange)':'#8fb4f7')+'"/>';
+    if(hi) F.hi++; else F.lo++;
+    const shown=(gVal>=1)?f:Math.round(f*gVal);
+    if(hi && shown>0){
+      nums+='<text x="'+pcx(v).toFixed(2)+'" y="'+(y-5).toFixed(2)+'" text-anchor="middle" font-size="9" fill="#a05a12"'+HALO+'>'+shown+'</text>';
+      F.nums++;
+    }
+  }
+  // 結果の回数の棒（緑のふち）と、軸の下の三角の印
+  const ob=C.obs, oh=Math.max(FR[ob-VMIN]/FMAX*TH*gVal,1);
+  s+='<rect x="'+(pxb(ob)+1).toFixed(2)+'" y="'+(BASE-oh).toFixed(2)+'" width="'+(BW-2).toFixed(2)+'" height="'+oh.toFixed(2)+
+     '" fill="none" stroke="var(--c-green)" stroke-width="2.5"/>';
+  F.obs=true;
+  s+='<polygon points="'+pcx(ob).toFixed(2)+',292 '+(pcx(ob)-6).toFixed(2)+',301 '+(pcx(ob)+6).toFixed(2)+',301" fill="var(--c-green)"/>';
+  // 基準 k の位置（棒の左端）
+  s+='<line x1="'+pxb(kVal).toFixed(2)+'" y1="'+TOP+'" x2="'+pxb(kVal).toFixed(2)+'" y2="'+BASE+'" stroke="var(--c-orange)" stroke-width="2" stroke-dasharray="6 4"/>';
+  F.kline=true;
+  s+='<line x1="'+mL+'" y1="'+BASE+'" x2="'+(mL+PW)+'" y2="'+BASE+'" stroke="#999" stroke-width="1.5"/>';
+  s+=nums;
+  for(let v=VMIN;v<=VMAX;v++)
+    s+='<text x="'+pcx(v).toFixed(2)+'" y="316" text-anchor="middle" font-size="11" fill="#aaa"'+HALO+'>'+v+'</text>';
+  s+='<text x="6" y="18" font-size="11" fill="#999">度数（回）</text>';
+  s+='<text x="'+(mL+PW)+'" y="338" text-anchor="end" font-size="11" fill="#999">表が出た回数（回）</text>';
+  // 確率のものさし
+  const p=cum(kVal)/100;
+  s+='<text x="'+mL+'" y="368" font-size="12" fill="#666">当てずっぽうのとき、表が基準の回数以上になる確率（%）</text>';
+  s+='<rect x="'+mL+'" y="'+MTY+'" width="'+PW+'" height="'+MTH+'" fill="#f4f4f4" stroke="#e3e3e3"/>';
+  s+='<rect x="'+mL+'" y="'+MTY+'" width="'+Math.max(mxp(p)-mL,1).toFixed(2)+'" height="'+MTH+'" fill="var(--c-orange)"/>';
+  // 幅が 1〜2 px しかない帯は見えないので凡例に出さない
+  F.band=(mxp(p)-mL)>=3;
+  s+='<line x1="'+mxp(5).toFixed(2)+'" y1="370" x2="'+mxp(5).toFixed(2)+'" y2="408" stroke="var(--c-red)" stroke-width="2" stroke-dasharray="5 4"/>';
+  F.line5=true;
+  [0,5,10,15,20].forEach(t=>{
+    s+='<text x="'+mxp(t).toFixed(2)+'" y="420" text-anchor="middle" font-size="11" fill="'+(t===5?'var(--c-red)':'#aaa')+'"'+HALO+'>'+t+'</text>';
+  });
+  s+='<circle cx="'+mxp(p).toFixed(2)+'" cy="'+(MTY+MTH/2)+'" r="5" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+  s+='<circle cx="'+mxp(p).toFixed(2)+'" cy="'+(MTY+MTH/2)+'" r="5" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.5">'+
+     '<animate attributeName="r" values="5;11;5" dur="1.8s" repeatCount="indefinite"/>'+
+     '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+  F.dot=true;
+  document.getElementById('graph').innerHTML=s;
+  drawLegend(F);
+}
+
+// 凡例の 1 項目。見本の後ろの文と式は 1 つの span に包む
+function lgItem(sw,body){ return '<span>'+sw+'<span>'+body+'</span></span>'; }
+// 凡例は drawSvg() が描いた要素だけを並べる。中身が変わったときだけ書き直す
+function drawLegend(F){
+  const key=[mode,F.lo>0,F.hi>0,F.nums>0,F.kline,F.obs,F.band,F.dot,F.line5].join('|');
+  if(key===legendKey) return;
+  legendKey=key;
+  let h='';
+  if(F.lo>0) h+=lgItem('<b style="background:#8fb4f7"></b>','10000 回の実験での度数');
+  if(F.hi>0) h+=lgItem('<b style="background:var(--c-orange)"></b>',T('k')+' 回以上の度数'+(F.nums>0?'（棒の上の数字）':''));
+  if(F.kline) h+=lgItem('<i class="dash-o"></i>','基準 '+T('k')+' の位置');
+  if(F.obs) h+=lgItem('<b class="ring"></b><i class="tri"></i>','結果の回数（30 '+C.unit+'のうち '+C.obs+' '+C.unit+'で'+C.verb+'）');
+  if(F.band) h+=lgItem('<b style="background:var(--c-orange)"></b>',T('k')+' 回以上になる確率（ものさしの帯）');
+  if(F.dot) h+=lgItem('<b class="dot"></b>','いまの確率の位置（ものさしの点）');
+  if(F.line5) h+=lgItem('<i class="dash-r"></i>',T('5\\ \\%')+' の基準');
+  document.getElementById('legend').innerHTML=h;
+}
+
+function drawCalc(){
+  const k=kVal, c=cum(k), ok=rejects(k);
+  const same=(k===C.obs)?'（これが今回の結果です）':'';
+  document.getElementById('live-calc').innerHTML=
+    '<div>もし'+C.verb+'が '+T('k = '+k)+' '+C.unit+'だったとすると'+same+'</div>'+
+    '<div style="color:var(--c-orange)">'+T('\\text{度数の合計}='+(k<VMAX?terms(k)+'=':'')+c)+'</div>'+
+    '<div>'+T('\\text{確率}=\\dfrac{'+c+'}{'+NTRY+'}='+pct(k)+'\\ \\% '+rel(k)+' 5\\ \\%')+'</div>'+
+    '<div style="color:'+(ok?'var(--c-green)':'var(--c-red)')+'">'+T('5\\ \\%')+
+      (ok? ' 未満なので、ほとんど起こり得ない事象です。当てずっぽうという仮説を否定して、'+C.claim+'と判断してよいことになります。'
+         : ' 以上なので、十分に起こり得る事象です。当てずっぽうという仮説を否定できず、'+C.claim+'かどうかは判断できません。')+
+    '</div>';
+  const KS=[19,20,21];
+  let r0='<tr><th class="rowhead">'+T('\\text{基準 } k')+'</th>',
+      r1='<tr><th class="rowhead">'+T('k')+' 回以上の度数の合計</th>',
+      r2='<tr><th class="rowhead">確率</th>',
+      r3='<tr><th class="rowhead">'+T('5\\ \\%')+' とのくらべ方</th>',
+      r4='<tr><th class="rowhead">当てずっぽうという仮説</th>';
+  KS.forEach(kk=>{
+    const m=(kk===k)?' class="mark"':'';
+    r0+='<th'+(kk===k?' class="rowhead mark"':' class="rowhead"')+'>'+T(String(kk))+'</th>';
+    r1+='<td'+m+'>'+T(String(cum(kk)))+'</td>';
+    r2+='<td'+m+'>'+T(pct(kk)+'\\ \\%')+'</td>';
+    r3+='<td'+m+'>'+T('5\\ \\%')+(rejects(kk)?' 未満':' 以上')+'</td>';
+    r4+='<td'+m+'>'+(rejects(kk)?'否定できる':'否定できない')+'</td>';
+  });
+  document.getElementById('cmp-table').innerHTML=r0+'</tr>'+r1+'</tr>'+r2+'</tr>'+r3+'</tr>'+r4+'</tr>';
+}
+
+function setK(v){
+  const nk=Math.round(Math.max(KMIN,Math.min(KMAX,v)));
+  const moved=(nk!==kVal);
+  kVal=nk;
+  document.getElementById('k-slider').value=kVal;
+  document.getElementById('k-value').textContent=String(kVal);
+  return moved;
+}
+
+function applyMode(){
+  C=CASES[mode];
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  legendKey=null;
+  document.getElementById('mode-desc').innerHTML=
+    C.situ+C.desc+
+    '基準の回数 '+T('k')+' を動かすと、表が '+T('k')+' 回以上出た度数の合計と、その確率が下に出ます。';
+  gVal=1;
+  setK(C.obs);
+  drawSvg(); drawCalc();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function ease(pr){ return pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2; }
+
+// 棒を 0 から本来の高さまで伸ばす。gVal は表示しない量なので連続値で動かす
+function sweepG(duration){
+  stopAnim();
+  let t0=null; gVal=0; drawSvg();
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    gVal=ease(pr); drawSvg();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+// k は画面に出る整数なので刻みのまま量子化し、値が変わったフレームだけ描き直す
+function sweepK(){
+  stopAnim();
+  const from=kVal, to=(kVal>=(KMIN+KMAX)/2)?KMIN:KMAX;
+  const duration=Math.max(1800,Math.abs(to-from)*420);
+  let t0=null;
+  gVal=1; drawSvg(); drawCalc();
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    const moved=setK(from+(to-from)*ease(pr));
+    if(moved||pr===1){ drawSvg(); drawCalc(); }
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ks=document.getElementById('k-slider');
+  ks.addEventListener('input',()=>{ stopAnim(); gVal=1; setK(parseFloat(ks.value)); drawSvg(); drawCalc(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ stopAnim(); mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ stopAnim(); mode=2; applyMode(); });
+  document.getElementById('anim-g').addEventListener('click',()=>sweepG(2600));
+  document.getElementById('anim-k').addEventListener('click',sweepK);
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  // 指は横に動かすとドラッグ、縦に動かすと画面のスクロール、動かさずに離すとその位置へ
+  let dragging=false, tp=null, lastTouch=0;
+  function toK(cx){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W;
+    return VMIN+Math.floor((sx-mL)/BW);
+  }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
+    if(sx<mL||sx>mL+PW||sy<TOP||sy>BASE) return;
+    stopAnim(); dragging=true; gVal=1;
+    setK(toK(cx)); drawSvg(); drawCalc();
+  }
+  function moveDrag(cx){ if(dragging && setK(toK(cx))){ drawSvg(); drawCalc(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

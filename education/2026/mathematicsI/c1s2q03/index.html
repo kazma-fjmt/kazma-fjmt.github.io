@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>循環小数を分数に直す</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>循環小数を分数に直す</h1>
+  <p class="subtitle">けたを送って小数の部分を重ね、引き算で消してしまう手順を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>分数を小数に直すわり算では、余りが有限個しかないので、いつか余りが 0 になるか、同じ余りがもう一度現れます。だから、整数でない分数は有限小数か循環小数になり、逆に循環小数はかならず分数で表せます。</p>
+  <p>ある数を <span id="f-ten"></span> 倍、<span id="f-hundred"></span> 倍、… とすると、小数点だけが右へずれ、くり返しの並びはそのまま残ります。小数の部分がぴったり同じになる 2 つをつくって差をとると、小数の部分が消えて整数だけが残ります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>あとは残った整数を <span id="f-coef"></span> でわり、約分すれば既約分数になります。</p>
+  <div class="formula-box" id="f-gen"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label for="a-slider">下の段に掛ける数</label>
+    <input type="range" id="a-slider" min="0" max="4" step="1" value="0">
+    <span class="slider-val" id="a-value"></span>
+  </div>
+  <div class="slider-row">
+    <label for="b-slider">上の段に掛ける数</label>
+    <input type="range" id="b-slider" min="1" max="6" step="1" value="2">
+    <span class="slider-val" id="b-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-shift">けたを送る</button>
+    <button class="btn" id="anim-fit">そろう組み合わせ</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 240" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグしても上の段のけた送りが変わります。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="case-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function TP(l,p){return '<span style="white-space:nowrap">'+T(l)+p+'</span>';}
+
+const W=600,XP=310,DW=26,ND=8;
+const Y1=62,Y2=126,YR=152,Y3=190;
+const DARK='#333',GREEN='#28a745',RED='#d9534f',PURPLE='#7b61ff';
+const HALO=' paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"';
+
+const CASES={
+  1:{ P:4,  Q:33,  s:0, L:2,
+      rTex:'0.\\dot{1}\\dot{2}',   decTex:'0.121212\\cdots',   fracTex:'\\dfrac{4}{33}' },
+  2:{ P:11, Q:90,  s:1, L:1,
+      rTex:'0.1\\dot{2}',          decTex:'0.12222\\cdots',    fracTex:'\\dfrac{11}{90}' },
+  3:{ P:137,Q:111, s:0, L:3,
+      rTex:'1.\\dot{2}3\\dot{4}',  decTex:'1.234234\\cdots',   fracTex:'\\dfrac{137}{111}' }
+};
+let mode=1, C=CASES[1], STREAM=[], aVal=0, bVal=2, shiftVal=2, animId=null;
+let USED={}, legendHTML='';
+
+function gcd(a,b){ a=Math.abs(a); b=Math.abs(b); while(b){ const t=a%b; a=b; b=t; } return a; }
+function p10(k){ return Math.round(Math.pow(10,k)); }
+function mulOnly(k){ return k===0?'1':(k===1?'10':'10^{'+k+'}'); }
+function mulTex(k){ return k===0?'r':(k===1?'10r':'10^{'+k+'}r'); }
+function coefTex(b,a){ return '('+mulOnly(b)+'-'+mulOnly(a)+')r'; }
+function buildStream(P,Q,n){
+  const out=[Math.floor(P/Q)];
+  let rem=P%Q;
+  for(let i=0;i<n;i++){ rem*=10; out.push(Math.floor(rem/Q)); rem%=Q; }
+  return out;
+}
+function xp(p){ return XP+(p-0.5)*DW; }
+function txt(x,y,s,c,extra){
+  return '<text x="'+x.toFixed(2)+'" y="'+y+'" text-anchor="middle" font-size="17" fill="'+c+'"'+(extra||'')+HALO+'>'+s+'</text>';
+}
+function labelFO(y,latex){
+  return '<foreignObject x="6" y="'+(y-22)+'" width="92" height="30">'+
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;'+
+    'font-size:14px;white-space:nowrap;color:#555">'+T(latex)+'</div></foreignObject>';
+}
+
+function init(){
+  const spans={'f-ten':'10','f-hundred':'100','f-coef':'A-B'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('Ar-Br=(A-B)r \\qquad (A,\\ B\\ \\text{は}\\ 1,\\ 10,\\ 100,\\ \\cdots\\ \\text{のどれか})', document.getElementById('f-rule'), true);
+  tex('r=\\dfrac{(\\text{整数})}{A-B}', document.getElementById('f-gen'), true);
+  document.getElementById('f-problem').innerHTML=
+    '<div>'+T('\\text{次の循環小数を既約分数で表す}')+'</div>'+
+    '<div style="margin-top:.4rem">'+T('(1)\\ '+CASES[1].rTex+' \\qquad (2)\\ '+CASES[2].rTex+' \\qquad (3)\\ '+CASES[3].rTex)+'</div>';
+  document.getElementById('result-box').innerHTML=
+    '<div>'+T('(1)\\ '+CASES[1].rTex+'='+CASES[1].fracTex+' \\qquad (2)\\ '+CASES[2].rTex+'='+CASES[2].fracTex)+'</div>'+
+    '<div style="margin-top:.5rem">'+T('(3)\\ '+CASES[3].rTex+'='+CASES[3].fracTex)+'</div>';
+  document.getElementById('tab1').innerHTML=T(CASES[1].rTex);
+  document.getElementById('tab2').innerHTML=T(CASES[2].rTex);
+  document.getElementById('tab3').innerHTML=T(CASES[3].rTex);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: くり返す部分の長さを数える',
+      formula:'0.\\dot{1}\\dot{2}\\ \\text{は}\\ 12\\ \\text{の 2 けた}, \\quad 0.1\\dot{2}\\ \\text{は}\\ 2\\ \\text{の 1 けた}, \\quad 1.\\dot{2}3\\dot{4}\\ \\text{は}\\ 234\\ \\text{の 3 けた}' },
+    { label:'Step 2: くり返しが小数第一位から始まるときは、もとの数と比べる',
+      formula:'r=0.\\dot{1}\\dot{2}\\ \\text{とおくと}\\quad 100r=12.121212\\cdots, \\quad r=0.121212\\cdots' },
+    { label:'Step 3: 差をとると小数の部分が消える',
+      formula:'100r-r=99r=12 \\quad\\text{より}\\quad r=\\dfrac{12}{99}=\\dfrac{4}{33}' },
+    { label:'Step 4: くり返さない部分があるときは、そこまで送ってから比べる',
+      formula:'r=0.1\\dot{2}\\ \\text{とおくと}\\quad 100r=12.222\\cdots, \\quad 10r=1.222\\cdots' },
+    { label:'Step 5: 同じように差をとる',
+      formula:'100r-10r=90r=11 \\quad\\text{より}\\quad r=\\dfrac{11}{90}' },
+    { label:'Step 6: くり返しが 3 けたなら、けたを 3 つ送って比べる',
+      formula:'r=1.\\dot{2}3\\dot{4}\\ \\text{とおくと}\\quad 1000r=1234.234234\\cdots, \\quad r=1.234234\\cdots' },
+    { label:'Step 7: 差をとって約分する',
+      formula:'1000r-r=999r=1233 \\quad\\text{より}\\quad r=\\dfrac{1233}{999}=\\dfrac{137}{111}' },
+    { label:'Step 8: 図の上での意味',
+      formula:'\\text{小数の部分がそろった 2 段の差だけが整数になり、その整数が分子になる}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function streamRow(y,shift,cmp,settled){
+  let s='';
+  const jmax=ND+Math.ceil(shift)+1;
+  for(let j=0;j<=jmax;j++){
+    const p=j-shift;
+    if(p<-6.4||p>ND+0.2) continue;
+    let o=1;
+    if(j===0&&STREAM[0]===0&&shift>0.001){ o=Math.max(0,1-shift); if(o<0.05) continue; }
+    let c=DARK;
+    if(settled&&p>0.5){ const pi=Math.round(p); c=(STREAM[j]===STREAM[pi+cmp]?GREEN:RED); USED[c]=true; }
+    s+=txt(xp(p),y,String(STREAM[j]),c,o<1?' opacity="'+o.toFixed(2)+'"':'');
+  }
+  s+='<circle cx="'+XP+'" cy="'+(y+1)+'" r="2.4" fill="'+DARK+'"/>';
+  s+=txt(xp(ND+0.75),y,'…',DARK,'');
+  return s;
+}
+
+function valueRow(y,num,den){
+  const ip=String(Math.floor(num/den));
+  let s='', rem=num%den;
+  for(let i=0;i<ip.length;i++) s+=txt(xp(i-(ip.length-1)),y,ip.charAt(i),rem===0?PURPLE:DARK,'');
+  if(rem===0) USED[PURPLE]=true;
+  if(rem!==0){
+    USED[RED]=true;
+    s+='<circle cx="'+XP+'" cy="'+(y+1)+'" r="2.4" fill="'+RED+'"/>';
+    for(let p=1;p<=ND&&rem!==0;p++){ rem*=10; s+=txt(xp(p),y,String(Math.floor(rem/den)),RED,''); rem%=den; }
+    if(rem!==0) s+=txt(xp(ND+0.75),y,'…',RED,'');
+  }
+  return s;
+}
+
+function draw(){
+  const a=aVal, sh=shiftVal;
+  const settled=Math.abs(sh-Math.round(sh))<1e-6, b=Math.round(sh);
+  const M=p10(b)-p10(a), num=M*C.P, isInt=settled&&(num%C.Q===0);
+  let s='';
+  USED={};
+
+  s+='<rect x="'+(XP+2)+'" y="42" width="'+(ND*DW+16)+'" height="94" rx="8" fill="'+
+     (settled?(isInt?'#e7f6ec':'#fdecea'):'#f4f7ff')+'"/>';
+  if(isInt){
+    s+='<rect x="'+(XP+2)+'" y="42" width="'+(ND*DW+16)+'" height="94" rx="8" fill="none" stroke="'+GREEN+'" stroke-width="2" opacity="0.5">'+
+       '<animate attributeName="opacity" values="0.5;0.12;0.5" dur="2s" repeatCount="indefinite"/></rect>';
+  }
+  s+='<line x1="'+XP+'" y1="38" x2="'+XP+'" y2="206" stroke="#c9d3e8" stroke-width="1.5" stroke-dasharray="5 5"/>';
+
+  s+=labelFO(Y1, settled?mulTex(b):'\\cdots');
+  s+=streamRow(Y1,sh,a,settled);
+  s+=labelFO(Y2, mulTex(a));
+  s+=streamRow(Y2,a,b,settled);
+  s+='<line x1="104" y1="'+(Y2-6)+'" x2="124" y2="'+(Y2-6)+'" stroke="'+DARK+'" stroke-width="2.5"/>';
+  s+='<line x1="100" y1="'+YR+'" x2="556" y2="'+YR+'" stroke="#666" stroke-width="1.5"/>';
+  if(settled) s+=valueRow(Y3,num,C.Q);
+  document.getElementById('graph').innerHTML=s;
+  drawLegend();
+
+  let h='<div>'+T('r = '+C.rTex+' = '+C.decTex)+'</div>';
+  if(!settled){
+    h+='<div style="color:var(--muted)">けたを送っています</div>';
+  }else{
+    let val;
+    if(isInt){ val=String(num/C.Q); }
+    else{
+      let rem=num%C.Q, d='';
+      for(let i=0;i<6&&rem!==0;i++){ rem*=10; d+=String(Math.floor(rem/C.Q)); rem%=C.Q; }
+      val=String(Math.floor(num/C.Q))+'.'+d+(rem===0?'':'\\cdots');
+    }
+    h+='<div>'+T(coefTex(b,a)+' = '+String(M)+'r = '+val)+'</div>';
+    if(isInt){
+      const D=num/C.Q;
+      h+='<div style="color:var(--c-purple)">'+
+         T('r = \\dfrac{'+D+'}{'+M+'}'+((D===C.P&&M===C.Q)?'':' = '+C.fracTex))+'</div>';
+    }else{
+      h+='<div style="color:var(--c-red)">小数の部分がそろわないので、差は整数になりません。</div>';
+    }
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+/* list only the colors that draw() actually put on the figure */
+function drawLegend(){
+  let h='';
+  if(USED[GREEN]) h+='<span><b style="background:'+GREEN+'"></b>上下でそろっている位</span>';
+  if(USED[RED]) h+='<span><b style="background:'+RED+'"></b>そろっていない位</span>';
+  if(USED[PURPLE]) h+='<span><b style="background:'+PURPLE+'"></b>差（整数になれば分子）</span>';
+  h+='<span><i style="background:#c9d3e8"></i>小数点の位置</span>';
+  if(h!==legendHTML){ legendHTML=h; document.getElementById('legend').innerHTML=h; }
+}
+
+function syncUI(){
+  document.getElementById('a-slider').value=aVal;
+  document.getElementById('b-slider').value=bVal;
+  document.getElementById('a-value').innerHTML=T(mulOnly(aVal));
+  document.getElementById('b-value').innerHTML=T(mulOnly(bVal));
+}
+function setA(v){
+  let x=Math.round(Math.max(0,Math.min(4,v)));
+  if(x>=bVal){ bVal=Math.min(6,x+1); if(x>=bVal) x=bVal-1; }
+  aVal=x; shiftVal=bVal; syncUI();
+}
+function setB(v){
+  let x=Math.round(Math.max(1,Math.min(6,v)));
+  if(x<=aVal) aVal=x-1;
+  bVal=x; shiftVal=bVal; syncUI();
+}
+
+function buildTable(){
+  let r1='<tr><th class="rowhead">もとの小数</th>', r2='<tr><th class="rowhead">くり返しの長さ</th>',
+      r3='<tr><th class="rowhead">差をとる式</th>', r4='<tr><th class="rowhead">既約分数</th>';
+  for(let k=1;k<=3;k++){
+    const D=CASES[k], mk=(k===mode?' class="mark"':'');
+    r1+='<td'+mk+'>'+T(D.rTex)+'</td>';
+    r2+='<td'+mk+'>'+String(D.L)+'</td>';
+    r3+='<td'+mk+'>'+T(mulTex(D.s+D.L)+'-'+mulTex(D.s))+'</td>';
+    r4+='<td'+mk+'>'+T(D.fracTex)+'</td>';
+  }
+  document.getElementById('case-table').innerHTML=r1+'</tr>'+r2+'</tr>'+r3+'</tr>'+r4+'</tr>';
+}
+
+function applyMode(){
+  C=CASES[mode];
+  STREAM=buildStream(C.P,C.Q,22);
+  for(let k=1;k<=3;k++) document.getElementById('tab'+k).className='tab'+(k===mode?' active':'');
+  document.getElementById('mode-desc').innerHTML=
+    '2 本のスライダーで、下の段には '+TP(mulOnly(0),'、')+TP(mulOnly(1),'、')+TP(mulOnly(2),'、…、')+
+    '上の段には '+TP(mulOnly(1),'、')+TP(mulOnly(2),'、…')+' のどれを掛けるかを選べます。'+
+    '小数の部分が上下でそろうと、その位が緑になり、差が整数になります。'+
+    'そろわない位が赤のままなら、差には小数が残って分数に直せません。';
+  document.getElementById('note-box').innerHTML=
+    '上下がそろう条件は、下の段のけた送りがくり返さない部分の長さ以上で、しかも上下のけた送りの差が'+
+    'くり返しの長さの倍数になっていることです。条件を満たす組み合わせはいくつもありますが、'+
+    'どれで計算しても約分すれば同じ既約分数 '+T(C.fracTex)+' になります。';
+  buildTable();
+  aVal=C.s; bVal=C.s+C.L; shiftVal=bVal; syncUI();
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function sweep(from,to,duration){
+  stopAnim();
+  let t0=null;
+  shiftVal=from; draw();
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    shiftVal=pr<1?from+(to-from)*e:to;
+    draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const as=document.getElementById('a-slider'), bs=document.getElementById('b-slider');
+  as.addEventListener('input',()=>{ stopAnim(); setA(parseFloat(as.value)); draw(); });
+  bs.addEventListener('input',()=>{ stopAnim(); setB(parseFloat(bs.value)); draw(); });
+  for(let k=1;k<=3;k++){
+    document.getElementById('tab'+k).addEventListener('click',()=>{ stopAnim(); mode=k; applyMode(); });
+  }
+  document.getElementById('anim-shift').addEventListener('click',()=>sweep(aVal,bVal,2200));
+  document.getElementById('anim-fit').addEventListener('click',()=>{
+    stopAnim(); setA(C.s); setB(C.s+C.L); sweep(C.s,C.s+C.L,2400);
+  });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toB(cx){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W;
+    return 1+(sx-150)/350*5;
+  }
+  /* the hint says dragging moves only the upper row, so clamp instead of
+     letting setB() push the lower row's exponent down */
+  function dragB(cx){ setB(Math.max(aVal+1,toB(cx))); }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const sy=(cy-rect.top)/rect.height*240;
+    if(sy>18&&sy<216){ stopAnim(); dragging=true; dragB(cx); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ dragB(cx); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

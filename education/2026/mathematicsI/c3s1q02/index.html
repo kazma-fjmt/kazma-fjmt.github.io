@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>座標平面と象限</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>座標平面と象限</h1>
+  <p class="subtitle">点の座標の符号を見るだけで、その点がどの象限にあるかを見分けられるようにしましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>平面に 2 本の座標軸を定めると、点 <span id="f-P1"></span> の位置は 2 つの実数の組で表せます。この組を点 <span id="f-P2"></span> の座標といい、<span id="f-Pab"></span> と書きます。座標軸の定められた平面を座標平面といいます。</p>
+  <div class="formula-box" id="f-coord"></div>
+  <p>座標平面は座標軸によって 4 つの部分に分かれます。右上から左まわりに、第1象限、第2象限、第3象限、第4象限といいます。どの象限にあるかは、<span id="f-x1"></span> 座標と <span id="f-y1"></span> 座標の符号だけで決まります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <div class="note" id="note-axis"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="play-desc"></p>
+
+  <div class="slider-row">
+    <label><span id="lbl-x"></span> 座標 =</label>
+    <input type="range" id="x-slider" min="-6" max="6" step="0.1" value="3">
+    <span class="slider-val" id="x-value"></span>
+  </div>
+  <div class="slider-row">
+    <label><span id="lbl-y"></span> 座標 =</label>
+    <input type="range" id="y-slider" min="-6" max="6" step="0.1" value="-2">
+    <span class="slider-val" id="y-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-tour">4つの点を順にたどる</button>
+    <button class="btn" id="btn-origin">原点にもどす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 510" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図をドラッグするかタップすると、紫の点がついてきます。紫の点から離れた所を上下になぞると画面がスクロールします。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="sign-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function TP(l,p){return '<span style="white-space:nowrap">'+T(l)+p+'</span>';}
+const tickTex={};
+function tk(v){ const k=String(v); return tickTex[k] || (tickTex[k]=T(k)); }
+function ptList(sep){return ['A','B','C','D'].map(n=>T('\\mathrm{'+n+'}')).join(sep);}
+
+const W=600,H=510,mL=70,mR=70,PW=W-mL-mR;
+const TT=30,TH=460;
+const XMIN=-8,XMAX=8,YMIN=-8,YMAX=8;
+const LIM=6;
+const TINT=[null,'#ffe9e6','#e7f0ff','#e6f6ea','#fff1e0'];
+const PTS=[{n:'A',x:3,y:-2,q:4,dx:12,an:'start'},{n:'B',x:6,y:5,q:1,dx:12,an:'start'},
+           {n:'C',x:-5,y:-1,q:3,dx:-12,an:'end'},{n:'D',x:-3,y:1,q:2,dx:-12,an:'end'}];
+let PX=3, PY=-2, animId=null;
+
+function px(x){ return mL+(x-XMIN)/(XMAX-XMIN)*PW; }
+function py(y){ return TT+TH-(y-YMIN)/(YMAX-YMIN)*TH; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function quad(x,y){ if(x===0||y===0) return 0; return x>0?(y>0?1:4):(y>0?2:3); }
+function rel(v){ return v>0?'>0':(v<0?'<0':''); }
+
+function init(){
+  const spans={'f-P1':'\\mathrm{P}','f-P2':'\\mathrm{P}','f-Pab':'\\mathrm{P}(a,\\ b)',
+               'f-x1':'x','f-y1':'y','lbl-x':'x','lbl-y':'y'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\mathrm{P}(a,\\ b) \\qquad a:\\ x\\text{ 座標},\\quad b:\\ y\\text{ 座標}',
+      document.getElementById('f-coord'), true);
+  tex('\\begin{aligned}\\text{第2象限}&:x<0,\\ y>0 &\\qquad \\text{第1象限}&:x>0,\\ y>0\\\\'+
+      '\\text{第3象限}&:x<0,\\ y<0 &\\qquad \\text{第4象限}&:x>0,\\ y<0\\end{aligned}',
+      document.getElementById('f-rule'), true);
+  tex('\\begin{gathered}\\text{次の点はどの象限にあるか。}\\\\'+
+      '\\mathrm{A}(3,\\ -2),\\quad \\mathrm{B}(6,\\ 5),\\quad \\mathrm{C}(-5,\\ -1),\\quad \\mathrm{D}(-3,\\ 1)\\end{gathered}',
+      document.getElementById('f-problem'), true);
+  tex('\\begin{aligned}\\mathrm{A}(3,\\ -2)&:\\ \\text{第4象限} &\\qquad \\mathrm{B}(6,\\ 5)&:\\ \\text{第1象限}\\\\'+
+      '\\mathrm{C}(-5,\\ -1)&:\\ \\text{第3象限} &\\qquad \\mathrm{D}(-3,\\ 1)&:\\ \\text{第2象限}\\end{aligned}',
+      document.getElementById('result-box'), true);
+  document.getElementById('note-axis').innerHTML=
+    '座標軸上の点は、どの象限にも含まれないものとします。たとえば '+T('(0,\\ 4)')+' や '+TP('(-3,\\ 0)','、')+
+    '原点 '+T('\\mathrm{O}(0,\\ 0)')+' は、どれか 1 つの象限に入ることはありません。';
+  document.getElementById('play-desc').innerHTML=
+    '2 本のスライダーで '+T('x')+' 座標と '+T('y')+' 座標を変えるか、図を直接ドラッグして紫の点を動かしてみましょう。'+
+    '点が入っている象限が紫のわくで囲まれ、下の欄に符号と判定が出ます。'+
+    '点が座標軸の上にのるとわくが消えて、どの象限にも含まれないことがわかります。';
+  document.getElementById('note-box').innerHTML=
+    '「4つの点を順にたどる」をタップすると、紫の点が '+ptList('、')+' の順に動きます。'+
+    '座標軸をまたぐところでは、点が軸の上で少しのあいだ止まり、わくが消えます。'+
+    '象限の境目が座標軸であることを目で確かめられます。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  setP(3,-2);
+  draw();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 象限は 2 つの符号の組み合わせで決まる',
+      formula:'\\begin{aligned}\\text{第2象限}&:x<0,\\ y>0 &\\qquad \\text{第1象限}&:x>0,\\ y>0\\\\'+
+              '\\text{第3象限}&:x<0,\\ y<0 &\\qquad \\text{第4象限}&:x>0,\\ y<0\\end{aligned}' },
+    { label:'Step 2: 点 '+T('\\mathrm{A}')+' の座標の符号を見る', pt:0,
+      formula:'\\mathrm{A}(3,\\ -2)\\ \\text{は}\\ x\\text{ 座標}=3>0,\\ y\\text{ 座標}=-2<0\\ \\text{だから第4象限}' },
+    { label:'Step 3: 点 '+T('\\mathrm{B}')+' の座標の符号を見る', pt:1,
+      formula:'\\mathrm{B}(6,\\ 5)\\ \\text{は}\\ x\\text{ 座標}=6>0,\\ y\\text{ 座標}=5>0\\ \\text{だから第1象限}' },
+    { label:'Step 4: 点 '+T('\\mathrm{C}')+' の座標の符号を見る', pt:2,
+      formula:'\\mathrm{C}(-5,\\ -1)\\ \\text{は}\\ x\\text{ 座標}=-5<0,\\ y\\text{ 座標}=-1<0\\ \\text{だから第3象限}' },
+    { label:'Step 5: 点 '+T('\\mathrm{D}')+' の座標の符号を見る', pt:3,
+      formula:'\\mathrm{D}(-3,\\ 1)\\ \\text{は}\\ x\\text{ 座標}=-3<0,\\ y\\text{ 座標}=1>0\\ \\text{だから第2象限}' },
+    { label:'Step 6: 座標軸の上にある点に気をつける',
+      formula:'(0,\\ 4)\\ \\text{や}\\ (-3,\\ 0)\\ \\text{は座標軸の上にあり、どの象限にも含まれない}' },
+    { label:'Step 7: まとめ（下の図の赤い点 '+ptList('、')+' と色分けした象限で確かめる）',
+      formula:'\\mathrm{A}:\\text{第4象限},\\ \\ \\mathrm{B}:\\text{第1象限},\\ \\ \\mathrm{C}:\\text{第3象限},\\ \\ \\mathrm{D}:\\text{第2象限}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+    // move the purple point of the figure below onto the point this step examines
+    if(steps[c].pt!==undefined){ const p=PTS[steps[c].pt]; stopAnim(); setP(p.x,p.y); draw(); }
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function draw(){
+  const q=quad(PX,PY);
+  const HALO=' paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"';
+  const AXL='font-size:14px;color:#666;display:inline-block;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff';
+  const TKS='height:100%;display:flex;align-items:center;font-size:11px;color:#999;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff;';
+  const HW=PW/2, HH=TH/2;
+  const QR={1:[px(0),py(YMAX)],2:[px(XMIN),py(YMAX)],3:[px(XMIN),py(0)],4:[px(0),py(0)]};
+  let s='';
+
+  s+='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  for(let k=1;k<=4;k++){
+    s+='<rect x="'+QR[k][0]+'" y="'+QR[k][1]+'" width="'+HW+'" height="'+HH+'" fill="'+TINT[k]+'"/>';
+  }
+  for(let i=-7;i<=7;i++){
+    if(i===0) continue;
+    s+='<line x1="'+px(i).toFixed(1)+'" y1="'+TT+'" x2="'+px(i).toFixed(1)+'" y2="'+(TT+TH)+'" stroke="#c9d2df" opacity="0.5"/>';
+    s+='<line x1="'+mL+'" y1="'+py(i).toFixed(1)+'" x2="'+(mL+PW)+'" y2="'+py(i).toFixed(1)+'" stroke="#c9d2df" opacity="0.5"/>';
+  }
+  const hasFrame=q>0;
+  if(hasFrame){
+    s+='<rect x="'+(QR[q][0]+4)+'" y="'+(QR[q][1]+4)+'" width="'+(HW-8)+'" height="'+(HH-8)+'" fill="none" '+
+       'stroke="var(--c-purple)" stroke-width="2.5" stroke-dasharray="11 7" rx="6">'+
+       '<animate attributeName="stroke-dashoffset" values="36;0" dur="1.5s" repeatCount="indefinite"/></rect>';
+  }
+  s+='<line x1="'+mL+'" y1="'+py(0)+'" x2="'+(mL+PW)+'" y2="'+py(0)+'" stroke="#555" stroke-width="1.6"/>';
+  s+='<line x1="'+px(0)+'" y1="'+TT+'" x2="'+px(0)+'" y2="'+(TT+TH)+'" stroke="#555" stroke-width="1.6"/>';
+  s+='<polygon points="'+(mL+PW)+','+py(0)+' '+(mL+PW-10)+','+(py(0)-4.5)+' '+(mL+PW-10)+','+(py(0)+4.5)+'" fill="#555"/>';
+  s+='<polygon points="'+px(0)+','+TT+' '+(px(0)-4.5)+','+(TT+10)+' '+(px(0)+4.5)+','+(TT+10)+'" fill="#555"/>';
+  for(let i=-7;i<=7;i++){
+    if(i===0) continue;
+    s+='<line x1="'+px(i).toFixed(1)+'" y1="'+(py(0)-3)+'" x2="'+px(i).toFixed(1)+'" y2="'+(py(0)+3)+'" stroke="#888"/>';
+    s+='<line x1="'+(px(0)-3)+'" y1="'+py(i).toFixed(1)+'" x2="'+(px(0)+3)+'" y2="'+py(i).toFixed(1)+'" stroke="#888"/>';
+  }
+  // leave out a tick number whose box would run into the ring of the moving point
+  const mx=px(PX), my=py(PY), RING=14;
+  const nearP=(cx,cy,hw,hh)=>Math.abs(cx-mx)<hw+RING&&Math.abs(cy-my)<hh+RING;
+  [-6,-4,-2,2,4,6].forEach(i=>{
+    const lab=tk(i), hw=String(i).length*3.6;
+    if(!nearP(px(i),py(0)+14,hw,6))
+      s+='<foreignObject x="'+(px(i)-22).toFixed(1)+'" y="'+(py(0)+5)+'" width="44" height="18"><div xmlns="http://www.w3.org/1999/xhtml" style="'+TKS+'justify-content:center">'+lab+'</div></foreignObject>';
+    if(!nearP(px(0)-9-hw,py(i),hw,6))
+      s+='<foreignObject x="'+(px(0)-49)+'" y="'+(py(i)-9).toFixed(1)+'" width="40" height="18"><div xmlns="http://www.w3.org/1999/xhtml" style="'+TKS+'justify-content:flex-end">'+lab+'</div></foreignObject>';
+  });
+  const QN=[null,[px(7.6),py(7.3)+4.5,'end'],[px(-7.6),py(7.3)+4.5,'start'],
+                 [px(-7.6),py(-7.3)+4.5,'start'],[px(7.6),py(-7.3)+4.5,'end']];
+  for(let k=1;k<=4;k++){
+    s+='<text x="'+QN[k][0].toFixed(1)+'" y="'+QN[k][1].toFixed(1)+'" text-anchor="'+QN[k][2]+
+       '" font-size="13" fill="#7a8290" font-weight="600"'+HALO+'>第'+k+'象限</text>';
+  }
+  s+='<circle cx="'+mx.toFixed(2)+'" cy="'+my.toFixed(2)+'" r="11" fill="none" stroke="var(--c-purple)" stroke-width="2.5" opacity="0.95">'+
+     '<animate attributeName="opacity" values="1;0.5;1" dur="1.6s" repeatCount="indefinite"/></circle>';
+  s+='<circle cx="'+mx.toFixed(2)+'" cy="'+my.toFixed(2)+'" r="8" fill="var(--c-purple)"/>';
+  PTS.forEach(p=>{
+    const cx=px(p.x), cy=py(p.y);
+    s+='<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="6" fill="var(--c-red)" stroke="#fff" stroke-width="2"/>';
+    s+='<text x="'+(cx+p.dx).toFixed(1)+'" y="'+(cy+5).toFixed(1)+'" text-anchor="'+p.an+
+       '" font-size="15" font-weight="700" fill="var(--c-red)"'+HALO+'>'+p.n+'</text>';
+  });
+  s+='<foreignObject x="'+(px(0)-26)+'" y="'+(py(0)+2)+'" width="26" height="26">'+
+     '<div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('\\mathrm{O}')+'</div></foreignObject>';
+  s+='<foreignObject x="'+(mL+PW+8)+'" y="'+(py(0)-13)+'" width="26" height="26">'+
+     '<div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('x')+'</div></foreignObject>';
+  s+='<foreignObject x="'+(px(0)+3)+'" y="1" width="26" height="26">'+
+     '<div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('y')+'</div></foreignObject>';
+  document.getElementById('graph').innerHTML=s;
+  buildLegend(hasFrame);
+
+  let jd;
+  if(q>0) jd='第'+q+'象限';
+  else if(PX===0&&PY===0) jd='原点（どの象限にも含まれません）';
+  else if(PX===0) jd=T('y')+' 軸上（どの象限にも含まれません）';
+  else jd=T('x')+' 軸上（どの象限にも含まれません）';
+  document.getElementById('live-calc').innerHTML=
+    '<div>'+T('\\mathrm{P}('+fmt(PX)+',\\ '+fmt(PY)+')')+'</div>'+
+    '<div>'+T('x\\text{ 座標}='+fmt(PX)+rel(PX))+'　'+T('y\\text{ 座標}='+fmt(PY)+rel(PY))+'</div>'+
+    '<div style="color:var(--c-purple);font-weight:700">'+jd+'</div>';
+  buildTable(q);
+}
+
+let legendKey=null;
+function buildLegend(hasFrame){
+  const key=hasFrame?'f':'-';
+  if(key===legendKey) return;
+  legendKey=key;
+  // each item: the sample, then the text and formula wrapped in one span so the flex gap stays between sample and text
+  const it=(sw,body)=>'<span>'+sw+'<span>'+body+'</span></span>';
+  const QB=['','#e0cfcc','#ccd6e6','#cbdfd0','#e6d7c2'];
+  let h='';
+  for(let k=1;k<=4;k++) h+=it('<b style="background:'+TINT[k]+';border:1px solid '+QB[k]+'"></b>','第'+k+'象限');
+  h+=it('<b style="background:var(--c-red);border-radius:50%"></b>','調べる 4 つの点 '+T('\\mathrm{A},\\ \\mathrm{B},\\ \\mathrm{C},\\ \\mathrm{D}'))+
+    it('<b style="background:var(--c-purple);border-radius:50%"></b>','動かす点');
+  if(hasFrame) h+=it('<i style="height:0;border-radius:0;border-top:2.5px dashed var(--c-purple)"></i>','いま点がある象限のわく');
+  document.getElementById('legend').innerHTML=h;
+}
+
+function buildTable(q){
+  const rows=[[1,'x>0','y>0'],[2,'x<0','y>0'],[3,'x<0','y<0'],[4,'x>0','y<0']];
+  let h='<tr><th class="rowhead">象限</th><th>'+T('x')+' 座標の符号</th><th>'+T('y')+' 座標の符号</th></tr>';
+  rows.forEach(r=>{
+    const m=(r[0]===q)?' class="mark"':'';
+    h+='<tr><th class="rowhead">第'+r[0]+'象限</th><td'+m+'>'+T(r[1])+'</td><td'+m+'>'+T(r[2])+'</td></tr>';
+  });
+  document.getElementById('sign-table').innerHTML=h;
+}
+
+function setP(x,y){
+  let nx=Math.round(Math.max(-LIM,Math.min(LIM,x))*10)/10;
+  let ny=Math.round(Math.max(-LIM,Math.min(LIM,y))*10)/10;
+  if(nx===0) nx=0;
+  if(ny===0) ny=0;
+  const moved=(nx!==PX)||(ny!==PY);
+  PX=nx; PY=ny;
+  document.getElementById('x-slider').value=PX;
+  document.getElementById('y-slider').value=PY;
+  document.getElementById('x-value').innerHTML=T(fmt(PX));
+  document.getElementById('y-value').innerHTML=T(fmt(PY));
+  return moved;
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function tour(){
+  stopAnim();
+  const seq=PTS.map(p=>[p.x,p.y]);
+  let leg=0;
+  setP(seq[0][0],seq[0][1]); draw();
+  function startLeg(){
+    const a=seq[leg], b=seq[leg+1];
+    const d=Math.sqrt((b[0]-a[0])*(b[0]-a[0])+(b[1]-a[1])*(b[1]-a[1]));
+    const dur=420+d*170, total=dur+560;
+    // A crossing of a coordinate axis lasts only about one frame if we just sample
+    // the easing curve, so pin the exact crossing progress and hold the point there.
+    const cross=[];
+    for(let k=0;k<2;k++){
+      if((a[k]<0&&b[k]>0)||(a[k]>0&&b[k]<0)) cross.push(-a[k]/(b[k]-a[k]));
+    }
+    cross.sort((u,v)=>u-v);
+    let t0=null, ci=0, pause=0, holdFrom=0, holdEnd=0;
+    function frame(ts){
+      if(t0===null) t0=ts;
+      if(holdEnd){
+        if(ts<holdEnd){ animId=requestAnimationFrame(frame); return; }
+        pause+=ts-holdFrom; holdEnd=0;
+      }
+      const el=ts-t0-pause, pr=Math.min(el/total,1), lp=Math.min(el/dur,1);
+      let e=lp<0.5?2*lp*lp:1-Math.pow(-2*lp+2,2)/2;
+      if(ci<cross.length&&e>=cross[ci]){ e=cross[ci]; ci++; holdFrom=ts; holdEnd=ts+420; }
+      const moved=setP(a[0]+(b[0]-a[0])*e, a[1]+(b[1]-a[1])*e);
+      if(moved||lp===1) draw();
+      if(pr<1){ animId=requestAnimationFrame(frame); return; }
+      leg++;
+      animId = leg<seq.length-1 ? requestAnimationFrame(startLeg) : null;
+    }
+    animId=requestAnimationFrame(frame);
+  }
+  startLeg();
+}
+
+function setupControls(){
+  const xs=document.getElementById('x-slider'), ys=document.getElementById('y-slider');
+  xs.addEventListener('input',()=>{ stopAnim(); setP(parseFloat(xs.value),PY); draw(); });
+  ys.addEventListener('input',()=>{ stopAnim(); setP(PX,parseFloat(ys.value)); draw(); });
+  document.getElementById('anim-tour').addEventListener('click',tour);
+  document.getElementById('btn-origin').addEventListener('click',()=>{ stopAnim(); setP(0,0); draw(); });
+}
+
+// anywhere in the plane the point jumps to the finger. Touch: near the point it is grabbed at once;
+// elsewhere the first movement decides (sideways drags, up/down scrolls the screen, a tap puts the point there)
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0, tp=null;
+  const GRAB=36;
+  function toX(cx){
+    const rect=svg.getBoundingClientRect();
+    return XMIN+((cx-rect.left)/rect.width*W-mL)/PW*(XMAX-XMIN);
+  }
+  function toY(cy){
+    const rect=svg.getBoundingClientRect();
+    return YMIN+(TT+TH-(cy-rect.top)/rect.height*H)/TH*(YMAX-YMIN);
+  }
+  function startDrag(cx,cy){ stopAnim(); dragging=true; setP(toX(cx),toY(cy)); draw(); }
+  function moveDrag(cx,cy){ if(dragging){ setP(toX(cx),toY(cy)); draw(); } }
+  function endDrag(){ dragging=false; }
+  function nearPt(cx,cy){
+    const rect=svg.getBoundingClientRect(), k=rect.width/W;
+    return Math.hypot(cx-rect.left-px(PX)*k, cy-rect.top-py(PY)*k)<=GRAB;
+  }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e=>{
+    lastTouch=Date.now(); tp=null; endDrag();
+    if(e.touches.length!==1) return;
+    const t=e.touches[0];
+    if(nearPt(t.clientX,t.clientY)){ startDrag(t.clientX,t.clientY); if(e.cancelable) e.preventDefault(); return; }
+    tp={x:t.clientX, y:t.clientY, dir:''};
+  }, {passive:false});
+  wrap.addEventListener('touchmove', e=>{
+    const t=e.touches[0];
+    if(tp&&!tp.dir){ const dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(Math.abs(dx)<6&&Math.abs(dy)<6) return;
+      tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>数直線と点の座標</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .formula-box > div { margin: .3rem 0; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.75rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>数直線と点の座標</h1>
+  <p class="subtitle">原点と単位の長さを決めると、実数はすべて直線上の点として表せます。座標から点の位置を作る手順を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>直線上に点 <span data-tex="\mathrm{O}"></span> をとり、<span data-tex="\mathrm{O}"></span> と異なる点 <span data-tex="\mathrm{E}"></span> をとります。線分 <span data-tex="\mathrm{OE}"></span> の長さを <span id="f-one"></span> として、直線上の点に実数を対応させたものを数直線、点 <span data-tex="\mathrm{O}"></span> を原点といいます。</p>
+  <p>数直線上の点 <span data-tex="\mathrm{A}"></span> に対応する実数 <span id="f-a"></span> を点 <span data-tex="\mathrm{A}"></span> の座標といい、座標が <span id="f-a2"></span> である点 <span data-tex="\mathrm{A}"></span> を次のように書きます。</p>
+  <div class="formula-box" id="f-def"></div>
+  <p>実数 <span id="f-a3"></span> に対して、<span id="f-a4"></span> を座標とする点はただ 1 つに定まります。逆に、数直線上の点はすべて実数の座標をもちます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+    <button class="tab" id="tab4"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>座標 <span id="lbl-v"></span> =</label>
+    <input type="range" id="p-slider" min="-4" max="4" step="0.05" value="2">
+    <span class="slider-val" id="p-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-measure">原点から測る</button>
+    <button class="btn" id="anim-tour">3 点を順に</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="line" viewBox="0 0 600 250" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグしても点を動かせます。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="set-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=250,ML=40,MR=40,AY=150,ARY=100;
+const XMIN=-4.6,XMAX=4.6;
+const OX=(ML+(W-MR))/2, SC=(W-ML-MR)/(XMAX-XMIN);
+const MODES=[
+  {L:'A',v:2,d:'点 {A} の座標は正の数です。原点から右へ、単位の長さ 2 個分だけ進んだ位置にあります。'},
+  {L:'B',v:-3,d:'点 {B} の座標は負の数です。原点から左へ、単位の長さ 3 個分だけ戻った位置にあります。'},
+  {L:'C',v:1.25,d:'点 {C} の座標は整数ではありません。単位の長さを 4 等分した目盛りを使って位置を決めます。'},
+  {L:'P',v:null,d:'スライダーを動かすか、図を横にドラッグして、座標と点の位置の対応を確かめましょう。'}
+];
+let v=2, mode=0, animId=null, timerId=null, dragging=false, vShown=null;
+
+function px(x){ return OX+x*SC; }
+function fmt(x){
+  if(Math.abs(x)<5e-13) x=0;
+  let s=x.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+// SVG tick labels use the same minus sign as KaTeX
+function fmtM(x){ return fmt(x).replace('-','\u2212'); }
+function descHtml(d){ return d.replace(/\{([A-Z])\}/g,function(m,c){ return T('\\mathrm{'+c+'}'); }); }
+// a short KaTeX label inside the SVG, centred on (cx, top+h/2) with a white halo
+function foLabel(cx,top,w,h,tx,style){
+  return '<foreignObject x="'+(cx-w/2).toFixed(1)+'" y="'+top+'" width="'+w+'" height="'+h+'">'+
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;'+style+'">'+
+    '<span style="display:inline-block;background:#fff;border-radius:3px;padding:0 2px;line-height:1.1">'+T(tx)+'</span></div></foreignObject>';
+}
+function gcd(a,b){ return b===0?a:gcd(b,a%b); }
+function fracTex(x){
+  let n=Math.round(x*20), d=20;
+  const g=gcd(Math.abs(n),d)||1;
+  n=n/g; d=d/g;
+  if(d===1) return String(n);
+  return (n<0?'-':'')+'\\dfrac{'+Math.abs(n)+'}{'+d+'}';
+}
+function pointTex(L,x){
+  const f=fracTex(x);
+  return f.indexOf('dfrac')>=0 ? '\\mathrm{'+L+'}\\!\\left('+f+'\\right)' : '\\mathrm{'+L+'}('+f+')';
+}
+function isInt(x){ return Math.abs(x-Math.round(x))<1e-9; }
+
+function setV(x){
+  v=Math.round(Math.max(-4,Math.min(4,x))*20)/20;
+  if(Math.abs(v)<1e-9) v=0;
+  document.getElementById('p-slider').value=String(v);
+  if(v!==vShown){ vShown=v; document.getElementById('p-value').innerHTML=T(fmt(v)); }
+}
+function setMode(i){
+  mode=i;
+  const tabs=document.querySelectorAll('.tabs .tab');
+  tabs.forEach((b,k)=>b.classList.toggle('active',k===i));
+  document.getElementById('mode-desc').innerHTML=descHtml(MODES[i].d);
+}
+
+function draw(){
+  const L=MODES[mode].L, X=px(v);
+  let sh='', tx='', hasQ=false;
+  if(!isInt(v)){
+    const k=Math.floor(v), q=(v-k)*4;
+    sh+='<line x1="'+px(k).toFixed(1)+'" y1="'+AY+'" x2="'+px(k+1).toFixed(1)+'" y2="'+AY+'" stroke="var(--c-orange)" stroke-width="10" opacity="0.18"/>';
+    // only draw the quarter marks when the point really sits on one of them
+    if(Math.abs(q-Math.round(q))<1e-9){
+      hasQ=true;
+      for(let j=1;j<=3;j++){
+        const QX=px(k+j/4).toFixed(1);
+        sh+='<line x1="'+QX+'" y1="'+(AY-8)+'" x2="'+QX+'" y2="'+(AY+8)+'" stroke="var(--c-orange)" stroke-width="1.8"/>';
+      }
+    }
+  }
+  sh+='<line x1="'+ML+'" y1="'+AY+'" x2="'+(W-MR)+'" y2="'+AY+'" stroke="#555" stroke-width="2"/>';
+  sh+='<path d="M '+(W-MR+8)+' '+AY+' L '+(W-MR-4)+' '+(AY-5)+' L '+(W-MR-4)+' '+(AY+5)+' Z" fill="#555"/>';
+  sh+='<path d="M '+(ML-8)+' '+AY+' L '+(ML+4)+' '+(AY-5)+' L '+(ML+4)+' '+(AY+5)+' Z" fill="#555"/>';
+  for(let k=-4;k<=4;k++){
+    const TX=px(k).toFixed(1);
+    sh+='<line x1="'+TX+'" y1="'+(AY-9)+'" x2="'+TX+'" y2="'+(AY+9)+'" stroke="'+(k===0?'#555':'#999')+'" stroke-width="'+(k===0?2:1.2)+'"/>';
+  }
+  sh+='<line x1="'+px(0)+'" y1="196" x2="'+px(1).toFixed(1)+'" y2="196" stroke="var(--c-green)" stroke-width="2.5"/>';
+  sh+='<line x1="'+px(0)+'" y1="189" x2="'+px(0)+'" y2="203" stroke="var(--c-green)" stroke-width="2.5"/>';
+  sh+='<line x1="'+px(1).toFixed(1)+'" y1="189" x2="'+px(1).toFixed(1)+'" y2="203" stroke="var(--c-green)" stroke-width="2.5"/>';
+  sh+='<circle cx="'+px(1).toFixed(1)+'" cy="'+AY+'" r="5" fill="#fff" stroke="var(--c-green)" stroke-width="2.5"/>';
+  if(Math.abs(v)>1e-9){
+    const dir=v>0?1:-1, X0=px(0), len=Math.abs(X-X0);
+    // keep the head inside the arrow so a short arrow never sticks out past the origin
+    const hd=Math.min(12,len), hh=5*hd/12, tl=hd*7/12;
+    sh+='<line x1="'+X0+'" y1="'+ARY+'" x2="'+(X-dir*tl).toFixed(1)+'" y2="'+ARY+'" stroke="var(--c-blue)" stroke-width="3"/>';
+    sh+='<path d="M '+X.toFixed(1)+' '+ARY+' L '+(X-dir*hd).toFixed(1)+' '+(ARY-hh).toFixed(1)+' L '+(X-dir*hd).toFixed(1)+' '+(ARY+hh).toFixed(1)+' Z" fill="var(--c-blue)"/>';
+    sh+='<line x1="'+X.toFixed(1)+'" y1="'+(ARY+6)+'" x2="'+X.toFixed(1)+'" y2="116" stroke="var(--c-blue)" stroke-width="1" stroke-dasharray="4 4"/>';
+  }
+  sh+='<circle cx="'+X.toFixed(1)+'" cy="'+AY+'" r="8" fill="var(--c-purple)" stroke="#fff" stroke-width="2.5"/>';
+  sh+='<circle cx="'+X.toFixed(1)+'" cy="'+AY+'" r="8" fill="none" stroke="var(--c-purple)" stroke-width="2.5"><animate attributeName="r" values="8;15;8" dur="1.5s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0;0.9" dur="1.5s" repeatCount="indefinite"/></circle>';
+
+  for(let k=-4;k<=4;k++){
+    if(k===0) continue;
+    tx+='<text x="'+px(k).toFixed(1)+'" y="174" text-anchor="middle" font-size="12" fill="#999" stroke="#fff" stroke-width="3" paint-order="stroke">'+fmtM(k)+'</text>';
+  }
+  tx+=foLabel(px(0),161,30,22,'\\mathrm{O}','font-size:11.5px;color:#555');
+  tx+='<text x="'+px(0.5).toFixed(1)+'" y="217" text-anchor="middle" font-size="13" font-weight="700" fill="var(--c-green)" stroke="#fff" stroke-width="3" paint-order="stroke">1</text>';
+  if(Math.abs(v-1)>0.3){
+    tx+=foLabel(px(1),116,30,22,'\\mathrm{E}','font-size:12px;color:var(--c-green)');
+  }
+  tx+=foLabel(X,113,34,26,'\\mathbf{'+L+'}','font-size:14px;color:var(--c-purple)');
+  document.getElementById('line').innerHTML=sh+tx;
+  // the legend lists only the marks that are in the figure right now
+  let lg='<span><i style="background:var(--c-purple)"></i><span>座標 '+T('a')+' を表す点</span></span>'+
+    '<span><i style="background:var(--c-green)"></i><span>単位の長さ '+T('\\mathrm{OE}=1')+'</span></span>';
+  if(!isInt(v)) lg+='<span><i style="background:var(--c-orange)"></i><span>'+(hasQ?'点のある区間と、'+T('4')+' 等分した目盛り':'点のある区間')+'</span></span>';
+  if(Math.abs(v)>1e-9) lg+='<span><i style="background:var(--c-blue)"></i><span>原点からの向きと大きさ</span></span>';
+  document.getElementById('legend').innerHTML=lg;
+  live();
+}
+
+function live(){
+  const L=MODES[mode].L;
+  let h='<div>'+T(pointTex(L,v))+'</div>';
+  if(v===0){
+    h+='<div>座標が '+T('0')+' の点は原点 '+T('\\mathrm{O}')+' と重なります。</div>';
+  }else{
+    h+='<div>原点から'+(v>0?'右':'左')+'へ、単位の長さ '+T(fracTex(Math.abs(v)))+' 個分だけ進んだ点</div>';
+  }
+  if(!isInt(v)){
+    const k=Math.floor(v), m=(v-k)*4;
+    if(Math.abs(m-Math.round(m))<1e-9){
+      h+='<div>'+T(String(k))+' と '+T(String(k+1))+' の間を '+T('4')+' 等分した、'+Math.round(m)+' つ目の目盛り</div>';
+    }else{
+      h+='<div>'+T(String(k))+' と '+T(String(k+1))+' の間にある点</div>';
+    }
+  }
+  document.getElementById('live-calc').innerHTML=h;
+  const nat=isInt(v)&&v>=1, itg=isInt(v);
+  const cell=function(b){ return b?'<td class="mark">入る</td>':'<td>入らない</td>'; };
+  document.getElementById('set-table').innerHTML=
+    '<tr><th>数の範囲</th><th>自然数</th><th>整数</th><th>有理数</th><th>実数</th></tr>'+
+    '<tr><td class="rowhead">この座標</td>'+cell(nat)+cell(itg)+cell(true)+cell(true)+'</tr>';
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label: 'Step 1: 原点と単位の長さを決める',
+      formula: '\\text{直線上に }\\mathrm{O}\\text{ と }\\mathrm{E}\\text{ をとり、線分 }\\mathrm{OE}\\text{ の長さを }1\\text{ とする}' },
+    { label: 'Step 2: 向きを決める',
+      formula: '\\text{右へ }1\\text{ 進むと座標は }{+1},\\qquad \\text{左へ }1\\text{ 進むと座標は }{-1}' },
+    { label: 'Step 3: 座標が 2 の点をとる',
+      formula: '2>0\\ \\text{だから、原点から右へ単位の長さ }2\\text{ 個分の点が }\\mathrm{A}(2)' },
+    { label: 'Step 4: 座標が負の数の点をとる',
+      formula: '-3<0\\ \\text{だから、原点から左へ単位の長さ }3\\text{ 個分の点が }\\mathrm{B}(-3)' },
+    { label: 'Step 5: 整数でない座標は整数部分と分数部分に分ける',
+      formula: '\\dfrac{5}{4}=1+\\dfrac{1}{4}\\ \\text{だから、}1\\text{ の右へさらに }\\dfrac{1}{4}\\text{ 進む}' },
+    { label: 'Step 6: 単位の長さを 4 等分して読む',
+      formula: '1\\text{ と }2\\text{ の間を }4\\text{ 等分し、その }1\\text{ つ目の目盛りが }\\mathrm{C}\\!\\left(\\dfrac{5}{4}\\right)' },
+    { label: 'Step 7: 図の上での意味',
+      formula: '\\text{3 点はどれも数直線上にただ }1\\text{ つに定まり、座標の大小の順に左から並ぶ}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function stopAnim(){
+  if(animId){ cancelAnimationFrame(animId); animId=null; }
+  if(timerId){ clearTimeout(timerId); timerId=null; }
+}
+function sweep(from,to,dur,done){
+  stopAnim();
+  let t0=null;
+  setV(from); draw();
+  function frame(ts){
+    if(!t0) t0=ts;
+    const p=Math.min((ts-t0)/dur,1);
+    const e=p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+    setV(from+(to-from)*e); draw();
+    if(p<1){ animId=requestAnimationFrame(frame); }
+    else { animId=null; if(done) timerId=setTimeout(done,450); }
+  }
+  animId=requestAnimationFrame(frame);
+}
+function tour(){
+  stopAnim();
+  let i=0;
+  function step(){
+    if(i>=3) return;
+    const m=MODES[i];
+    setMode(i); i++;
+    sweep(0,m.v,1500,step);
+  }
+  step();
+}
+
+function setupControls(){
+  const sl=document.getElementById('p-slider');
+  sl.addEventListener('input',()=>{
+    stopAnim();
+    setMode(3);
+    setV(parseFloat(sl.value)); draw();
+  });
+  document.getElementById('anim-measure').addEventListener('click',()=>{
+    if(v===0){
+      // nothing to measure at the origin: say so instead of a silent no-op
+      stopAnim();
+      document.getElementById('mode-desc').innerHTML='いまの点は原点 '+T('\\mathrm{O}')+' にあり、原点から測る長さは '+T('0')+' です。スライダーや図のドラッグで点を動かしてから測りましょう。';
+      return;
+    }
+    sweep(0,v,1800);
+  });
+  document.getElementById('anim-tour').addEventListener('click',tour);
+  document.querySelectorAll('.tabs .tab').forEach((b,i)=>b.addEventListener('click',()=>{
+    stopAnim(); setMode(i);
+    if(MODES[i].v!==null) setV(MODES[i].v);
+    draw();
+  }));
+}
+
+function setupDrag(){
+  const wrap=document.getElementById('svg-wrap');
+  function toX(cx){
+    const r=wrap.getBoundingClientRect();
+    return ((cx-r.left)/r.width*W-OX)/SC;
+  }
+  function inBand(cy){
+    const r=wrap.getBoundingClientRect();
+    const sy=(cy-r.top)/r.height*H;
+    return sy>55 && sy<215;
+  }
+  function startDrag(cx,cy){
+    if(!inBand(cy)) return;
+    stopAnim();
+    setMode(3);
+    dragging=true; setV(toX(cx)); draw();
+  }
+  function moveDrag(cx){ if(dragging){ setV(toX(cx)); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup',endDrag);
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+function init(){
+  const spans={'f-one':'1','f-a':'a','f-a2':'a','f-a3':'a','f-a4':'a','lbl-v':'a'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  document.querySelectorAll('[data-tex]').forEach(function(el){ el.innerHTML=T(el.getAttribute('data-tex')); });
+  tex('\\mathrm{A}(a)',document.getElementById('f-def'),true);
+  tex('\\text{数直線上に }\\mathrm{A}(2),\\ \\mathrm{B}(-3),\\ \\mathrm{C}\\!\\left(\\dfrac{5}{4}\\right)\\text{ の }3\\text{ 点をとる}',
+      document.getElementById('f-problem'),true);
+  document.getElementById('tab1').innerHTML=T('\\mathrm{A}(2)');
+  document.getElementById('tab2').innerHTML=T('\\mathrm{B}(-3)');
+  document.getElementById('tab3').innerHTML=T('\\mathrm{C}\\!\\left(\\tfrac{5}{4}\\right)');
+  document.getElementById('tab4').textContent='自由に動かす';
+  document.getElementById('note-box').innerHTML=
+    '目盛りの間にも点はあります。'+T('\\sqrt{2}=1.41\\cdots')+' のような無理数も、数直線上のただ '+T('1')+' 点に対応します。';
+  document.getElementById('result-box').innerHTML=
+    '<div>'+T('\\mathrm{A}(2):\\ \\text{原点から右へ、単位の長さ }2\\text{ 個分の点}')+'</div>'+
+    '<div>'+T('\\mathrm{B}(-3):\\ \\text{原点から左へ、単位の長さ }3\\text{ 個分の点}')+'</div>'+
+    '<div>'+T('\\mathrm{C}\\!\\left(\\dfrac{5}{4}\\right):\\ 1\\text{ と }2\\text{ の間を }4\\text{ 等分した }1\\text{ つ目の目盛りの点}')+'</div>';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  setMode(0); setV(2); draw();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

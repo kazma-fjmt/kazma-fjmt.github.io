@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>絶対値を含む方程式</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; align-content: flex-start; margin: .5rem 0 0; font-size: .88rem; min-height: 5.6rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>絶対値を含む方程式</h1>
+  <p class="subtitle">絶対値を数直線の上の距離としてとらえ、距離がちょうど決まった値になる点を探しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>実数 <span id="f-x0"></span> の絶対値 <span id="f-ax"></span> は、数直線の上で原点からその数までの距離を表します。距離が決まった正の値になる点は、原点の右と左に 1 つずつあります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>絶対値記号の中に式が入っていても同じです。中身をひとかたまりの数とみて、その値が正のほうと負のほうの 2 通りを考えます。</p>
+  <div class="formula-box" id="f-step"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label><span id="lbl-x"></span> =</label>
+    <input type="range" id="x-slider" min="-6" max="10" step="0.1" value="0">
+    <span class="slider-val" id="x-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-left">左の解へ</button>
+    <button class="btn primary" id="anim-right">右の解へ</button>
+    <button class="btn" id="anim-all">全体を見わたす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 234" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグしても <span id="f-x2"></span> が動きます。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="case-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=234,mL=46,mR=66,PW=W-mL-mR;
+const Y1=70,Y2=190;
+
+const CASES={
+  1:{ inner:'x-2', f:x=>x-2, a:4, zero:2, zt:'2', sols:[-2,6],
+      XMIN:-6, XMAX:10, XT:2, TT:2, step:0.1,
+      eqTex:'\\left|x-2\\right|=4',
+      br:[['x-2=4','x=2+4=6'],['x-2=-4','x=2-4=-2']],
+      extra:()=>'中身 '+T('x-2')+' は '+T('x')+' より 2 だけ小さい数なので、下の点は上の点と同じ向きに動きます。' },
+  2:{ inner:'x+7', f:x=>x+7, a:4, zero:-7, zt:'-7', sols:[-11,-3],
+      XMIN:-15, XMAX:1, XT:2, TT:2, step:0.1,
+      eqTex:'\\left|x+7\\right|=4',
+      br:[['x+7=4','x=-7+4=-3'],['x+7=-4','x=-7-4=-11']],
+      extra:()=>'中身 '+T('x+7')+' は '+T('x')+' より 7 だけ大きい数なので、下の点は上の点と同じ向きに動きます。' },
+  3:{ inner:'5-2x', f:x=>5-2*x, a:1, zero:2.5, zt:'\\tfrac{5}{2}', sols:[2,3],
+      XMIN:1, XMAX:4, XT:0.5, TT:1, step:0.05,
+      eqTex:'\\left|5-2x\\right|=1',
+      br:[['5-2x=1','x=2'],['5-2x=-1','x=3']],
+      extra:()=>'中身 '+T('5-2x')+' は '+T('x')+' が増えると減るので、下の点は上の点と逆向きに動きます。上下で 1 目盛りが表す大きさもちがい、上は 0.5、下は 1 です。' }
+};
+let mode=1, C=CASES[1], xVal=0, animId=null;
+let F={}, legendKey=null, xValShown=null; /* F: what draw() actually put on the figure; the legend is built from it */
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function fmtM(v){ return fmt(v).replace(/^-/,'\u2212'); }
+function rnd(v){ let r=Math.round(v*1000)/1000; if(Math.abs(r)<5e-13) r=0; return r; }
+function tmin(){ return Math.min(C.f(C.XMIN),C.f(C.XMAX)); }
+function tmax(){ return Math.max(C.f(C.XMIN),C.f(C.XMAX)); }
+function px(x){ return mL+(x-C.XMIN)/(C.XMAX-C.XMIN)*PW; }
+function qx(t){ const lo=tmin(),hi=tmax(); return mL+(t-lo)/(hi-lo)*PW; }
+function tickList(lo,hi,st){ const out=[],n=Math.round((hi-lo)/st); for(let i=0;i<=n;i++) out.push(rnd(lo+i*st)); return out; }
+
+function init(){
+  const spans={'f-x0':'x','f-ax':'\\left|x\\right|','f-x2':'x','lbl-x':'x'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('a>0 \\ \\text{ のとき } \\ \\left|x\\right|=a \\ \\text{ の解は } \\ x=\\pm a', document.getElementById('f-rule'), true);
+  tex('\\left|\\,\\text{中身}\\,\\right|=a \\quad\\Longrightarrow\\quad \\text{中身}=a \\ \\text{ または } \\ \\text{中身}=-a', document.getElementById('f-step'), true);
+  tex('\\text{(1)}\\ \\left|x-2\\right|=4 \\qquad \\text{(2)}\\ \\left|x+7\\right|=4 \\qquad \\text{(3)}\\ \\left|5-2x\\right|=1', document.getElementById('f-problem'), true);
+  tex('\\begin{aligned}\\text{(1)}\\ \\ &x=6,\\ -2 \\\\ \\text{(2)}\\ \\ &x=-3,\\ -11 \\\\ \\text{(3)}\\ \\ &x=2,\\ 3\\end{aligned}', document.getElementById('result-box'), true);
+  document.getElementById('tab1').innerHTML=T(CASES[1].eqTex);
+  document.getElementById('tab2').innerHTML=T(CASES[2].eqTex);
+  document.getElementById('tab3').innerHTML=T(CASES[3].eqTex);
+  document.getElementById('note-box').innerHTML=
+    '右辺が 0 より大きいときだけ解が 2 つあります。'+T('\\left|x\\right|=0')+' の解は '+T('x=0')+' の 1 つだけ、'+
+    T('\\left|x\\right|=-2')+' のように右辺が負のときは解がありません。距離は負にならないからです。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 絶対値は数直線の上の距離',
+      formula:'\\left|x\\right| \\ \\text{ は原点から } x \\ \\text{ までの距離}' },
+    { label:'Step 2: 距離が決まった値になる点は 2 つ',
+      formula:'a>0 \\ \\text{ のとき } \\ \\left|x\\right|=a \\ \\text{ の解は } \\ x=a \\ \\text{ と } \\ x=-a' },
+    { label:'Step 3: 絶対値の中身をひとかたまりとみる',
+      formula:'\\left|\\,\\text{中身}\\,\\right|=a \\quad\\Longrightarrow\\quad \\text{中身}=a \\ \\text{ または } \\ \\text{中身}=-a' },
+    { label:'Step 4: 1 つ目は中身を取り出して 2 通りに分ける',
+      formula:'\\left|x-2\\right|=4 \\quad\\Longrightarrow\\quad x-2=4 \\ \\text{ または } \\ x-2=-4' },
+    { label:'Step 5: 1 つ目の解を求める',
+      formula:'x=2+4=6, \\qquad x=2-4=-2' },
+    { label:'Step 6: 2 つ目も同じ手順で解く',
+      formula:'\\left|x+7\\right|=4 \\ \\Longrightarrow \\ x+7=\\pm 4 \\ \\Longrightarrow \\ x=-3, \\ x=-11' },
+    { label:'Step 7: 3 つ目は中身の係数に気をつける',
+      formula:'\\left|5-2x\\right|=1 \\ \\Longrightarrow \\ 5-2x=\\pm 1 \\ \\Longrightarrow \\ x=2, \\ x=3' },
+    { label:'Step 8: 数直線の上での意味',
+      formula:'\\left|5-2x\\right|=2\\left|x-\\dfrac{5}{2}\\right| \\ \\text{ なので } \\ \\dfrac{5}{2} \\ \\text{ から距離 } \\ \\dfrac{1}{2} \\ \\text{ の点}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function axis(y){
+  let s='<line x1="'+(mL-12)+'" y1="'+y+'" x2="'+(mL+PW+6)+'" y2="'+y+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<polygon points="'+(mL+PW+6)+','+y+' '+(mL+PW-4)+','+(y-4)+' '+(mL+PW-4)+','+(y+4)+'" fill="#999"/>';
+  return s;
+}
+function marker(cx,cy,col){
+  const c='cx="'+cx.toFixed(2)+'" cy="'+cy.toFixed(2)+'" ';
+  return '<circle '+c+'r="7" fill="'+col+'"/>'+
+         '<circle '+c+'r="12" fill="none" stroke="'+col+'" stroke-width="3"/>'+
+         '<circle '+c+'r="12" fill="none" stroke="'+col+'" stroke-width="2" opacity="0.55">'+
+         '<animate attributeName="r" values="12;19;12" dur="1.8s" repeatCount="indefinite"/>'+
+         '<animate attributeName="opacity" values="0.55;0;0.55" dur="1.8s" repeatCount="indefinite"/></circle>';
+}
+function arrow(x1,y1,x2,y2,col){
+  const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy)||1;
+  const ux=dx/L, uy=dy/L, hd=Math.min(13,L*0.5), hw=hd*0.42;
+  const bx=x2-ux*hd, by=y2-uy*hd;
+  let s='<line x1="'+x1.toFixed(2)+'" y1="'+y1.toFixed(2)+'" x2="'+bx.toFixed(2)+'" y2="'+by.toFixed(2)+
+        '" stroke="'+col+'" stroke-width="2.5" stroke-dasharray="7 5"/>';
+  s+='<polygon points="'+x2.toFixed(2)+','+y2.toFixed(2)+' '+(bx-uy*hw).toFixed(2)+','+(by+ux*hw).toFixed(2)+
+     ' '+(bx+uy*hw).toFixed(2)+','+(by-ux*hw).toFixed(2)+'" fill="'+col+'"/>';
+  return s;
+}
+
+function draw(){
+  const x=xVal, t=rnd(C.f(x)), at=Math.abs(t);
+  const isSol=Math.abs(at-C.a)<1e-9;
+  const col=isSol?'var(--c-green)':'var(--c-orange)';
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  const AXL='font-size:14px;color:#777;display:inline-block;background:#fff;white-space:nowrap';
+  let s='<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="#fff"/>';
+
+  s+='<line x1="'+px(C.zero).toFixed(2)+'" y1="'+Y1+'" x2="'+qx(0).toFixed(2)+'" y2="'+Y2+
+     '" stroke="#c9d3e8" stroke-width="2" stroke-dasharray="4 4"/>';
+  s+=axis(Y1)+axis(Y2);
+
+  /* when x sits on the zero of the inner expression, the arrow covers the guide line from end to end */
+  F={ mode:mode, sol:isSol, bar:false, zl:!(Math.abs(px(x)-px(C.zero))<3 && Math.abs(qx(t)-qx(0))<3) };
+  if(at>1e-9){
+    s+='<line x1="'+qx(0).toFixed(2)+'" y1="'+Y2+'" x2="'+qx(t).toFixed(2)+'" y2="'+Y2+
+       '" stroke="'+col+'" stroke-width="9" stroke-linecap="round" opacity="0.85"/>';
+    /* a bar shorter than the marker's outer ring is hidden under it */
+    F.bar = Math.abs(qx(t)-qx(0))>14;
+  }
+  [C.a,-C.a].forEach(v=>{
+    s+='<line x1="'+qx(v).toFixed(2)+'" y1="'+(Y2-13)+'" x2="'+qx(v).toFixed(2)+'" y2="'+(Y2+13)+
+       '" stroke="var(--c-green)" stroke-width="3"/>';
+  });
+
+  const xt=tickList(C.XMIN,C.XMAX,C.XT), tt=tickList(tmin(),tmax(),C.TT);
+  xt.forEach(v=>{ s+='<line x1="'+px(v).toFixed(2)+'" y1="'+(Y1-5)+'" x2="'+px(v).toFixed(2)+'" y2="'+(Y1+5)+'" stroke="#bbb"/>'; });
+  tt.forEach(v=>{ s+='<line x1="'+qx(v).toFixed(2)+'" y1="'+(Y2-5)+'" x2="'+qx(v).toFixed(2)+'" y2="'+(Y2+5)+'" stroke="#bbb"/>'; });
+
+  s+=arrow(px(x),Y1+18,qx(t),Y2-16,col);
+
+  s+=marker(px(x),Y1,col);
+  C.sols.forEach(v=>{ s+='<circle cx="'+px(v).toFixed(2)+'" cy="'+Y1+'" r="6" fill="var(--c-green)" stroke="#fff" stroke-width="2"/>'; });
+  s+=marker(qx(t),Y2,col);
+  [C.a,-C.a].forEach(v=>{ s+='<circle cx="'+qx(v).toFixed(2)+'" cy="'+Y2+'" r="6" fill="var(--c-green)" stroke="#fff" stroke-width="2"/>'; });
+
+  xt.forEach(v=>{ s+='<text x="'+px(v).toFixed(2)+'" y="'+(Y1-17)+'" text-anchor="middle" font-size="12" fill="#999"'+HALO+'>'+fmtM(v)+'</text>'; });
+  tt.forEach(v=>{ s+='<text x="'+qx(v).toFixed(2)+'" y="'+(Y2+27)+'" text-anchor="middle" font-size="12" fill="#999"'+HALO+'>'+fmtM(v)+'</text>'; });
+
+  s+='<foreignObject x="'+(mL+PW+12)+'" y="'+(Y1+2)+'" width="52" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('x')+'</div></foreignObject>';
+  s+='<foreignObject x="'+(mL+PW+12)+'" y="'+(Y2-30)+'" width="52" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T(C.inner)+'</div></foreignObject>';
+  document.getElementById('graph').innerHTML=s;
+  updateLegend();
+
+  const cmp = at>C.a ? '>' : (at<C.a ? '<' : '=');
+  const verdict = isSol
+    ? '<div style="color:var(--c-green);font-weight:700">距離がちょうど '+fmt(C.a)+' です。この '+T('x')+' は解の 1 つです。</div>'
+    : (at<C.a ? '<div style="color:var(--muted)">原点から中身までの距離が足りません。</div>'
+              : '<div style="color:var(--muted)">原点から中身までの距離が大きすぎます。</div>');
+  document.getElementById('live-calc').innerHTML=
+    '<div>'+T('x = '+fmt(x))+'</div>'+
+    '<div style="color:'+(isSol?'var(--c-green)':'var(--c-orange)')+'">'+
+      T(C.inner+' = '+fmt(t))+'　'+T('\\left|'+C.inner+'\\right| = '+fmt(at))+'</div>'+
+    '<div><span style="color:var(--muted);font-size:.9rem">目標の距離とくらべる</span>　'+
+      T('\\left|'+C.inner+'\\right| '+cmp+' '+fmt(C.a))+'</div>'+verdict;
+}
+
+/* the legend is rebuilt from F only when what is drawn has changed */
+function updateLegend(){
+  const key=JSON.stringify(F);
+  if(key===legendKey) return;
+  legendKey=key;
+  const X=T('x'), col=F.sol?'var(--c-green)':'var(--c-orange)', G='var(--c-green)';
+  const sv=(w,inner)=>'<svg width="'+w+'" height="20" viewBox="0 0 '+w+' 20" aria-hidden="true">'+inner+'</svg>';
+  const it=(sw,txt)=>'<span>'+sw+'<span>'+txt+'</span></span>';
+  const dot='<circle cx="9" cy="10" r="5" fill="'+G+'" stroke="#fff" stroke-width="1.5"/>';
+  let h='';
+  h+=it(sv(22,'<circle cx="11" cy="10" r="4" fill="'+col+'"/><circle cx="11" cy="10" r="7.5" fill="none" stroke="'+col+'" stroke-width="2"/>'),
+        'いまの '+X+'（上）と中身 '+T(C.inner)+' の値（下）'+(F.sol?'。距離がちょうど '+T(fmt(C.a))+' なので緑':''));
+  h+=it(sv(36,'<line x1="2" y1="10" x2="24" y2="10" stroke="'+col+'" stroke-width="2.5" stroke-dasharray="6 4"/><polygon points="34,10 24,5.5 24,14.5" fill="'+col+'"/>'),
+        X+' から中身の値への矢印');
+  if(F.bar) h+=it(sv(36,'<line x1="6" y1="10" x2="30" y2="10" stroke="'+col+'" stroke-width="7" stroke-linecap="round" opacity="0.85"/>'),
+        '原点から中身までの距離 '+T('\\left|'+C.inner+'\\right|'));
+  h+=it(sv(18,dot),'上の段の解 '+T('x='+fmt(C.sols[0])+',\\ '+fmt(C.sols[1])));
+  h+=it(sv(18,'<line x1="9" y1="1" x2="9" y2="19" stroke="'+G+'" stroke-width="2.5"/>'+dot),
+        '下の段で原点から距離 '+T(fmt(C.a))+' の点 '+T('\\pm '+fmt(C.a)));
+  if(F.zl) h+=it(sv(10,'<line x1="5" y1="1" x2="5" y2="19" stroke="#c9d3e8" stroke-width="2" stroke-dasharray="4 4"/>'),
+        '中身が 0 になる '+T('x='+C.zt)+' と原点を結ぶ線');
+  document.getElementById('legend').innerHTML=h;
+}
+
+function setX(v,fine){
+  const lo=C.XMIN, hi=C.XMAX, q=fine?C.step/5:C.step;
+  xVal=rnd(Math.round(Math.max(lo,Math.min(hi,v))/q)*q);
+  document.getElementById('x-slider').value=xVal;
+  const xs=fmt(xVal);
+  if(xs!==xValShown){ xValShown=xs; document.getElementById('x-value').innerHTML=T(xs); }
+}
+
+function buildTable(){
+  let r1='<tr><th class="rowhead">場合</th>', r2='<tr><th class="rowhead">中身の式</th>', r3='<tr><th class="rowhead">解</th>';
+  r1+='<td>'+T('\\text{中身}='+fmt(C.a))+'</td><td>'+T('\\text{中身}=-'+fmt(C.a))+'</td>';
+  r2+='<td>'+T(C.br[0][0])+'</td><td>'+T(C.br[1][0])+'</td>';
+  r3+='<td class="mark">'+T(C.br[0][1])+'</td><td class="mark">'+T(C.br[1][1])+'</td>';
+  document.getElementById('case-table').innerHTML=r1+'</tr>'+r2+'</tr>'+r3+'</tr>';
+}
+
+function applyMode(){
+  C=CASES[mode];
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).className='tab'+(mode===i?' active':'');
+  const sl=document.getElementById('x-slider');
+  sl.min=C.XMIN; sl.max=C.XMAX; sl.step=C.step;
+  legendKey=null;
+  document.getElementById('mode-desc').innerHTML=
+    '上の数直線が <span style="white-space:nowrap">'+T('x')+'、</span>下の数直線が絶対値の中身 '+T(C.inner)+' です。'+T('x')+' を動かすと中身の点も動き、'+
+    '原点から中身までの距離（帯の長さ）が変わります。この距離がちょうど '+T(fmt(C.a))+' になるところが '+T(C.eqTex)+' の解で、緑の印が付いています。'+C.extra();
+  buildTable();
+  setX((C.zero+C.sols[1])/2);
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function sweep(from,to,duration){
+  stopAnim();
+  let t0=null;
+  setX(from);
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    setX(from+(to-from)*e, pr<1);
+    draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const sl=document.getElementById('x-slider');
+  sl.addEventListener('input',()=>{ stopAnim(); setX(parseFloat(sl.value)); draw(); });
+  for(let i=1;i<=3;i++){
+    document.getElementById('tab'+i).addEventListener('click',()=>{ stopAnim(); mode=i; applyMode(); });
+  }
+  document.getElementById('anim-left').addEventListener('click',()=>sweep(C.zero,C.sols[0],2200));
+  document.getElementById('anim-right').addEventListener('click',()=>sweep(C.zero,C.sols[1],2200));
+  document.getElementById('anim-all').addEventListener('click',()=>sweep(C.XMIN,C.XMAX,3400));
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toX(cx){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W;
+    return C.XMIN+(sx-mL)/PW*(C.XMAX-C.XMIN);
+  }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const sy=(cy-rect.top)/rect.height*H;
+    if(sy>8 && sy<H-8){ stopAnim(); dragging=true; setX(toX(cx)); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ setX(toX(cx)); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

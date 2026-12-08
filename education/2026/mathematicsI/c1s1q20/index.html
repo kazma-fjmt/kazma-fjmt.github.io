@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>共通因数をくくり出す</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.frame { width: 22px; height: 14px; border-radius: 5px; }
+  .legend > span > b.dot { width: 6px; height: 6px; border-radius: 50%; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>共通因数をくくり出す</h1>
+  <p class="subtitle">各項を因数のタイルに分け、共通なタイルを前に集めて積の形に直す様子を動かしながら確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>多項式を 1 次以上のいくつかの多項式の積の形に表すことを因数分解するといい、積をつくる各多項式をもとの多項式の因数といいます。因数分解は展開と逆の操作です。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>各項に共通な因数があるときは、分配法則を使ってそれを括弧の外にくくり出せます。共通な因数のことを共通因数といいます。</p>
+  <div class="formula-box" id="f-law"></div>
+  <p>係数は最大公約数を、文字は各項に共通して現れる分だけを取り出します。取り出した残りを括弧の中に並べれば因数分解の完成です。</p>
+  <div class="formula-box" id="f-ex"></div>
+
+  <h2>解く問題</h2>
+  <p>次の 3 つの式を因数分解します。下のタブで式を選ぶと、その式のタイルが図に出ます。</p>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>くくり出しの進み具合</label>
+    <input type="range" id="p-slider" min="0" max="1" step="0.05" value="0">
+    <span class="slider-val" id="p-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-p">共通因数を前に集める</button>
+    <button class="btn" id="reset-p">はじめに戻す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 262" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグしても進み具合が変わります。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="piece-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// keeps a formula (and the punctuation right after it) on one line
+function TN(l,tail){return '<span style="white-space:nowrap">'+T(l)+(tail||'')+'</span>';}
+
+const W=600;
+const TW=32,THT=34,PITCH=40,SIGNW=34,RH=88,RTOP=14,LABH=48,LABGAP=10;
+// The figure is only as tall as the selected expression needs; a fixed height
+// left the 2-term tabs with a large empty band reserved for a 3rd row.
+function vhOf(n){ return RTOP+n*RH+LABGAP+LABH+RTOP; }
+let VH=vhOf(2);
+function isNum(str){ return /^[0-9]+$/.test(str); }
+
+function tl(str){
+  return str.split(',').map(x=>({ s:x.replace('+',''), c:x.indexOf('+')>=0 }));
+}
+
+const CASES={
+  1:{ label:'9a^2b-6ac', problem:'9a^2b-6ac', ans:'9a^2b-6ac=3a(3ab-2c)',
+      common:'3a', nCommon:2,
+      split:'9a^2b-6ac=3 \\cdot 3 \\cdot a \\cdot a \\cdot b-2 \\cdot 3 \\cdot a \\cdot c',
+      mid:'3a \\cdot 3ab-3a \\cdot 2c',
+      desc:()=>'係数 '+T('9')+' と '+T('6')+' の最大公約数は '+TN('3','、')+'どちらの項にもある文字は '+T('a')+' です。',
+      terms:[
+        { sign:'', tex:'9a^2b', num:'9=3 \\cdot 3', lit:'a^2b=a \\cdot a \\cdot b', rest:'3ab', tiles:tl('3+,3,a+,a,b') },
+        { sign:'-', tex:'-6ac', num:'6=2 \\cdot 3', lit:'ac=a \\cdot c', rest:'-2c', tiles:tl('2,3+,a+,c') }
+      ] },
+  2:{ label:'3xyz^2+xy', problem:'3xyz^2+xy', ans:'3xyz^2+xy=xy(3z^2+1)',
+      common:'xy', nCommon:2,
+      split:'3xyz^2+xy=3 \\cdot x \\cdot y \\cdot z \\cdot z+x \\cdot y',
+      mid:'xy \\cdot 3z^2+xy \\cdot 1',
+      desc:()=>'係数 '+T('3')+' と '+T('1')+' の最大公約数は '+T('1')+' なので、くくり出せる数はありません。共通な文字は '+T('x')+' と '+T('y')+' です。',
+      terms:[
+        { sign:'', tex:'3xyz^2', num:'3', lit:'xyz^2=x \\cdot y \\cdot z \\cdot z', rest:'3z^2', tiles:tl('3,x+,y+,z,z') },
+        { sign:'+', tex:'+xy', num:'1', lit:'xy=x \\cdot y', rest:'+1', tiles:tl('x+,y+') }
+      ] },
+  3:{ label:'3a^3b^2-6a^2b^3+12a^2b^2c', problem:'3a^3b^2-6a^2b^3+12a^2b^2c',
+      ans:'3a^3b^2-6a^2b^3+12a^2b^2c=3a^2b^2(a-2b+4c)',
+      common:'3a^2b^2', nCommon:5,
+      split:'3a^3b^2-6a^2b^3+12a^2b^2c=3 \\cdot a^3b^2-2 \\cdot 3 \\cdot a^2b^3+2 \\cdot 2 \\cdot 3 \\cdot a^2b^2c',
+      mid:'3a^2b^2 \\cdot a-3a^2b^2 \\cdot 2b+3a^2b^2 \\cdot 4c',
+      desc:()=>'係数 '+TN('3,\\ 6,\\ 12')+' の最大公約数は '+TN('3','、')+'3 つの項すべてにある文字は '+T('a')+' が 2 個と '+T('b')+' が 2 個です。',
+      terms:[
+        { sign:'', tex:'3a^3b^2', num:'3', lit:'a^3b^2=a \\cdot a \\cdot a \\cdot b \\cdot b', rest:'a', tiles:tl('3+,a+,a+,a,b+,b+') },
+        { sign:'-', tex:'-6a^2b^3', num:'6=2 \\cdot 3', lit:'a^2b^3=a \\cdot a \\cdot b \\cdot b \\cdot b', rest:'-2b', tiles:tl('2,3+,a+,a+,b+,b+,b') },
+        { sign:'+', tex:'+12a^2b^2c', num:'12=2 \\cdot 2 \\cdot 3', lit:'a^2b^2c=a \\cdot a \\cdot b \\cdot b \\cdot c', rest:'+4c', tiles:tl('2,2,3+,a+,a+,b+,b+,c') }
+      ] }
+};
+let mode=1, C=CASES[1], pVal=0, animId=null, legendKey=null;
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(2);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function ease(p){ return p<0.5 ? 2*p*p : 1-Math.pow(-2*p+2,2)/2; }
+
+function layout(){
+  const n=C.terms.length;
+  let nMax=0;
+  C.terms.forEach(t=>{ if(t.tiles.length>nMax) nMax=t.tiles.length; });
+  const blockW=SIGNW+nMax*PITCH;
+  const x0=(W-blockW)/2;
+  return { n:n, nMax:nMax, x0:x0, cx:x0+SIGNW, top:RTOP };
+}
+function slotsOf(t){
+  const cs=[], ns=[];
+  t.tiles.forEach((tile,i)=>{ (tile.c?cs:ns).push(i); });
+  const tgt=new Array(t.tiles.length);
+  cs.forEach((i,k)=>{ tgt[i]=k; });
+  ns.forEach((i,k)=>{ tgt[i]=cs.length+k; });
+  return tgt;
+}
+function fo(x,y,w,h,latex,color,size){
+  return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'">'+
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;'+
+    'white-space:nowrap;font-size:'+size+'px;color:'+color+'">'+T(latex)+'</div></foreignObject>';
+}
+function tileRect(x,y,kind){
+  const fill = kind==='c' ? '#eaf7ee' : (kind==='r' ? '#f1ecff' : '#fff8f0');
+  const stroke = kind==='c' ? 'var(--c-green)' : (kind==='r' ? 'var(--c-purple)' : 'var(--c-orange)');
+  return '<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+TW+'" height="'+THT+'" rx="8" fill="'+fill+
+    '" stroke="'+stroke+'" stroke-width="2"'+(kind==='g'?' stroke-dasharray="6 4"':'')+'/>';
+}
+function paren(x,y0,y1,dir,op){
+  const my=(y0+y1)/2, b=dir*11;
+  return '<path d="M '+(x-b/2).toFixed(1)+' '+y0.toFixed(1)+' Q '+(x+b).toFixed(1)+' '+my.toFixed(1)+
+    ' '+(x-b/2).toFixed(1)+' '+y1.toFixed(1)+'" fill="none" stroke="var(--c-purple)" stroke-width="3" stroke-linecap="round" opacity="'+op+'"/>';
+}
+
+function draw(){
+  const L=layout(), n=L.n, k=C.nCommon, e=ease(pVal);
+  // lift first, slide only while fully lifted, then drop: tiles never graze each other
+  const eh=Math.min(1,Math.max(0,(e-0.15)/0.7)), lift=Math.min(1,Math.min(e,1-e)/0.15);
+  const r=Math.max(0,(pVal-0.9)/0.1), gap=42*r, cx=L.cx-24.5*r, x0=L.x0-24.5*r;
+  VH=vhOf(n);
+  const g=document.getElementById('graph');
+  g.setAttribute('viewBox','0 0 '+W+' '+VH);
+  let s='<rect x="0" y="0" width="'+W+'" height="'+VH+'" fill="#fff"/>';
+
+  const bTop=L.top+RH/2-25, bBot=L.top+(n-1)*RH+RH/2+25;
+  // flags of what is actually drawn; the legend is built from these.
+  // A frame or tile fainter than this is not drawn (and not listed in the legend).
+  const FAINT=0.12, hasBox=r>=FAINT;
+  let hasOne=false, hasDot=false;
+  if(hasBox){
+    const op=r.toFixed(2);
+    s+='<rect x="'+(cx-7).toFixed(1)+'" y="'+bTop.toFixed(1)+'" width="'+(k*PITCH+6)+'" height="'+(bBot-bTop).toFixed(1)+
+       '" rx="10" fill="#f2fbf4" stroke="var(--c-green)" stroke-width="2" stroke-dasharray="7 5" opacity="'+op+'"/>';
+    s+=paren(cx+k*PITCH+6, bTop+3, bBot-3, -1, op);
+    s+=paren(cx+L.nMax*PITCH+gap+7, bTop+3, bBot-3, 1, op);
+  }
+
+  C.terms.forEach((t,i)=>{
+    const cy=L.top+RH/2+i*RH;
+    if(t.sign){
+      const inside = pVal>=1;
+      s+=fo(inside?cx+k*PITCH+14:x0, cy-17, inside?24:30, THT, t.sign, '#777', 18);
+    }
+    const tgt=slotsOf(t);
+    const pos=t.tiles.map((tile,j)=>{
+      const xa=cx+j*PITCH, xb=cx+tgt[j]*PITCH+(tgt[j]>=k?gap:0);
+      const moving = tgt[j]!==j;
+      const dy = moving ? (tile.c ? -24 : 24)*lift : 0;
+      return { x:xa+(xb-xa)*eh, y:cy-THT/2+dy, tile:tile };
+    });
+    pos.forEach(q=>{
+      s+=tileRect(q.x,q.y,q.tile.c?'c':'r')+fo(q.x,q.y,TW,THT,q.tile.s,q.tile.c?'var(--c-green)':'var(--c-purple)',17);
+    });
+    // Two digit tiles side by side would read as one 2-digit number ("2 2 c"
+    // as 22c); mark the product while they really are neighbours.
+    const ord=pos.slice().sort((q,w)=>(q.y-w.y)||(q.x-w.x));
+    for(let j=0;j+1<ord.length;j++){
+      const a=ord[j], b=ord[j+1];
+      if(!isNum(a.tile.s)||!isNum(b.tile.s)) continue;
+      if(Math.abs(b.x-a.x-PITCH)>0.5||Math.abs(b.y-a.y)>0.5) continue;
+      s+='<circle cx="'+(a.x+(TW+PITCH)/2).toFixed(1)+'" cy="'+(a.y+THT/2).toFixed(1)+'" r="2" fill="#777"/>';
+      hasDot=true;
+    }
+    const gopv=(pVal-0.5)/0.5;
+    if(t.tiles.length===k && gopv>=FAINT){
+      const gx=cx+k*PITCH+gap, gy=cy-THT/2, gop=gopv.toFixed(2);
+      hasOne=true;
+      s+='<g opacity="'+gop+'">'+tileRect(gx,gy,'g')+fo(gx,gy,TW,THT,'1','var(--c-orange)',17)+'</g>';
+    }
+  });
+
+  s+=fo(30,RTOP+n*RH+LABGAP,540,LABH, pVal>=1?C.ans:C.problem, pVal>=1?'var(--c-green)':'#555', 17);
+  g.innerHTML=s;
+  updateLegend(hasOne,hasDot,hasBox);
+  updateCalc();
+  animLabel();
+}
+
+// The legend lists only what draw() actually drew; rewrite it only when that set changes
+function updateLegend(hasOne,hasDot,hasBox){
+  const key=[mode,hasOne,hasDot,hasBox].join('|');
+  if(key===legendKey) return;
+  legendKey=key;
+  document.getElementById('legend').innerHTML=
+    '<span><b style="background:#eaf7ee;border:2px solid var(--c-green)"></b>共通な因数のタイル</span>'+
+    '<span><b style="background:#f1ecff;border:2px solid var(--c-purple)"></b>残りの因数のタイル</span>'+
+    (hasDot?'<span><b class="dot" style="background:#777"></b>数のタイルどうしのかけ算の印</span>':'')+
+    (hasOne?'<span><b style="background:#fff8f0;border:2px dashed var(--c-orange)"></b><span>残りが無い項の '+T('1')+'</span></span>':'')+
+    (hasBox?'<span><b class="frame" style="background:#f2fbf4;border:2px dashed var(--c-green)"></b>くくり出した共通因数</span>':'');
+}
+
+function updateCalc(){
+  let h='<div>'+T(C.split)+'</div>';
+  if(pVal<=0){
+    h+='<div style="color:var(--muted)">タイルは書かれた順に並んでいます</div>';
+  }else{
+    h+='<div style="color:var(--c-green)">共通因数は '+T(C.common)+'</div>';
+    h+= pVal>=1 ? '<div style="color:var(--c-purple)">'+T(C.ans)+'</div>'
+               : '<div style="color:var(--c-orange)">'+T(C.mid)+'</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function buildTable(){
+  let r1='<tr><th class="rowhead">項</th>', r2='<tr><th class="rowhead">係数を分ける</th>';
+  let r3='<tr><th class="rowhead">文字を分ける</th>', r4='<tr><th class="rowhead">共通因数でわった残り</th>';
+  C.terms.forEach(t=>{
+    r1+='<td>'+T(t.tex)+'</td>'; r2+='<td>'+T(t.num)+'</td>';
+    r3+='<td>'+T(t.lit)+'</td>'; r4+='<td class="mark">'+T(t.rest)+'</td>';
+  });
+  document.getElementById('piece-table').innerHTML=r1+'</tr>'+r2+'</tr>'+r3+'</tr>'+r4+'</tr>';
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 因数分解は展開の逆の操作',
+      formula:'(x+a)(x+b) \\xrightarrow{\\ \\text{展開}\\ } x^2+(a+b)x+ab \\xrightarrow{\\ \\text{因数分解}\\ } (x+a)(x+b)' },
+    { label:'Step 2: 共通因数があれば分配法則で外に出す',
+      formula:'AB+AC=A(B+C)' },
+    { label:'Step 3: (1) は各項を数と文字の因数に分ける',
+      formula:'9a^2b=3 \\cdot 3 \\cdot a \\cdot a \\cdot b, \\qquad 6ac=2 \\cdot 3 \\cdot a \\cdot c' },
+    { label:'Step 4: (1) は共通因数が 3a なのでそれをくくり出す',
+      formula:'9a^2b-6ac=3a \\cdot 3ab-3a \\cdot 2c=3a(3ab-2c)' },
+    { label:'Step 5: (2) は共通な文字だけを見る',
+      formula:'3xyz^2=xy \\cdot 3z^2, \\qquad xy=xy \\cdot 1' },
+    { label:'Step 6: (2) は残りが無い項を 1 とする',
+      formula:'3xyz^2+xy=xy(3z^2+1)' },
+    { label:'Step 7: (3) は係数の最大公約数と共通な文字をそろえる',
+      formula:'3,\\ 6,\\ 12 \\text{ の最大公約数は } 3, \\qquad \\text{共通な文字は } a^2b^2' },
+    { label:'Step 8: (3) をくくり出して答えの形にする',
+      formula:'3a^3b^2-6a^2b^3+12a^2b^2c=3a^2b^2(a-2b+4c)' },
+    { label:'Step 9: 展開して元に戻るか確かめる',
+      formula:'3a^2b^2(a-2b+4c)=3a^3b^2-6a^2b^3+12a^2b^2c' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+// cont: animation frames keep the exact value; quantizing to the 0.05 step here
+// would leave the whole sweep with only 21 frames. Slider and read-out still snap.
+function setP(v,cont){
+  const raw=Math.max(0,Math.min(1,v)), snap=Math.round(raw*20)/20;
+  pVal=cont?raw:snap;
+  document.getElementById('p-slider').value=pVal;
+  document.getElementById('p-value').textContent=fmt(snap);
+}
+
+function applyMode(){
+  C=CASES[mode];
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).className='tab'+(mode===i?' active':'');
+  legendKey=null;
+  document.getElementById('mode-desc').innerHTML=
+    'タブで式を選び、「くくり出しの進み具合」を動かすと、緑のタイルが各項の先頭へ集まり、残った紫のタイルが括弧の中に並びます。'+
+    C.desc()+'進み具合が '+T('1')+' になると、共通因数 '+T(C.common)+' が前に出た積の形 '+TN(C.ans.split('=')[1])+' が完成します。';
+  document.getElementById('note-box').innerHTML=
+    'くくり出した残りが無い項は '+T('1')+' になります。'+T('xy=xy \\cdot 1')+' なので、'+T('1')+
+    ' を書き忘れると項が 1 つ消えてしまいます。くくり出したあとは、括弧の中にまだ共通因数が残っていないかを確かめましょう。'+
+    'できた式を展開して元の式に戻れば、因数分解が正しくできています。';
+  buildTable();
+  setP(0);
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+// while the sweep runs the button reads 止める; stopped part way it offers to continue
+function animLabel(){
+  document.getElementById('anim-p').textContent =
+    animId ? '止める' : (pVal>0 && pVal<1 ? '続きから集める' : '共通因数を前に集める');
+}
+
+function sweep(from,to,duration){
+  stopAnim();
+  let t0=null;
+  setP(from);
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    setP(from+(to-from)*pr, pr<1);
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  animId=requestAnimationFrame(frame);
+  animLabel();
+}
+
+function setupControls(){
+  const ps=document.getElementById('p-slider');
+  ps.addEventListener('input',()=>{ stopAnim(); setP(parseFloat(ps.value)); draw(); });
+  document.getElementById('anim-p').addEventListener('click',()=>{
+    // a tap while running stops on the slider grid; the next tap continues from there
+    if(animId){ stopAnim(); setP(pVal); draw(); return; }
+    const from = pVal>=1 ? 0 : pVal;
+    sweep(from,1,Math.max(700,2600*(1-from)));
+  });
+  document.getElementById('reset-p').addEventListener('click',()=>{ stopAnim(); setP(0); draw(); });
+  for(let i=1;i<=3;i++){
+    document.getElementById('tab'+i).addEventListener('click',()=>{ stopAnim(); mode=i; applyMode(); });
+  }
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toP(cx){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W;
+    return (sx-60)/480;
+  }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const sy=(cy-rect.top)/rect.height*VH;
+    if(sy>8 && sy<VH-8){ stopAnim(); dragging=true; setP(toP(cx)); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ setP(toP(cx)); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+function init(){
+  tex('(x+a)(x+b)=x^2+(a+b)x+ab \\quad \\text{の右辺から左辺へ戻す操作が因数分解}', document.getElementById('f-rule'), true);
+  tex('AB+AC=A(B+C)', document.getElementById('f-law'), true);
+  tex('6a^2b+8ab^2=2ab \\cdot 3a+2ab \\cdot 4b=2ab(3a+4b)', document.getElementById('f-ex'), true);
+  document.getElementById('f-problem').innerHTML=
+    '<div>(1) '+T(CASES[1].problem)+'　(2) '+T(CASES[2].problem)+'</div>'+
+    '<div>(3) '+T(CASES[3].problem)+'</div>';
+  document.getElementById('result-box').innerHTML=
+    '<div>(1) '+T(CASES[1].ans)+'</div>'+
+    '<div>(2) '+T(CASES[2].ans)+'</div>'+
+    '<div>(3) '+T(CASES[3].ans)+'</div>';
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).innerHTML=T(CASES[i].label);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

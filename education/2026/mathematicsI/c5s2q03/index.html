@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>外れ値に強い中央値</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, var(--c-blue) 0 6px, transparent 6px 11px); }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.box { background: #fff; border: 2px solid var(--c-blue); border-radius: 4px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>外れ値に強い中央値</h1>
+  <p class="subtitle">8 回目の得点を動かして、平均値・標準偏差と中央値のどちらが極端な値に振り回されるかを見くらべましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>2 つの変量の間に相関関係があっても、そこに原因と結果の関係、すなわち因果関係があるとは限りません。データを見るときは、数値がどうやって決まっているのかにも気をつける必要があります。</p>
+  <p>同じように気をつけたいのが、他の値から極端にかけはなれた値、すなわち<strong>外れ値</strong>です。外れ値は分析の結果に大きな影響を与えることがありますが、その影響の受け方は、代表値の種類によって大きくちがいます。</p>
+  <div class="formula-box" id="f-def"></div>
+  <p>平均値はすべての値を足してから割るので、1 つの値が極端に大きいと、その大きさがそのまま結果に伝わります。標準偏差も平均値からのへだたりの 2 乗を使うので、はなれた値の影響がさらに強く出ます。</p>
+  <div class="formula-box" id="f-stat"></div>
+  <p>いっぽう中央値は、値そのものではなく<strong>小さい順に並べたときの順番</strong>だけで決まります。いちばん大きい値がどれだけ大きくなっても、順番が変わらなければ中央値は動きません。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc">上の段は 8 回分の得点をならべた数直線、下の段はそれを小さい順に並べかえた箱です。スライダーで 8 回目の得点だけを大きくしていくと、赤い線（平均値）は右へ大きく動きます。だいだい色の帯（標準偏差）の幅は 8 回目が 9 点のときがいちばんせまく、そこから離れるほど広がります。それでも青い破線（中央値）は 8.5 点から 9.5 点までの間しか動きません。</p>
+
+  <div class="slider-row">
+    <label>8 回目の得点</label>
+    <input type="range" id="t-slider" min="4" max="70" step="1" value="65">
+    <span class="slider-val" id="t-value">65</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-jump"></button>
+    <button class="btn" id="anim-scan">4 点から 70 点まで動かす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 300" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">数直線のあたりを横にドラッグするか、タップしても 8 回目の得点が動きます（動く範囲はスライダーと同じ 4 点から 70 点までです）。<span style="white-space:nowrap">指を上下に動かすと画面がスクロールします。</span></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="cmp-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,mL=42,mR=28,PW=W-mL-mR;
+const XMIN=-8,XMAX=72,AX=128;
+const BY=180,BH=34,BW=60,BG=(PW-8*BW)/7;
+const D7=[4,7,8,9,10,11,14], SUM7=63, MEAN7=9, MED7=9;
+const TMIN=4,TMAX=70;
+const DZ_TOP=18, DZ_BOT=156, VH=300;
+const BAND_OP=0.28;
+let tVal=65, animId=null, jumpTarget=10, legendKey=null;
+
+function px(v){ return mL+(v-XMIN)/(XMAX-XMIN)*PW; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function delta(v){ if(v===0) return '0'; return (v>0?'+':'-')+fmt(Math.abs(v)); }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+/* standard deviation of integer data: n*s = sqrt(n*sum(x^2) - (sum x)^2), exact only when that is
+   a perfect square and the quotient by n is a finite decimal */
+function sdOf(a){
+  const n=a.length, S=a.reduce((p,q)=>p+q,0), Q=a.reduce((p,q)=>p+q*q,0), N=n*Q-S*S;
+  const r=Math.round(Math.sqrt(N));
+  const exact = r*r===N && Math.abs(parseFloat(fmt(r/n))*n-r)<1e-9;
+  return { v: Math.sqrt(N)/n, exact: exact };
+}
+function sdTex(o){ return o.exact ? '= '+fmt(o.v) : '\\fallingdotseq '+apx(o.v); }
+const SD7=sdOf(D7);
+
+function lineUp(t){
+  const a=D7.map(v=>({v:v,n:false}));
+  a.push({v:t,n:true});
+  a.sort((p,q)=> (p.v-q.v) || (p.n?1:-1));
+  return a;
+}
+function stats(t){
+  const s=lineUp(t);
+  return { s:s, mean:(SUM7+t)/8, med:(s[3].v+s[4].v)/2, sdo:sdOf(D7.concat([t])) };
+}
+
+function init(){
+  tex('\\begin{gathered}\\text{中央値とは、小さい順に並べたときのまん中の値のこと}\\\\[6pt]'+
+      '\\text{個数が奇数のとき：まん中の 1 つの値}\\\\[6pt]'+
+      '\\text{個数が偶数のとき：まん中の 2 つの値の平均}\\end{gathered}',
+      document.getElementById('f-def'), true);
+  tex('\\bar{x}=\\dfrac{x_1+x_2+\\cdots+x_n}{n}, \\qquad s=\\sqrt{\\dfrac{(x_1-\\bar{x})^2+\\cdots+(x_n-\\bar{x})^2}{n}}',
+      document.getElementById('f-stat'), true);
+  tex('\\begin{gathered}\\text{7 回分の得点 } 4,\\ 7,\\ 8,\\ 9,\\ 10,\\ 11,\\ 14 \\text{ に}\\\\[6pt]'+
+      '\\text{8 回目の得点 } 65 \\text{ を加えた 8 回分について}\\\\[6pt]'+
+      '\\text{中央値を求め、外れ値の影響を受けているかを調べる}\\end{gathered}',
+      document.getElementById('f-problem'), true);
+  tex('\\begin{gathered}\\text{8 回分の中央値}=9.5 \\ \\text{(点)}\\\\[6pt]'+
+      '\\text{中央値は } 9 \\to 9.5 \\text{ と } 0.5 \\text{ しか動かない}\\\\[6pt]'+
+      '\\text{よって外れ値の影響をほとんど受けていないといえる}\\end{gathered}',
+      document.getElementById('result-box'), true);
+  document.getElementById('note-box').innerHTML=
+    '平均値は 8 つの得点を足してから割るので、1 つだけ大きい値があると、その分がそのまま平均値を押し上げます。'+
+    '標準偏差は平均値からのへだたりを 2 乗して平均するので、影響はさらに大きく、帯の幅が一気に広がります。'+
+    'だいだい色の帯が 0 点より左まではみ出すほど広がると、散らばりの目安としては使いにくくなります。'+
+    'いっぽう中央値は 4 番目と 5 番目の値だけで決まるので、いちばん右の値がどこまで右へ行っても動きません。'+
+    'ただし外れ値を見つけたときは、まず記録のまちがいでないかを確かめることが大切です。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  setT(65);
+  draw();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 8 回分のデータを小さい順に並べる',
+      formula:'4,\\ 7,\\ 8,\\ 9,\\ 10,\\ 11,\\ 14,\\ 65' },
+    { label:'Step 2: 個数が偶数なので、まん中の 2 つを見る',
+      formula:'\\text{個数 } 8 \\text{ のまん中は } 4 \\text{ 番目と } 5 \\text{ 番目}' },
+    { label:'Step 3: その 2 つの値を読み取る',
+      formula:'4 \\text{ 番目の値}=9, \\qquad 5 \\text{ 番目の値}=10' },
+    { label:'Step 4: 2 つの値の平均が中央値',
+      formula:'\\text{中央値}=\\dfrac{9+10}{2}=9.5' },
+    { label:'Step 5: 7 回分のときの中央値とくらべる',
+      formula:'9 \\to 9.5 \\quad\\text{（動いた分は }0.5\\text{）}' },
+    { label:'Step 6: 平均値と標準偏差の変わり方を見る',
+      formula:'\\text{平均値}: 9 \\to 16, \\qquad \\text{標準偏差}: \\text{約 }2.93 \\to \\text{約 }18.72' },
+    { label:'Step 7: 中央値が動きにくい理由',
+      formula:'\\text{中央値は順番だけで決まるので、いちばん大きい値の大きさは効かない}' },
+    { label:'Step 8: 図の上での意味',
+      formula:'\\text{青い破線はほとんど動かず、赤い線とだいだい色の帯だけが大きく動く}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function draw(){
+  const st=stats(tVal), m=st.mean, md=st.med, s=st.sdo.v;
+  const drawn={ dots7:false, dotT:false, mean:false, med:false, band:false, midBox:false };
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  let g='';
+  g+='<rect x="'+mL+'" y="18" width="'+PW+'" height="138" rx="10" fill="#fcfdff" stroke="#eef1f7"/>';
+  g+='<rect x="'+mL+'" y="170" width="'+PW+'" height="121" rx="10" fill="#fcfdff" stroke="#eef1f7"/>';
+
+  g+='<rect x="'+px(m-s).toFixed(2)+'" y="26" width="'+(px(m+s)-px(m-s)).toFixed(2)+
+     '" height="16" rx="8" fill="var(--c-orange)" opacity="'+BAND_OP+'"/>';
+  drawn.band = s>0;
+  g+='<line x1="'+px(m).toFixed(2)+'" y1="26" x2="'+px(m).toFixed(2)+'" y2="'+AX+
+     '" stroke="var(--c-red)" stroke-width="2"/>';
+  drawn.mean=true;
+
+  g+='<line x1="'+mL+'" y1="'+AX+'" x2="'+(mL+PW)+'" y2="'+AX+'" stroke="#999" stroke-width="1.5"/>';
+  let tk='';
+  for(let v=0;v<=70;v+=10){
+    g+='<line x1="'+px(v).toFixed(2)+'" y1="'+AX+'" x2="'+px(v).toFixed(2)+'" y2="'+(AX+6)+'" stroke="#999"/>';
+    tk+='<text x="'+px(v).toFixed(2)+'" y="'+(AX+19)+'" text-anchor="middle" font-size="12" fill="#aaa"'+HALO+'>'+v+'</text>';
+  }
+  tk+='<text x="'+mL+'" y="'+(AX+19)+'" text-anchor="start" font-size="12" fill="#aaa"'+HALO+'>(点)</text>';
+
+  D7.forEach(v=>{
+    g+='<circle cx="'+px(v).toFixed(2)+'" cy="112" r="2.9" fill="#5a6270" stroke="#fff" stroke-width="0.8"/>';
+    drawn.dots7=true;
+  });
+  g+='<line x1="'+px(md).toFixed(2)+'" y1="58" x2="'+px(md).toFixed(2)+'" y2="'+AX+
+     '" stroke="var(--c-blue)" stroke-width="2.5" stroke-dasharray="6 5"/>';
+  drawn.med=true;
+
+  const XT=px(tVal);
+  g+='<line x1="'+XT.toFixed(2)+'" y1="101" x2="'+XT.toFixed(2)+'" y2="'+AX+
+     '" stroke="var(--c-orange)" stroke-width="1.5" stroke-dasharray="2 3" opacity="0.8"/>';
+  g+='<circle cx="'+XT.toFixed(2)+'" cy="94" r="6.5" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+  g+='<circle cx="'+XT.toFixed(2)+'" cy="94" r="6.5" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.5">'+
+     '<animate attributeName="r" values="6.5;13;6.5" dur="1.8s" repeatCount="indefinite"/>'+
+     '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+  drawn.dotT=true;
+  g+=tk;
+
+  st.s.forEach((o,i)=>{
+    const x=mL+i*(BW+BG), mid=(i===3||i===4);
+    if(mid) drawn.midBox=true;
+    const stroke=mid?'var(--c-blue)':(o.n?'var(--c-orange)':'#dcdcdc');
+    g+='<rect x="'+x.toFixed(2)+'" y="'+BY+'" width="'+BW+'" height="'+BH+'" rx="8" fill="'+
+       (o.n?'#fdeada':'#fff')+'" stroke="'+stroke+'" stroke-width="'+(mid?2.5:(o.n?2:1))+'"/>';
+    g+='<text x="'+(x+BW/2).toFixed(2)+'" y="'+(BY+22)+'" text-anchor="middle" font-size="16" font-weight="600" fill="'+
+       (mid?'var(--c-blue)':'#444')+'">'+o.v+'</text>';
+  });
+  const bl=mL+3*(BW+BG), br=mL+4*(BW+BG)+BW, bc=(bl+br)/2;
+  g+='<path d="M '+bl.toFixed(2)+' '+(BY+BH+4)+' V '+(BY+BH+10)+' H '+br.toFixed(2)+' V '+(BY+BH+4)+
+     '" fill="none" stroke="var(--c-blue)" stroke-width="2"/>';
+  g+='<line x1="'+bc.toFixed(2)+'" y1="'+(BY+BH+10)+'" x2="'+bc.toFixed(2)+'" y2="'+(BY+BH+16)+
+     '" stroke="var(--c-blue)" stroke-width="2"/>';
+  g+='<foreignObject x="'+(bc-100).toFixed(2)+'" y="'+(BY+BH+15)+'" width="200" height="54">'+
+     '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:14px;white-space:nowrap;color:var(--c-blue)">'+
+     T('\\dfrac{'+st.s[3].v+'+'+st.s[4].v+'}{2}='+fmt(md))+'</div></foreignObject>';
+  document.getElementById('graph').innerHTML=g;
+
+  let lg='';
+  if(drawn.dots7) lg+='<span><b class="dot" style="background:#5a6270"></b>7 回分の得点</span>';
+  if(drawn.dotT) lg+='<span><b class="dot" style="background:var(--c-orange)"></b>8 回目の得点（丸と、並べかえた箱）</span>';
+  if(drawn.mean) lg+='<span><i style="background:var(--c-red)"></i>平均値</span>';
+  if(drawn.med) lg+='<span><i class="dash"></i>中央値</span>';
+  if(drawn.band) lg+='<span><b style="background:var(--c-orange);opacity:'+BAND_OP+'"></b>平均値を中心に標準偏差 1 つぶんずつ広げた範囲</span>';
+  if(drawn.midBox) lg+='<span><b class="box"></b>並べかえてまん中にくる 2 つ</span>';
+  if(lg!==legendKey){ legendKey=lg; document.getElementById('legend').innerHTML=lg; }
+
+  document.getElementById('live-calc').innerHTML=
+    '<div>'+T('\\text{8 回目の得点}='+tVal+' \\ \\text{(点)}')+'</div>'+
+    '<div style="color:var(--c-red)">'+T('\\text{平均値}='+fmt(m))+'</div>'+
+    '<div style="color:var(--c-blue)">'+T('\\text{中央値}='+fmt(md))+'</div>'+
+    '<div style="color:var(--c-orange)">'+T('\\text{標準偏差} '+sdTex(st.sdo))+'</div>';
+
+  const dMean=m-MEAN7, dMed=md-MED7, dSd=s-SD7.v;
+  const sdDiff = (st.sdo.exact && SD7.exact) ? '= '+delta(dSd) : '\\fallingdotseq '+(dSd>0?'+':'')+apx(dSd);
+  const cells=[
+    ['7 回分', fmt(MEAN7), fmt(MED7), sdTex(SD7)],
+    ['8 回分', fmt(m), fmt(md), sdTex(st.sdo)],
+    ['ちがい', delta(dMean), delta(dMed), sdDiff]
+  ];
+  let h='<tr><th class="rowhead">（点）</th><th>平均値</th><th>中央値</th><th>標準偏差</th></tr>';
+  cells.forEach((r,ri)=>{
+    h+='<tr><th class="rowhead">'+r[0]+'</th>';
+    for(let k=1;k<=3;k++) h+='<td'+(ri===2&&k===2?' class="mark"':'')+'>'+T(r[k])+'</td>';
+    h+='</tr>';
+  });
+  document.getElementById('cmp-table').innerHTML=h;
+}
+
+function setT(v){
+  tVal=Math.max(TMIN,Math.min(TMAX,Math.round(v)));
+  document.getElementById('t-slider').value=tVal;
+  document.getElementById('t-value').textContent=tVal;
+  if(!animId) updJump();
+}
+/* the jump button keeps its label and target while a sweep is running */
+function updJump(){
+  jumpTarget = tVal>(TMIN+TMAX)/2 ? 10 : 65;
+  document.getElementById('anim-jump').textContent =
+    jumpTarget===10 ? '8 回目を 10 点にしてみる' : '8 回目を 65 点にもどす';
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; updJump(); } }
+
+function sweep(to,duration){
+  stopAnim();
+  const from=tVal;
+  if(from===to) return;
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    const nv=Math.round(from+(to-from)*e);
+    if(nv!==tVal){ setT(nv); draw(); }
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+    if(!animId) updJump();
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const sl=document.getElementById('t-slider');
+  sl.addEventListener('input',()=>{ stopAnim(); setT(parseFloat(sl.value)); draw(); });
+  document.getElementById('anim-jump').addEventListener('click',()=>{
+    sweep(jumpTarget, 2800);
+  });
+  document.getElementById('anim-scan').addEventListener('click',()=>{
+    stopAnim(); setT(TMIN); draw(); sweep(TMAX,3400);
+  });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0, tp=null;
+  function toV(cx){
+    const rect=svg.getBoundingClientRect();
+    return XMIN+((cx-rect.left)/rect.width*W-mL)/PW*(XMAX-XMIN);
+  }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const sy=(cy-rect.top)/rect.height*VH;
+    const sx=(cx-rect.left)/rect.width*W;
+    if(sy>DZ_TOP && sy<DZ_BOT && sx>mL-10 && sx<mL+PW+10){ stopAnim(); dragging=true; setT(toV(cx)); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ setT(toV(cx)); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); } if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

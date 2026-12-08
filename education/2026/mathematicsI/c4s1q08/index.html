@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>俯角から求める展望台の高さ</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* only the band where the top of the tower can be dragged blocks scrolling */
+  .drag-strip { position: absolute; touch-action: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>俯角から求める展望台の高さ</h1>
+  <p class="subtitle">見下ろす角と水平距離から、正接を使って高さを求める手順を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>ある点から別の点を見るとき、視線と、目を通る水平面のなす角を、見る相手が水平面より上にあれば<b>仰角</b>、下にあれば<b>俯角</b>といいます。</p>
+  <p>直角三角形では、注目する角 <span id="f-th"></span> の対辺と隣辺の比が正接です。高さを求めたいときは、次のように変形して使います。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>ところが俯角は三角形の外にある角です。目を通る水平面と地面は平行なので、錯角を使って三角形の中の角に移してから式を立てます。</p>
+  <div class="formula-box" id="f-alt"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">俯角を見る</button>
+    <button class="tab" id="tab2">錯角で移す</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>俯角（度）</label>
+    <input type="range" id="th-slider" min="25" max="50" step="0.5" value="39">
+    <span class="slider-val" id="th-value">39</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-th">25 度から 50 度まで動かす</button>
+    <button class="btn" id="set-th">39 度に合わせる</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 420" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="drag-strip" id="drag-strip"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">展望台の上の端のあたりを上下にドラッグしても展望台の高さが変わります。動かせる範囲は上のスライダーと同じです。図のほかの所を上下になぞると画面がスクロールします。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="deg-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=420,GY=352,TX=120,SC=1.28,DIST=200,AX=TX+DIST*SC;
+const TH0=39,TAN0=0.81,LO=25,HI=50,STEP=0.5;
+const COLS=[25,30,39,45,50];
+let th=TH0, mode=1, animId=null, lastTd=null, legendKey=null;
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function degTex(t){ return fmt(t)+'^\\circ'; }
+function tanOf(t){ return Math.tan(t*Math.PI/180); }
+function tan4(t){ return Math.round(tanOf(t)*1e4)/1e4; }
+function tanExact(t){ return Math.abs(tan4(t)-tanOf(t))<1e-12; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.0000
+// (4 decimals for |v|>=0.1 to match the table, 3 significant digits below that)
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 4, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+function tanStr(t){ return tanExact(t) ? fmt(tan4(t)) : apx(tanOf(t)); }
+function relOf(t){ return tanExact(t) ? '=' : '\\fallingdotseq'; }
+function heightM(t){ return DIST*tanOf(t); }
+function heightApp(t){ return Math.round(DIST*parseFloat(tanStr(t))*1e6)/1e6; }
+
+function init(){
+  document.getElementById('f-th').innerHTML=T('\\theta');
+  tex('\\tan\\theta=\\dfrac{\\text{高さ}}{\\text{水平距離}} \\qquad \\text{よって} \\qquad \\text{高さ}=\\text{水平距離}\\times\\tan\\theta',
+      document.getElementById('f-rule'), true);
+  tex('\\text{（見下ろす点での俯角）}=\\text{（見上げる点での仰角）}',
+      document.getElementById('f-alt'), true);
+  tex('\\begin{gathered}\\text{展望台から地上の A 地点を見下ろす俯角が } 39^\\circ\\text{、}\\\\'+
+      '\\text{A 地点までの水平距離が } 200\\ \\text{m のとき、展望台の高さは何 m か}\\\\'+
+      '\\text{ただし }\\tan 39^\\circ = 0.81\\text{ とする}\\end{gathered}',
+      document.getElementById('f-problem'), true);
+  tex('\\begin{gathered}\\tan 39^\\circ = 0.81\\text{ とすると}\\\\'+
+      '\\mathrm{PQ}=200\\tan 39^\\circ = 200 \\times 0.81 = 162\\\\'+
+      '\\text{展望台の高さは } 162\\ \\text{m}\\end{gathered}',
+      document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 図をかいて直角三角形を見つける',
+      formula:'\\begin{aligned}&\\text{展望台の見下ろす位置を }\\mathrm{P}\\text{、その真下の地点を }\\mathrm{Q}\\text{、見下ろす先の地点を }\\mathrm{A}\\text{ とすると}\\\\'+
+              '&\\angle \\mathrm{PQA}=90^\\circ\\end{aligned}' },
+    { label:'Step 2: 俯角がどの角かを確かめる',
+      formula:'\\text{俯角は P を通る水平面と視線 PA のなす角だから、その大きさが } 39^\\circ' },
+    { label:'Step 3: 錯角で三角形の中の角に移す',
+      formula:'\\text{P を通る水平面と地面 QA は平行だから、錯角より }\\angle \\mathrm{PAQ}=39^\\circ' },
+    { label:'Step 4: 高さと水平距離がどの辺かを見る',
+      formula:'\\angle \\mathrm{PAQ} \\text{ の対辺が高さ PQ、隣辺が水平距離 QA だから正接を使う}' },
+    { label:'Step 5: 正接の式を立てる',
+      formula:'\\tan 39^\\circ = \\dfrac{\\mathrm{PQ}}{\\mathrm{QA}} = \\dfrac{\\mathrm{PQ}}{200} \\quad\\text{よって}\\quad \\mathrm{PQ}=200\\tan 39^\\circ' },
+    { label:'Step 6: 与えられた正接の値を代入する',
+      formula:'\\mathrm{PQ}=200 \\times 0.81 = 162' },
+    { label:'Step 7: 単位をつけて答える',
+      formula:'\\text{展望台の高さは } 162\\ \\text{m}' },
+    { label:'Step 8: 図の上での意味',
+      formula:'\\text{水平距離が同じなら、俯角が大きいほど展望台は高い}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function fo(x,y,w,h,latex,color,size){
+  return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'">'+
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;'+
+    'justify-content:center;font-size:'+(size||13)+'px;white-space:nowrap;color:'+color+
+    ';text-shadow:0 0 3px #fff,0 0 3px #fff">'+T(latex)+'</div></foreignObject>';
+}
+function arcPath(cx,cy,r,a0,a1){
+  const x0=cx+r*Math.cos(a0), y0=cy+r*Math.sin(a0);
+  const x1=cx+r*Math.cos(a1), y1=cy+r*Math.sin(a1);
+  return '<path d="M '+x0.toFixed(1)+' '+y0.toFixed(1)+' A '+r+' '+r+' 0 0 1 '+
+         x1.toFixed(1)+' '+y1.toFixed(1)+'" fill="none" stroke="var(--c-purple)" stroke-width="2.5"/>';
+}
+function hArrow(x,y,dir){
+  const b=x-dir*10;
+  return '<polygon points="'+x+','+y+' '+b+','+(y-4)+' '+b+','+(y+4)+'" fill="var(--c-orange)"/>';
+}
+function paraMark(x,y){
+  let s='';
+  for(let k=0;k<2;k++){
+    const bx=x+k*8;
+    s+='<path d="M '+bx+' '+(y-5)+' L '+(bx+6)+' '+y+' L '+bx+' '+(y+5)+'" fill="none" stroke="#666" stroke-width="1.8"/>';
+  }
+  return s;
+}
+
+function draw(){
+  const hm=heightM(th), Py=GY-hm*SC;
+  const rad=th*Math.PI/180, half=rad/2;
+  const R=Math.max(70,Math.min(150,(16+22*Math.tan(half))/Math.sin(half)));
+  const td=dispTheta();
+  const rel=relOf(td), tv=tanStr(td), hv=heightApp(td);
+  const lgF={para:false, arcA:false};
+  let s='';
+  s+='<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="#fff"/>';
+  s+='<rect x="0" y="'+GY+'" width="'+W+'" height="'+(H-GY)+'" fill="#f5f5f5"/>';
+
+  const dy=GY+22;
+  s+='<line x1="'+TX+'" y1="'+GY+'" x2="'+TX+'" y2="'+(dy+8)+'" stroke="var(--c-orange)" stroke-width="1" stroke-dasharray="3 3"/>';
+  s+='<line x1="'+AX+'" y1="'+GY+'" x2="'+AX+'" y2="'+(dy+8)+'" stroke="var(--c-orange)" stroke-width="1" stroke-dasharray="3 3"/>';
+  s+='<line x1="'+TX+'" y1="'+dy+'" x2="'+AX+'" y2="'+dy+'" stroke="var(--c-orange)" stroke-width="2"/>';
+  s+=hArrow(TX,dy,-1)+hArrow(AX,dy,1);
+  s+=fo((TX+AX)/2-40,dy+6,80,30,'200\\ \\mathrm{m}','var(--c-orange)',12);
+
+  s+='<line x1="24" y1="'+GY+'" x2="576" y2="'+GY+'" stroke="#999" stroke-width="2"/>';
+  s+='<rect x="'+(TX-12)+'" y="'+Py.toFixed(1)+'" width="24" height="'+(GY-Py).toFixed(1)+
+     '" fill="#e8eef9" stroke="#c9d3e8" stroke-width="1.5"/>';
+  s+='<rect x="'+(TX-38)+'" y="'+(Py-12).toFixed(1)+'" width="44" height="12" fill="#d9e3f7" stroke="#c9d3e8" stroke-width="1.5"/>';
+
+  s+='<line x1="'+TX+'" y1="'+Py.toFixed(1)+'" x2="450" y2="'+Py.toFixed(1)+'" stroke="#aaa" stroke-width="1.8" stroke-dasharray="7 5"/>';
+  s+='<line x1="'+TX+'" y1="'+Py.toFixed(1)+'" x2="'+TX+'" y2="'+GY+'" stroke="var(--c-green)" stroke-width="3"/>';
+  s+='<path d="M '+TX+' '+(GY-13)+' L '+(TX+13)+' '+(GY-13)+' L '+(TX+13)+' '+GY+'" fill="none" stroke="#666" stroke-width="1.5"/>';
+  s+='<line x1="'+TX+'" y1="'+Py.toFixed(1)+'" x2="'+AX+'" y2="'+GY+'" stroke="var(--c-blue)" stroke-width="2.5"/>';
+
+  if(mode===2){ s+=paraMark(196,Py)+paraMark(196,GY); lgF.para=true; }
+  s+=arcPath(TX,Py,46,0,rad);
+  if(mode===2){ s+=arcPath(AX,GY,44,Math.PI,Math.PI+rad); lgF.arcA=true; }
+
+  s+='<circle cx="'+AX+'" cy="'+GY+'" r="5" fill="var(--c-blue)"/>';
+  s+='<circle cx="'+TX+'" cy="'+Py.toFixed(1)+'" r="5" fill="var(--c-blue)"/>';
+  s+='<circle cx="'+TX+'" cy="'+Py.toFixed(1)+'" r="5" fill="none" stroke="var(--c-blue)" stroke-width="2" opacity="0.5">'+
+     '<animate attributeName="r" values="5;12;5" dur="1.8s" repeatCount="indefinite"/>'+
+     '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+
+  s+=fo(TX-30,Py-40,26,26,'\\mathrm{P}','var(--c-blue)');
+  s+=fo(TX+18,GY-30,26,26,'\\mathrm{Q}','#555');
+  s+=fo(AX+8,GY-34,26,26,'\\mathrm{A}','var(--c-blue)');
+  s+=fo(10,(GY+Py)/2-16,92,32,(rel==='='?'':'\\fallingdotseq\\ ')+fmt(hv)+'\\ \\mathrm{m}','var(--c-green)',12);
+  s+=fo(TX+R*Math.cos(half)-31,Py+R*Math.sin(half)-15,62,30,degTex(td),'var(--c-purple)');
+  if(mode===2) s+=fo(AX-R*Math.cos(half)-31,GY-R*Math.sin(half)-15,62,30,degTex(td),'var(--c-purple)');
+  document.getElementById('graph').innerHTML=s;
+  buildLegend(lgF);
+
+  if(td===lastTd) return;
+  lastTd=td;
+  let lc='<div>'+T('\\theta = '+degTex(td))+'　'+T('\\mathrm{QA}=200\\ \\text{(m)}')+'</div>'+
+    '<div>'+T('\\tan '+degTex(td)+' '+rel+' '+tv)+'</div>'+
+    '<div style="color:var(--c-green)">'+
+    T('\\mathrm{PQ}=200\\tan '+degTex(td)+' '+rel+' 200 \\times '+tv+' = '+fmt(hv)+'\\ \\text{(m)}')+'</div>';
+  if(Math.abs(td-TH0)<1e-9){
+    lc+='<div style="color:var(--c-orange)">'+
+      T('\\tan 39^\\circ = 0.81 \\text{ とすると }\\mathrm{PQ}=200 \\times 0.81 = 162\\ \\text{(m)}')+'</div>';
+  }
+  document.getElementById('live-calc').innerHTML=lc;
+  buildTable();
+}
+
+/* legend lists what draw() put on the figure this time */
+function buildLegend(f){
+  const key=f.para+'|'+f.arcA;
+  if(key===legendKey) return;
+  legendKey=key;
+  const P=T('\\mathrm{P}'), A=T('\\mathrm{A}');
+  let lg='<span><i style="background:var(--c-blue)"></i><span>見下ろす視線 '+T('\\mathrm{PA}')+'</span></span>'+
+    '<span><i style="background:repeating-linear-gradient(90deg,#aaa 0 7px,#fff 7px 12px)"></i><span>'+P+' を通る水平面</span></span>'+
+    '<span><i style="background:#999"></i><span>地面</span></span>';
+  if(f.para) lg+='<span><svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">'+
+    '<path d="M 3 1 L 9 6 L 3 11 M 11 1 L 17 6 L 11 11" fill="none" stroke="#666" stroke-width="1.8"/></svg>'+
+    '<span>平行を表すしるし</span></span>';
+  lg+= f.arcA
+    ? '<span><i style="background:var(--c-purple)"></i><span>等しい 2 つの角<span style="white-space:nowrap">（'+P+'</span> の俯角と '+A+' の仰角）</span></span>'
+    : '<span><i style="background:var(--c-purple)"></i><span>俯角（水平面と視線のなす角）</span></span>';
+  lg+='<span><i style="background:var(--c-green)"></i><span>展望台の高さ '+T('\\mathrm{PQ}')+'</span></span>'+
+    '<span><i style="background:var(--c-orange)"></i><span>水平距離 '+T('\\mathrm{QA}')+'</span></span>'+
+    '<span><b style="background:#e8eef9"></b><span>展望台</span></span>';
+  document.getElementById('legend').innerHTML=lg;
+}
+
+function buildTable(){
+  const td=dispTheta();
+  let r1='<tr><th class="rowhead">俯角</th>',
+      r2='<tr><th class="rowhead">正接の値（小数第 4 位まで）</th>',
+      r3='<tr><th class="rowhead">'+T('\\text{高さ（}200 \\times \\text{正接の値）}')+'</th>';
+  COLS.forEach(c=>{
+    const m=Math.abs(c-td)<1e-9?' class="mark"':'';
+    r1+='<td'+m+'>'+T(degTex(c))+'</td>';
+    r2+='<td'+m+'>'+T(tanStr(c))+'</td>';
+    r3+='<td'+m+'>'+T(fmt(heightApp(c))+'\\ \\text{(m)}')+'</td>';
+  });
+  document.getElementById('deg-table').innerHTML=r1+'</tr>'+r2+'</tr>'+r3+'</tr>';
+}
+
+function applyMode(){
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  legendKey=null;
+  document.getElementById('mode-desc').innerHTML= mode===1
+    ? 'スライダーやドラッグで俯角を変えると、水平距離 '+T('200\\ \\text{m}')+' は変えないまま展望台の高さが変わります。'+
+      '俯角が大きいほど視線は急に下を向き、展望台は高くなります。'
+    : T('\\mathrm{P}')+' を通る水平面と地面 '+T('\\mathrm{QA}')+' は平行です（同じしるしをつけた 2 本が平行な直線）。'+
+      '平行線に視線 '+T('\\mathrm{PA}')+' が交わってできる錯角は等しいので、'+T('\\mathrm{P}')+' での俯角と '+T('\\mathrm{A}')+' での仰角は同じ大きさになります。'+
+      '直角三角形 '+T('\\mathrm{PQA}')+' の中で使えるのは、この '+T('\\mathrm{A}')+' の角です。';
+  document.getElementById('note-box').innerHTML=
+    '正接の値は小数で与えられます。上の計算では小数第 4 位までの値（その位が 0 になるときはもう 1 けた先までの値）を使っているので、俯角 '+T('39^\\circ')+
+    ' では '+T('161.96\\ \\text{(m)}')+' と出ます。この問題では '+T('\\tan 39^\\circ = 0.81')+
+    ' と与えられているので、その値をそのまま使って '+T('200 \\times 0.81 = 162\\ \\text{(m)}')+' と答えます。';
+  draw();
+}
+
+function dispTheta(){ return Math.round(th/STEP)*STEP; }
+function setTheta(v,cont){
+  const c=Math.max(LO,Math.min(HI,v));
+  const q=cont?c:Math.round(c/STEP)*STEP;
+  const changed=Math.abs(q-th)>1e-9;
+  th=q;
+  const d=dispTheta();
+  document.getElementById('th-slider').value=d;
+  document.getElementById('th-value').textContent=fmt(d);
+  return changed;
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function sweep(from,to,duration){
+  stopAnim();
+  let t0=null;
+  setTheta(from,true); draw();
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    const moved=setTheta(from+(to-from)*e,true);
+    if(moved||pr===1) draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ts=document.getElementById('th-slider');
+  ts.addEventListener('input',()=>{ stopAnim(); setTheta(parseFloat(ts.value)); draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+  document.getElementById('anim-th').addEventListener('click',()=>sweep(LO,HI,3000));
+  document.getElementById('set-th').addEventListener('click',()=>{
+    const from=Math.abs(th-TH0)<1e-9 ? LO : th;
+    sweep(from,TH0,Math.max(700,Math.abs(TH0-from)*90));
+  });
+}
+
+/* grab zone: the column around the tower, between the lowest and highest top (plus room for a finger) */
+const GX0=TX-70, GX1=TX+70, GT=GY-heightM(HI)*SC-18, GB=GY-heightM(LO)*SC+18;
+/* the same zone gets a transparent touch-action:none band; elsewhere the page scrolls vertically */
+function placeStrip(){
+  const st=document.getElementById('drag-strip').style;
+  st.left=(GX0/W*100)+'%'; st.width=((GX1-GX0)/W*100)+'%';
+  st.top=(GT/H*100)+'%'; st.height=((GB-GT)/H*100)+'%';
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0;
+  function pt(cx,cy){
+    const r=svg.getBoundingClientRect();
+    return { x:(cx-r.left)/r.width*W, y:(cy-r.top)/r.height*H };
+  }
+  function toTheta(sy){ return Math.atan2(Math.max((GY-sy)/SC,0),DIST)*180/Math.PI; }
+  function startDrag(cx,cy){
+    const p=pt(cx,cy);
+    if(p.x<GX0||p.x>GX1||p.y<GT||p.y>GB) return;
+    stopAnim(); dragging=true; setTheta(toTheta(p.y)); draw();
+  }
+  function moveDrag(cy){ if(dragging && setTheta(toTheta(pt(0,cy).y))) draw(); }
+  function endDrag(){ dragging=false; }
+  placeStrip();
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e=>{
+    lastTouch=Date.now(); const t=e.touches[0]; startDrag(t.clientX,t.clientY);
+    if(dragging&&e.cancelable) e.preventDefault();
+  }, {passive:false});
+  wrap.addEventListener('touchmove', e=>{ if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(e.touches[0].clientY); } }, {passive:false});
+  wrap.addEventListener('touchend', ()=>{ lastTouch=Date.now(); endDrag(); });
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

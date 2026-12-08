@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>和と差の積を先に作る展開</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 13px; height: 13px; border-radius: 3px; border: 1px solid #c9c9c9; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>和と差の積を先に作る展開</h1>
+  <p class="subtitle">3つの式の積は、どの2つを先に掛けるかで手間が変わります。和と差の積を先に作る工夫を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>掛け算は順序を入れかえても、また、どこからまとめても結果が変わりません。3つ以上の式の積では、先に掛ける2つを自由に選べます。</p>
+  <div class="formula-box" id="f-assoc"></div>
+  <p>とくに、和の形 <span id="f-sum"></span> と差の形 <span id="f-dif"></span> の組が作れるときは、その2つを先に掛けると項が一気に減ります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>できた式がふたたび和と差の積の形になっていれば、同じ公式をもう一度使えます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p>先に掛ける2つの組をタブで選び、スライダーかボタンで展開を進めます。どの組を選んでも最後は同じ式にたどり着きます。</p>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>展開の段階</label>
+    <input type="range" id="s-slider" min="0" max="2" step="1" value="0">
+    <span class="slider-val" id="s-value">1 / 3</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-s">順に展開する</button>
+    <button class="btn" id="reset-s">はじめに戻す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="tree" viewBox="0 0 600 290" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="chain"></div>
+  <div class="table-wrap"><table class="compare-table" id="cmp-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>値で確かめよう</h2>
+  <p>文字にいろいろな数を入れて、もとの積と展開した式が同じ値になることを見ます。</p>
+  <div class="slider-row">
+    <label><span id="lbl-a"></span> =</label>
+    <input type="range" id="a-slider" min="-2" max="4" step="0.5" value="2">
+    <span class="slider-val" id="a-value"></span>
+  </div>
+  <div class="live-calc" id="num-calc"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const CX=[88,300,512], NW=116;
+const R1=42, R1H=44, R2=142, R2H=46, R3=242, R3H=46;
+// MID1D: the "multiply later" link is routed below MID1 so it never lies on top of
+// the solid links (mode 1 and 3 would otherwise share a long horizontal run at MID1)
+const PCX=200, CCX=470, FCX=300, MID1=90, MID1D=106, MID2=192;
+const FAC=['(a^2+1)','(a+1)','(a-1)'];
+
+const MODES={
+  1:{ pair:[1,2], rest:0, prod:'a^2-1', pw:150, tab:'(a+1)(a-1)',
+      chain:['(a^2+1)(a+1)(a-1)=(a^2+1)\\{(a+1)(a-1)\\}',
+             '=(a^2+1)(a^2-1)',
+             '=(a^2)^2-1^2=a^4-1'],
+      terms:'4', later:'和と差の積の公式',
+      desc:'後ろの2つが和と差の積になっています。先に掛けると項が2つだけの式になり、残りと合わせてもう一度同じ公式が使えます。' },
+  2:{ pair:[0,1], rest:2, prod:'a^3+a^2+a+1', pw:196, tab:'(a^2+1)(a+1)',
+      chain:['(a^2+1)(a+1)(a-1)=\\{(a^2+1)(a+1)\\}(a-1)',
+             '=(a^3+a^2+a+1)(a-1)',
+             '=a^4+a^3+a^2+a-a^3-a^2-a-1=a^4-1'],
+      terms:'8', later:'分配法則で1つずつ展開',
+      desc:'前の2つから掛けると、項が4つの式ができます。そこへ残りを掛けるので、まとめる前の項は8つになります。' },
+  3:{ pair:[0,2], rest:1, prod:'a^3-a^2+a-1', pw:196, tab:'(a^2+1)(a-1)',
+      chain:['(a^2+1)(a+1)(a-1)=\\{(a^2+1)(a-1)\\}(a+1)',
+             '=(a^3-a^2+a-1)(a+1)',
+             '=a^4-a^3+a^2-a+a^3-a^2+a-1=a^4-1'],
+      terms:'8', later:'分配法則で1つずつ展開',
+      desc:'1つ目と3つ目を先に掛けても、項が4つの式ができます。こちらもまとめる前の項は8つで、あとで打ち消し合うのを確かめる手間がかかります。' }
+};
+
+let mode=1, stage=0, aVal=2, aShown=null, animId=null, drawnStage=-1, drawnMode=0;
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+// a moves in steps of 0.5, so every value below is a dyadic fraction and is exact
+
+function init(){
+  const spans={'f-sum':'X+Y','f-dif':'X-Y','lbl-a':'a'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('(AB)C=A(BC)=(AC)B', document.getElementById('f-assoc'), true);
+  tex('(X+Y)(X-Y)=X^2-Y^2', document.getElementById('f-rule'), true);
+  tex('\\text{式 } (a^2+1)(a+1)(a-1) \\text{ を展開する}', document.getElementById('f-problem'), true);
+  tex('(a^2+1)(a+1)(a-1)=a^4-1', document.getElementById('result-box'), true);
+  for(const k in MODES) document.getElementById('tab'+k).innerHTML=T(MODES[k].tab);
+  document.getElementById('note-box').innerHTML=
+    'どの順序で掛けても答えは '+T('a^4-1')+' で同じです。ちがうのは途中の手間だけです。'+
+    '和と差の組 '+T('(a+1)')+' と '+T('(a-1)')+' を先に掛けると、先の積が項2つの式 '+T('a^2-1')+' になります。'+
+    'さらに '+T('(a^2+1)(a^2-1)')+' がもう一度和と差の積になるので、分配して4つの項を並べなくても、そのまま公式で '+T('a^4-1')+' が得られます。';
+  initWalkthrough();
+  setupControls();
+  applyMode();
+  setA(2);
+  drawNumeric();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 3つの因数を見わたす',
+      formula:'(a^2+1) \\times (a+1) \\times (a-1) \\quad\\text{のうち } (a+1) \\text{ と } (a-1) \\text{ は和と差の組}' },
+    { label:'Step 2: 和と差の組を先に掛けるように、積の順序を工夫する',
+      formula:'(a^2+1)(a+1)(a-1)=(a^2+1)\\{(a+1)(a-1)\\}' },
+    { label:'Step 3: 中の積に和と差の積の公式を使う',
+      formula:'(a+1)(a-1)=a^2-1^2=a^2-1' },
+    { label:'Step 4: 残った因数と合わせて書き直す',
+      formula:'(a^2+1)(a+1)(a-1)=(a^2+1)(a^2-1)' },
+    { label:'Step 5: できた式もまた和と差の積になっている',
+      formula:'(a^2+1)(a^2-1) \\quad\\text{は } X=a^2,\\ Y=1 \\text{ とみると } (X+Y)(X-Y)' },
+    { label:'Step 6: 同じ公式をもう一度使う',
+      formula:'(X+Y)(X-Y)=X^2-Y^2 \\quad\\text{より}\\quad (a^2)^2-1^2=a^4-1' },
+    { label:'Step 7: 数を入れて確かめる',
+      formula:'a=2 \\text{ のとき } (4+1)(2+1)(2-1)=5 \\cdot 3 \\cdot 1=15, \\qquad 2^4-1=15' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function nodeSvg(cx,cy,w,h,latex,stroke,fill,color,fade){
+  const x=cx-w/2, y=cy-h/2;
+  let g='<g>';
+  g+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="10" fill="'+fill+'" stroke="'+stroke+'" stroke-width="2"/>';
+  g+='<foreignObject x="'+(x+6)+'" y="'+(y+5)+'" width="'+(w-12)+'" height="'+(h-10)+'">'+
+     '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;'+
+     'font-size:14px;white-space:nowrap;color:'+color+'">'+T(latex)+'</div></foreignObject>';
+  if(fade) g+='<animate class="node-fade" attributeName="opacity" values="0;1" dur="0.45s" begin="indefinite" fill="freeze"/>';
+  return g+'</g>';
+}
+function symSvg(cx,cy,latex){
+  return '<foreignObject x="'+(cx-13)+'" y="'+(cy-13)+'" width="26" height="26">'+
+         '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;'+
+         'font-size:13px;color:#999">'+T(latex)+'</div></foreignObject>';
+}
+function link(x1,y1,ym,x2,y2,dash){
+  return '<path d="M '+x1+' '+y1+' L '+x1+' '+ym+' L '+x2+' '+ym+' L '+x2+' '+y2+'" fill="none" stroke="'+
+         (dash?'#d8d8d8':'#b9c6e0')+'" stroke-width="2"'+(dash?' stroke-dasharray="6 5"':'')+'/>';
+}
+
+function draw(){
+  const M=MODES[mode], p=M.pair, r=M.rest;
+  // fade in only the row that has just appeared by advancing one stage
+  const grew=(drawnMode===mode && stage>drawnStage);
+  let s='';
+  if(stage>=1){
+    s+=link(CX[p[0]],R1+R1H/2,MID1,PCX,R2-R2H/2,false);
+    s+=link(CX[p[1]],R1+R1H/2,MID1,PCX,R2-R2H/2,false);
+    s+=link(CX[r],R1+R1H/2,MID1D,CCX,R2-R2H/2,true);
+  }
+  if(stage>=2){
+    s+=link(PCX,R2+R2H/2,MID2,FCX,R3-R3H/2,false);
+    s+=link(CCX,R2+R2H/2,MID2,FCX,R3-R3H/2,false);
+  }
+  for(let i=0;i<3;i++){
+    const on=(i===p[0]||i===p[1]);
+    s+=nodeSvg(CX[i],R1,NW,R1H,FAC[i],on?'var(--c-blue)':'#c9c9c9',on?'#e8f0ff':'#f4f4f4',on?'var(--c-blue)':'#888',false);
+  }
+  s+=symSvg(194,R1,'\\times')+symSvg(406,R1,'\\times');
+  if(stage>=1){
+    const f1=grew&&drawnStage<1;
+    s+=nodeSvg(PCX,R2,M.pw,R2H,M.prod,'var(--c-blue)','#e8f0ff','var(--c-blue)',f1);
+    s+=nodeSvg(CCX,R2,NW,R2H,FAC[r],'#c9c9c9','#f4f4f4','#888',f1);
+    s+=symSvg(360,R2,'\\times');
+  }
+  if(stage>=2){
+    s+='<rect x="'+(FCX-81)+'" y="'+(R3-29)+'" width="162" height="58" rx="13" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.5">'+
+       '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></rect>';
+    s+=nodeSvg(FCX,R3,150,R3H,'a^4-1','var(--c-orange)','#fff4e6','var(--c-orange)',grew);
+  }
+  const tree=document.getElementById('tree');
+  tree.innerHTML=s;
+  tree.querySelectorAll('.node-fade').forEach(el=>{ try{ el.beginElement(); }catch(e){} });
+  drawnStage=stage; drawnMode=mode;
+
+  // the legend lists only what the tree shows at this stage
+  let lg='<span><b style="background:#e8f0ff;border-color:var(--c-blue)"></b>'+(stage>=1?'先に掛ける2つとその積':'先に掛ける2つ')+'</span>'+
+         '<span><b style="background:#f4f4f4;border-color:#c9c9c9"></b>あとで掛ける因数</span>';
+  if(stage>=2) lg+='<span><b style="background:#fff4e6;border-color:var(--c-orange)"></b>展開した結果</span>';
+  document.getElementById('legend').innerHTML=lg;
+
+  let html='';
+  for(let i=0;i<=stage;i++) html+='<div'+(i===stage?' style="color:var(--c-blue)"':'')+'>'+T(MODES[mode].chain[i])+'</div>';
+  document.getElementById('chain').innerHTML=html;
+}
+
+function drawNumeric(){
+  const a=aVal, v1=a*a+1, v2=a+1, v3=a-1, prod=v1*v2*v3, quad=a*a*a*a-1;
+  document.getElementById('num-calc').innerHTML=
+    '<div style="color:var(--c-blue)">'+T('(a^2+1)(a+1)(a-1)=('+fmt(v1)+')('+fmt(v2)+')('+fmt(v3)+')='+fmt(prod))+'</div>'+
+    '<div style="color:var(--c-orange)">'+T('a^4-1='+fmt(a*a*a*a)+'-1='+fmt(quad))+'</div>'+
+    '<div>'+T('\\text{2つの値はつねに一致する}')+'</div>';
+}
+
+function buildTable(){
+  let r0='<tr><th class="rowhead">先に掛ける2つ</th>', r1='<tr><th class="rowhead">先の積</th>',
+      r2='<tr><th class="rowhead">残りを掛ける計算</th>', r3='<tr><th class="rowhead">残りを掛け、まとめる前の項数</th>';
+  for(const k in MODES){
+    const M=MODES[k], on=(String(mode)===k);
+    r0+='<td'+(on?' class="mark"':'')+'>'+T(M.tab)+'</td>';
+    r1+='<td>'+T(M.prod)+'</td>';
+    r2+='<td>'+M.later+'</td>';
+    r3+='<td'+(on?' class="mark"':'')+'>'+M.terms+'</td>';
+  }
+  document.getElementById('cmp-table').innerHTML=r0+'</tr>'+r1+'</tr>'+r2+'</tr>'+r3+'</tr>';
+}
+
+function setStage(v){
+  stage=Math.max(0,Math.min(2,Math.round(v)));
+  document.getElementById('s-slider').value=stage;
+  document.getElementById('s-value').textContent=(stage+1)+' / 3';
+}
+function setA(v){
+  aVal=Math.round(Math.max(-2,Math.min(4,v))*2)/2;
+  document.getElementById('a-slider').value=aVal;
+  if(aVal!==aShown){ aShown=aVal; document.getElementById('a-value').innerHTML=T(fmt(aVal)); }
+}
+
+function applyMode(){
+  for(const k in MODES) document.getElementById('tab'+k).className='tab'+(String(mode)===k?' active':'');
+  document.getElementById('mode-desc').textContent=MODES[mode].desc;
+  buildTable();
+  setStage(0);
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function sweepStage(){
+  stopAnim();
+  setStage(0); draw();
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/2400,1);
+    const want=Math.min(2,Math.floor(pr*3));
+    if(want!==stage){ setStage(want); draw(); }
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ss=document.getElementById('s-slider'), as=document.getElementById('a-slider');
+  ss.addEventListener('input',()=>{ stopAnim(); setStage(parseFloat(ss.value)); draw(); });
+  as.addEventListener('input',()=>{ setA(parseFloat(as.value)); drawNumeric(); });
+  for(const k in MODES){
+    const m=parseInt(k,10);
+    document.getElementById('tab'+k).addEventListener('click',()=>{ stopAnim(); mode=m; applyMode(); });
+  }
+  document.getElementById('anim-s').addEventListener('click',sweepStage);
+  document.getElementById('reset-s').addEventListener('click',()=>{ stopAnim(); setStage(0); draw(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>正弦から余弦と正接を求める</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .live-calc > .goal-line { color: var(--c-orange); font-weight: 700; font-size: .95rem; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>正弦から余弦と正接を求める</h1>
+  <p class="subtitle">正弦の値が 1 つ決まれば、直角三角形の形も決まります。残りの余弦と正接を相互関係から導く手順を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>直角の頂点を <span style="white-space:nowrap"><span id="f-vc"></span>、</span>着目する鋭角を <span id="f-va"></span> とする直角三角形で、斜辺を <span style="white-space:nowrap"><span id="f-c"></span>、</span><span id="f-va2"></span> の対辺を <span style="white-space:nowrap"><span id="f-a"></span>、</span>隣辺を <span id="f-b"></span> とします。三角比の定義から、2 つの辺の長さは斜辺と三角比で書けます。</p>
+  <div class="formula-box" id="f-side"></div>
+  <p>この 2 つを三平方の定理 <span id="f-pyth"></span> に入れて両辺を <span id="f-c2"></span> で割ると、正弦と余弦の 2 乗の和がいつも 1 になることがわかります。正接は対辺と隣辺の比なので、そのまま正弦と余弦の比になります。</p>
+  <div class="formula-box" id="f-deriv"></div>
+  <div class="formula-box" id="f-rule"></div>
+  <p>ここで <span id="f-va3"></span> が鋭角のときは対辺も隣辺も正の長さですから、<span id="f-cospos"></span> です。2 乗の値から余弦を取り出すときは、正のほうだけを選びます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="howto"></p>
+
+  <div class="slider-row">
+    <label>対辺 <span id="lbl-a"></span> =</label>
+    <input type="range" id="a-slider" min="0.35" max="2.85" step="0.05" value="2">
+    <span class="slider-val" id="a-value">2</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-goal">答えの形にする</button>
+    <button class="btn" id="anim-sweep">対辺を動かす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="tri-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+/* 見出しラベルの $…$ も数式描画の経路に通す（素の HTML のままにしない） */
+function md(s){return s.replace(/\$([^$]+)\$/g,function(m,p){return T(p);});}
+/* 式と直後の句読点を 1 つにまとめ、句読点だけが行頭に送られないようにする */
+function NW(l,p){return '<span style="white-space:nowrap">'+T(l)+(p||'')+'</span>';}
+
+const W=600,H=400;
+const AX=52, AY=272, U=66;      /* 左: 斜辺 3 の三角形（1 単位 = 66px） */
+const QX=348, QY=272, U1=120;   /* 右: 斜辺 1 の三角形（1 単位 = 120px） */
+const BARX=40, BARW=520, BARY=352, BARH=32;
+const NLO=7, NHI=57, NGOAL=20;  /* 対辺 a = n/20。答えの形は n = 20（a = 1） */
+const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+const PRESETS=[20,36,48];
+
+let nVal=40, animId=null, legendKey=null;
+
+/* ---- 数の整形（丸めた値に等号を使わない） ---- */
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+/* Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000 */
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+/* 整数の比 p/q が有限小数になるときだけ = で書く（判定は整数で行う） */
+function finDec(p,q){ q=q/gcd(p,q); while(q%2===0) q/=2; while(q%5===0) q/=5; return q===1; }
+function rel(exact,v){ return exact ? '= '+fmt(v) : '\\fallingdotseq '+apx(v); }
+function gcd(x,y){ x=Math.abs(x); y=Math.abs(y); while(y){ const t=x%y; x=y; y=t; } return x||1; }
+function fracTex(p,q){ const g=gcd(p,q); p=p/g; q=q/g; return q===1?String(p):'\\dfrac{'+p+'}{'+q+'}'; }
+/* m を psqrtq の形にする（q に平方因数を残さない） */
+function simpRad(m){ let p=1,q=m; for(let d=2; d*d<=q; d++){ while(q%(d*d)===0){ q=q/(d*d); p=p*d; } } return [p,q]; }
+/* psqrtq / den を約分して組む。退化（q=1、p=1、den=1）はすべて分岐する */
+function radFracTex(p,q,den){
+  const g=gcd(p,den); p=p/g; den=den/g;
+  const num = q===1 ? String(p) : (p===1?'':String(p))+'\\sqrt{'+q+'}';
+  return den===1 ? num : '\\dfrac{'+num+'}{'+den+'}';
+}
+/* 隣辺 = sqrt(3600-n^2)/20。整数比か psqrtq になるときだけ厳密に、それ以外は近似で返す */
+function bInfo(n){
+  const cc=3600-n*n, r=simpRad(cc), g=gcd(r[0],20), p=r[0]/g, d=20/g;
+  if(r[1]===1) return { tex:fmt(p/d), rel:'=' };
+  if(d===1) return { tex:(p===1?'':String(p))+'\\sqrt{'+r[1]+'}', rel:'=' };
+  return { tex:apx(Math.sqrt(cc)/20), rel:'\\fallingdotseq' };
+}
+function vals(n){
+  const cc=3600-n*n, r=simpRad(cc);
+  return { a:n/20, s:n/60, c:Math.sqrt(cc)/60, t:n/Math.sqrt(cc),
+           sinTex:fracTex(n,60), cosTex:radFracTex(r[0],r[1],60), tanTex:radFracTex(n,r[1],r[0]*r[1]),
+           sin2Tex:fracTex(n*n,3600), cos2Tex:fracTex(cc,3600), b:bInfo(n) };
+}
+
+function init(){
+  const spans={'f-vc':'\\mathrm{C}','f-va':'A','f-va2':'A','f-va3':'A','f-a':'a','f-b':'b','f-c':'c',
+    'f-c2':'c^2','f-pyth':'a^2+b^2=c^2','f-cospos':'\\cos A>0','lbl-a':'a'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('a=c\\sin A,\\qquad b=c\\cos A', document.getElementById('f-side'), true);
+  tex('(c\\sin A)^2+(c\\cos A)^2=c^2 \\quad\\Longrightarrow\\quad \\sin^2 A+\\cos^2 A=1',
+      document.getElementById('f-deriv'), true);
+  tex('\\tan A=\\dfrac{\\sin A}{\\cos A},\\qquad \\sin^2 A+\\cos^2 A=1',
+      document.getElementById('f-rule'), true);
+  tex('A\\ \\text{が鋭角で}\\ \\sin A=\\dfrac{1}{3}\\ \\text{のとき、}\\ \\cos A,\\ \\tan A\\ \\text{の値を求める}',
+      document.getElementById('f-problem'), true);
+  tex('\\cos A=\\dfrac{2\\sqrt{2}}{3},\\qquad \\tan A=\\dfrac{1}{2\\sqrt{2}}=\\dfrac{\\sqrt{2}}{4}',
+      document.getElementById('result-box'), true);
+  document.getElementById('howto').innerHTML=
+    '斜辺を '+T('3')+' に固定したまま、対辺 '+T('a')+' の長さを動かします。左の三角形の形が変わると、'+
+    '右の「斜辺を '+T('1')+' にそろえた相似な三角形」の 2 辺がそのまま '+T('\\sin A')+' と '+T('\\cos A')+
+    ' の値になります。下の帯は '+T('1')+' を '+T('\\sin^2 A')+' と '+T('\\cos^2 A')+
+    ' に分けたもので、どこまで動かしても合わせて '+T('1')+' のままです。'+
+    '「答えの形にする」をタップすると '+NW('a=1','、')+'つまり '+T('\\sin A=\\dfrac{1}{3}')+' の形になります。';
+  document.getElementById('drag-hint').innerHTML=
+    'オレンジの頂点の近くに触れてドラッグすると、対辺 '+T('a')+' が変わります（動く範囲は上のスライダーと同じです）。'+
+    '左の三角形のほかの所では、指を横に動かし始めるとドラッグでき（上下に動かし始めると画面がスクロールします）、'+
+    'タップすると頂点 '+T('A')+' から見てその向きに頂点が移ります。';
+  document.getElementById('note-box').innerHTML=
+    T('A')+' が鋭角のとき対辺も隣辺も正の長さですから、'+T('\\cos^2 A=\\dfrac{8}{9}')+
+    ' を満たす数のうち正のほう '+T('\\dfrac{2\\sqrt{2}}{3}')+' だけが答えになります。'+
+    '分母に根号が残ったときは、分母と分子に同じ数をかけて分母を整数に直します。'+
+    '下の表の '+T('a=1.8')+' と '+T('a=2.4')+' は 3 辺の比が '+T('3:4:5')+' の直角三角形で、'+
+    T('\\sin A')+' と '+T('\\cos A')+' がちょうど入れかわった形になっています。';
+  buildTable();
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  setN(40,true);
+  draw();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: わかっていることを書き出す',
+      formula:'\\sin A=\\dfrac{1}{3},\\qquad A\\ \\text{は鋭角}' },
+    { label:'Step 2: 2 乗の和が 1 になる関係を使う',
+      formula:'\\sin^2 A+\\cos^2 A=1 \\quad\\text{より}\\quad \\cos^2 A=1-\\sin^2 A' },
+    { label:'Step 3: わかっている値を代入する',
+      formula:'\\cos^2 A=1-\\left(\\dfrac{1}{3}\\right)^2=1-\\dfrac{1}{9}=\\dfrac{8}{9}' },
+    { label:'Step 4: 鋭角だから正のほうをとる',
+      formula:'\\cos A>0\\ \\text{だから}\\quad \\cos A=\\sqrt{\\dfrac{8}{9}}=\\dfrac{\\sqrt{8}}{\\sqrt{9}}=\\dfrac{2\\sqrt{2}}{3}' },
+    { label:'Step 5: 正接は正弦と余弦の比として求める',
+      formula:'\\tan A=\\dfrac{\\sin A}{\\cos A}=\\dfrac{1}{3}\\div\\dfrac{2\\sqrt{2}}{3}' },
+    { label:'Step 6: わり算をかけ算に直す',
+      formula:'\\dfrac{1}{3}\\div\\dfrac{2\\sqrt{2}}{3}=\\dfrac{1}{3}\\times\\dfrac{3}{2\\sqrt{2}}=\\dfrac{1}{2\\sqrt{2}}' },
+    { label:'Step 7: 分母の根号をはらう',
+      formula:'\\dfrac{1}{2\\sqrt{2}}=\\dfrac{1\\times\\sqrt{2}}{2\\sqrt{2}\\times\\sqrt{2}}=\\dfrac{\\sqrt{2}}{4}' },
+    { label:'Step 8: 図の上での意味（斜辺 3、対辺 1 の直角三角形）',
+      formula:'b=\\sqrt{3^2-1^2}=\\sqrt{8}=2\\sqrt{2} \\quad\\text{より}\\quad \\cos A=\\dfrac{2\\sqrt{2}}{3},\\ \\tan A=\\dfrac{1}{2\\sqrt{2}}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function buildTable(){
+  let r0='<tr><th class="rowhead">対辺 '+T('a')+'</th>', r1='<tr><th class="rowhead">'+T('\\sin A')+'</th>',
+      r2='<tr><th class="rowhead">'+T('\\cos A')+'</th>', r3='<tr><th class="rowhead">'+T('\\tan A')+'</th>';
+  PRESETS.forEach(k=>{
+    const v=vals(k), cl=(k===NGOAL?' class="mark"':'');
+    r0+='<td'+cl+'>'+T(fmt(v.a))+'</td>';
+    r1+='<td'+cl+'>'+T(v.sinTex)+'</td>';
+    r2+='<td'+cl+'>'+T(v.cosTex)+'</td>';
+    r3+='<td'+cl+'>'+T(v.tanTex)+'</td>';
+  });
+  document.getElementById('tri-table').innerHTML=r0+'</tr>'+r1+'</tr>'+r2+'</tr>'+r3+'</tr>';
+}
+
+/* ---- 図 ---- */
+function foLab(x,y,w,h,tx,color,size){
+  return '<foreignObject x="'+(x-w/2).toFixed(2)+'" y="'+(y-h/2).toFixed(2)+'" width="'+w+'" height="'+h+'">'+
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;'+
+    'font-size:'+size+'px;font-weight:700;white-space:nowrap;color:'+color+';'+
+    'text-shadow:0 0 3px #fff,0 0 3px #fff">'+T(tx)+'</div></foreignObject>';
+}
+function seg(x1,y1,x2,y2,col,wd){
+  return '<line x1="'+x1.toFixed(2)+'" y1="'+y1.toFixed(2)+'" x2="'+x2.toFixed(2)+'" y2="'+y2.toFixed(2)+
+    '" stroke="'+col+'" stroke-width="'+wd+'" stroke-linecap="round"/>';
+}
+/* 直角三角形の本体（op = 対辺, ad = 隣辺, いずれもピクセル） */
+function triShape(ox,oy,op,ad){
+  const cx=ox+ad, by=oy-op;
+  let s='<path d="M '+ox+' '+oy+' L '+cx.toFixed(2)+' '+oy+' L '+cx.toFixed(2)+' '+by.toFixed(2)+
+        ' Z" fill="#f4f7ff" stroke="none"/>';
+  s+=seg(ox,oy,cx,oy,'var(--c-blue)',4);
+  s+=seg(cx,oy,cx,by,'var(--c-red)',4);
+  s+=seg(ox,oy,cx,by,'var(--c-purple)',4);
+  const m=Math.min(11,op*0.6,ad*0.6);
+  s+='<path d="M '+(cx-m).toFixed(2)+' '+oy+' L '+(cx-m).toFixed(2)+' '+(oy-m).toFixed(2)+' L '+
+     cx.toFixed(2)+' '+(oy-m).toFixed(2)+'" fill="none" stroke="#999" stroke-width="1.5"/>';
+  const th=Math.atan2(op,ad), RA=30;
+  s+='<path d="M '+(ox+RA)+' '+oy+' A '+RA+' '+RA+' 0 0 0 '+(ox+RA*Math.cos(th)).toFixed(2)+' '+
+     (oy-RA*Math.sin(th)).toFixed(2)+'" fill="none" stroke="var(--c-green)" stroke-width="2.4">'+
+     '<animate attributeName="stroke-width" values="2.4;4.2;2.4" dur="2.6s" repeatCount="indefinite"/></path>';
+  s+=foLab(ox-20,oy+20,24,24,'A','#555',15);
+  return s;
+}
+function draw(){
+  const v=vals(nVal);
+  const op1=U*v.a, ad1=U*3*v.c, cx1=AX+ad1, by1=AY-op1;
+  const op2=U1*v.s, ad2=U1*v.c, cx2=QX+ad2, by2=QY-op2;
+  let s='';
+  s+='<text x="150" y="42" text-anchor="middle" font-size="13" fill="#888"'+HALO+'>斜辺を 3 にした三角形</text>';
+  s+='<text x="452" y="42" text-anchor="middle" font-size="13" fill="#888"'+HALO+'>斜辺を 1 にそろえた形</text>';
+
+  s+=triShape(AX,AY,op1,ad1);
+  s+=foLab(AX+ad1/2-26*v.a/3, AY-op1/2-26*v.c, 46,30,'3','var(--c-purple)',16);
+  s+=foLab(cx1+32, AY-op1/2, 72,32, fmt(v.a),'var(--c-red)',16);
+  s+=foLab(AX+ad1/2, AY+30, 104,34, (v.b.rel==='='?'':'\\fallingdotseq ')+v.b.tex,'var(--c-blue)',15);
+  s+='<circle cx="'+cx1.toFixed(2)+'" cy="'+by1.toFixed(2)+'" r="7" fill="var(--c-orange)" stroke="#fff" stroke-width="2.5"/>';
+  s+='<circle cx="'+cx1.toFixed(2)+'" cy="'+by1.toFixed(2)+'" r="7" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.5">'+
+     '<animate attributeName="r" values="7;14;7" dur="1.8s" repeatCount="indefinite"/>'+
+     '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+
+  s+=triShape(QX,QY,op2,ad2);
+  s+=foLab(QX+ad2/2-26*v.s, QY-op2/2-26*v.c, 42,30,'1','var(--c-purple)',16);
+  s+=foLab(cx2+42, QY-op2/2, 80,32,'\\sin A','var(--c-red)',16);
+  s+=foLab(QX+ad2/2, QY+32, 80,32,'\\cos A','var(--c-blue)',16);
+
+  const split=BARX+BARW*v.s*v.s;
+  s+=foLab(300,334, 260,30,'\\sin^2 A+\\cos^2 A=1','#666',15);
+  s+='<rect x="'+BARX+'" y="'+BARY+'" width="'+(split-BARX).toFixed(2)+'" height="'+BARH+'" fill="#f2a6a3"/>';
+  s+='<rect x="'+split.toFixed(2)+'" y="'+BARY+'" width="'+(BARX+BARW-split).toFixed(2)+'" height="'+BARH+'" fill="#8fb4f7"/>';
+  s+='<rect x="'+BARX+'" y="'+BARY+'" width="'+BARW+'" height="'+BARH+'" fill="none" stroke="#c9c9c9"/>';
+  /* 区切りは帯の外に出す（帯の中に引くと sin^2 A がごく小さいとき赤い部分を覆ってしまう） */
+  s+='<line x1="'+split.toFixed(2)+'" y1="'+(BARY-10)+'" x2="'+split.toFixed(2)+'" y2="'+BARY+
+     '" stroke="var(--c-orange)" stroke-width="2.5">'+
+     '<animate attributeName="stroke-width" values="2.5;4.5;2.5" dur="2s" repeatCount="indefinite"/></line>';
+  s+='<line x1="'+split.toFixed(2)+'" y1="'+(BARY+BARH)+'" x2="'+split.toFixed(2)+'" y2="'+(BARY+BARH+10)+
+     '" stroke="var(--c-orange)" stroke-width="2.5">'+
+     '<animate attributeName="stroke-width" values="2.5;4.5;2.5" dur="2s" repeatCount="indefinite"/></line>';
+  document.getElementById('graph').innerHTML=s;
+  updateLegend({ hyp:true, opp:op1>0, adj:ad1>0, arc:true, sin2:split>BARX, cos2:BARX+BARW>split, handle:true, split:true });
+
+  const raw='\\dfrac{'+fmt(v.a)+'}{3}';
+  const r=simpRad(3600-nVal*nVal);
+  let line2='\\sin A='+raw+(v.sinTex===raw?'':'='+v.sinTex)+' '+rel(finDec(nVal,60),v.s);
+  document.getElementById('live-calc').innerHTML=
+    '<div>'+T('\\text{斜辺}=3,\\quad \\text{対辺 } a='+fmt(v.a)+',\\quad \\text{隣辺 } b '+v.b.rel+' '+v.b.tex)+'</div>'+
+    '<div style="color:var(--c-red)">'+T(line2)+'</div>'+
+    '<div style="color:var(--c-blue)">'+T('\\sin^2 A='+v.sin2Tex+',\\quad \\cos^2 A=1-\\sin^2 A='+v.cos2Tex)+'</div>'+
+    '<div style="color:var(--c-blue)">'+T('\\cos A='+v.cosTex+' '+rel(r[1]===1&&finDec(r[0],60),v.c))+'</div>'+
+    '<div style="color:var(--c-orange)">'+T('\\tan A=\\dfrac{\\sin A}{\\cos A}='+v.tanTex+' '+rel(r[1]===1&&finDec(nVal,r[0]),v.t))+'</div>'+
+    (nVal===NGOAL?'<div class="goal-line">いまの形が、解く問題と同じ三角形です。</div>':'');
+}
+
+/* 凡例は draw() が実際に描いた要素から組み立てる */
+function updateLegend(it){
+  const key=[it.hyp,it.opp,it.adj,it.arc,it.sin2,it.cos2,it.handle,it.split].join('|');
+  if(key===legendKey) return;
+  legendKey=key;
+  const li=(sw,txt)=>'<span>'+sw+'<span>'+txt+'</span></span>';
+  let lg='';
+  if(it.hyp) lg+=li('<i style="background:var(--c-purple)"></i>','斜辺（左は '+NW('3','、')+'右は '+NW('1','）'));
+  if(it.opp) lg+=li('<i style="background:var(--c-red)"></i>',T('A')+' の対辺（左は '+NW('a','、')+'右は '+NW('\\sin A','）'));
+  if(it.adj) lg+=li('<i style="background:var(--c-blue)"></i>',T('A')+' の隣辺（左は '+NW('b','、')+'右は '+NW('\\cos A','）'));
+  if(it.arc) lg+=li('<i style="background:var(--c-green)"></i>','角 '+T('A')+'（左右で同じ大きさ）');
+  if(it.sin2) lg+=li('<b style="background:#f2a6a3"></b>',T('\\sin^2 A')+' の部分');
+  if(it.cos2) lg+=li('<b style="background:#8fb4f7"></b>',T('\\cos^2 A')+' の部分');
+  if(it.handle) lg+=li('<b style="background:var(--c-orange);border-radius:50%"></b>','ドラッグでつかむ頂点');
+  if(it.split) lg+=li('<i style="background:var(--c-orange);width:3px;height:14px;border-radius:1px"></i>','帯の区切り（左が '+NW('\\sin^2 A','、')+'右が '+NW('\\cos^2 A','）'));
+  document.getElementById('legend').innerHTML=lg;
+}
+
+/* ---- 操作 ---- */
+function setN(k,force){
+  const q=Math.max(NLO,Math.min(NHI,Math.round(k)));
+  if(!force && q===nVal) return false;
+  nVal=q;
+  document.getElementById('a-slider').value=fmt(nVal/20);
+  document.getElementById('a-value').textContent=fmt(nVal/20);
+  return true;
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function sweep(from,to,duration){
+  stopAnim();
+  let t0=null;
+  setN(from,true); draw();
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    const moved=setN(from+(to-from)*e);
+    if(moved||pr===1) draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+function setupControls(){
+  const ps=document.getElementById('a-slider');
+  ps.addEventListener('input',()=>{ stopAnim(); if(setN(parseFloat(ps.value)*20,true)) draw(); });
+  document.getElementById('anim-goal').addEventListener('click',()=>{
+    const from = nVal===NGOAL ? NHI : nVal;
+    const d=Math.max(900, 2600*Math.abs(NGOAL-from)/(NHI-NLO));
+    sweep(from,NGOAL,d);
+  });
+  document.getElementById('anim-sweep').addEventListener('click',()=>{
+    const to = nVal<=(NLO+NHI)/2 ? NHI : NLO;
+    const d=Math.max(900, 3000*Math.abs(to-nVal)/(NHI-NLO));
+    sweep(nVal,to,d);
+  });
+}
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, tp=null, lastTouch=0;
+  /* a touch this close to the orange vertex (viewBox units) grabs it at once; elsewhere a sideways start drags and an up-down start scrolls */
+  const GRAB=45;
+  function toVB(cx,cy){
+    const r=svg.getBoundingClientRect();
+    return { x:(cx-r.left)/r.width*W, y:(cy-r.top)/r.height*H };
+  }
+  /* 指の位置と頂点 A のなす角から対辺を決める（斜辺 3 は固定） */
+  function nAt(p){
+    const dx=p.x-AX, dy=AY-p.y, L=Math.hypot(dx,dy);
+    if(L<1) return nVal;
+    return Math.round(60*Math.max(0,Math.min(1,dy/L)));
+  }
+  function startDrag(cx,cy){
+    const p=toVB(cx,cy);
+    if(p.x<26||p.x>296||p.y<52||p.y>320) return;   /* 左の図の矩形だけを掴める */
+    stopAnim(); dragging=true;
+    if(setN(nAt(p),true)) draw();
+  }
+  function moveDrag(cx,cy){ if(dragging && setN(nAt(toVB(cx,cy)))) draw(); }
+  function endDrag(){ dragging=false; }
+  function nearHandle(cx,cy){
+    const p=toVB(cx,cy), hx=AX+U*Math.sqrt(3600-nVal*nVal)/20, hy=AY-U*nVal/20;
+    return Math.hypot(p.x-hx,p.y-hy)<=GRAB;
+  }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e=>{
+    lastTouch=Date.now(); tp=null; if(e.touches.length!==1) return; const t=e.touches[0];
+    if(nearHandle(t.clientX,t.clientY)){ startDrag(t.clientX,t.clientY); if(dragging&&e.cancelable) e.preventDefault(); }
+    else tp={x:t.clientX, y:t.clientY, dir:''};
+  }, {passive:false});
+  wrap.addEventListener('touchmove', e=>{
+    const t=e.touches[0], dx=tp?t.clientX-tp.x:0, dy=tp?t.clientY-tp.y:0;
+    if(tp&&!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

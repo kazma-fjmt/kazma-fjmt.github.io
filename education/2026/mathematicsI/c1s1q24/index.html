@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>たすきがけによる因数分解</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  .hit-line { animation: fadeIn .3s ease; color: var(--c-green); font-weight: 600; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>たすきがけによる因数分解</h1>
+  <p class="subtitle">係数の組を並べてたすきの形に掛け、和が真ん中の係数になる組を探す手順を動かしながら確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>かっこの中が <span id="f-lin1"></span> と <span id="f-lin2"></span> の 2 つの式を掛けて展開すると、次の形になります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>逆に、<span id="f-x2"></span> の係数が 1 でない 2 次式でも、3 つの式 <span id="f-cond"></span> が順にもとの式の 2 次の係数・1 次の係数・定数項と一致するような整数 <span id="f-abcd"></span> を見つければ因数分解できます。そこで候補を次のように縦横に並べ、たすきの形に掛けた 2 つの積の和が真ん中の係数と一致する組を探します。これがたすきがけです。</p>
+  <div class="formula-box" id="f-cross"></div>
+  <p>下の段の <span id="f-bot"></span> はどの候補でも必ずもとの式の 2 次の係数と定数項になります。変わるのは右に出る和 <span id="f-sum"></span> だけなので、そこだけを見くらべれば十分です。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+  </div>
+  <div class="tabs">
+    <button class="tab" id="tab4"></button>
+    <button class="tab" id="tab5"></button>
+    <button class="tab" id="tab6"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>候補</label>
+    <input type="range" id="p-slider" min="0" max="3" step="1" value="0">
+    <span class="slider-val" id="p-value">1</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-scan">順に試す</button>
+    <button class="btn" id="anim-reset">はじめに戻す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 340" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグしても、候補の列のつまみが動いて候補が切り替わります（縦に動かすと画面がスクロールします）。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="piece-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=340;
+const CX1=225,CX2=315,CX3=420,SX=520;
+const RY1=112,RY2=176,RY3=232;
+const TX0=90,TX1=510,TY=300;
+
+const PROBS=[
+  {A:2,B:3,C:1},
+  {A:3,B:-5,C:-2},
+  {A:5,B:7,C:-6},
+  {A:8,B:6,C:-5},
+  {A:6,B:-5,C:-6},
+  {A:4,B:-16,C:15}
+];
+let mode=0, idx=0, cands=[], pairsBD=[], seen=[], animId=null;
+
+function coef(a){ if(a===1) return ''; if(a===-1) return '-'; return ''+a; }
+function signed(v){ return (v<0?'-':'+')+Math.abs(v); }
+function signedCoef(v){ const s=(v<0?'-':'+'), a=Math.abs(v); return a===1?s:s+a; }
+function num(v){ return v<0 ? '('+v+')' : ''+v; }
+function quad(A,B,C){
+  let s=coef(A)+'x^2';
+  if(B!==0) s+=signedCoef(B)+'x';
+  if(C!==0) s+=signed(C);
+  return s;
+}
+function lin(p,q){ return '('+coef(p)+'x'+signed(q)+')'; }
+
+function acPairs(n){
+  const out=[];
+  for(let a=1;a<=n;a++) if(n%a===0) out.push([a,n/a]);
+  return out;
+}
+function bdPairs(n){
+  const out=[], m=Math.abs(n);
+  for(let b=1;b<=m;b++) if(m%b===0) out.push([-b,-n/b]);
+  for(let b=1;b<=m;b++) if(m%b===0) out.push([b,n/b]);
+  return out;
+}
+function buildCands(){
+  const P=PROBS[mode];
+  pairsBD=bdPairs(P.C);
+  cands=[];
+  acPairs(P.A).forEach(ac=>{
+    pairsBD.forEach(bd=>{
+      cands.push({a:ac[0],c:ac[1],b:bd[0],d:bd[1],s:ac[0]*bd[1]+bd[0]*ac[1]});
+    });
+  });
+}
+function hitIndex(){
+  const B=PROBS[mode].B;
+  for(let i=0;i<cands.length;i++) if(cands[i].s===B) return i;
+  return 0;
+}
+function trackX(i){
+  if(cands.length<=1) return (TX0+TX1)/2;
+  return TX0+(TX1-TX0)*i/(cands.length-1);
+}
+
+function init(){
+  const spans={'f-lin1':'ax+b','f-lin2':'cx+d','f-x2':'x^2','f-cond':'ac,\\ ad+bc,\\ bd',
+               'f-abcd':'a,\\ b,\\ c,\\ d','f-bot':'ac \\text{ と } bd','f-sum':'ad+bc'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('(ax+b)(cx+d)=acx^2+(ad+bc)x+bd', document.getElementById('f-rule'), true);
+  tex('\\begin{array}{ccl} a & b & \\rightarrow\\ bc \\\\ c & d & \\rightarrow\\ ad \\\\ \\hline ac & bd & ad+bc \\end{array}',
+      document.getElementById('f-cross'), true);
+  tex('\\begin{array}{ll} \\text{(1)}\\ 2x^2+3x+1 & \\quad \\text{(2)}\\ 3x^2-5x-2 \\\\[3pt]' +
+      '\\text{(3)}\\ 5x^2+7x-6 & \\quad \\text{(4)}\\ 8x^2+6x-5 \\\\[3pt]' +
+      '\\text{(5)}\\ 6x^2-5x-6 & \\quad \\text{(6)}\\ 4x^2-16x+15 \\end{array}',
+      document.getElementById('f-problem'), true);
+  tex('\\begin{array}{ll} \\text{(1)}\\ (x+1)(2x+1) & \\quad \\text{(2)}\\ (x-2)(3x+1) \\\\[3pt]' +
+      '\\text{(3)}\\ (x+2)(5x-3) & \\quad \\text{(4)}\\ (2x-1)(4x+5) \\\\[3pt]' +
+      '\\text{(5)}\\ (2x-3)(3x+2) & \\quad \\text{(6)}\\ (2x-3)(2x-5) \\end{array}',
+      document.getElementById('result-box'), true);
+  for(let i=0;i<6;i++){
+    const P=PROBS[i];
+    document.getElementById('tab'+(i+1)).innerHTML=T('\\text{('+(i+1)+')}\\ '+quad(P.A,P.B,P.C));
+  }
+  document.getElementById('note-box').innerHTML=
+    '下の段は必ず '+T('ac')+' と '+T('bd')+' になるので、どの候補でももとの式の 2 次の係数と定数項に一致します。'+
+    'くらべるのは右に出る和 '+T('ad+bc')+' だけです。なお '+T('a')+' と <span style="white-space:nowrap">'+T('c')+'、</span>'+T('b')+' と '+T('d')+
+    ' を同時に入れかえた候補は、かっこの順を入れかえただけの同じ分解になります。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: (5) の式を公式の形と見くらべる',
+      formula:'6x^2-5x-6 \\quad\\text{と}\\quad acx^2+(ad+bc)x+bd' },
+    { label:'Step 2: 3 つの条件を書き出す',
+      formula:'ac=6, \\qquad ad+bc=-5, \\qquad bd=-6' },
+    { label:'Step 3: 2 次の係数を作る組を並べる',
+      formula:'(a,\\ c)=(1,\\ 6),\\ (2,\\ 3),\\ (3,\\ 2),\\ (6,\\ 1)' },
+    { label:'Step 4: 定数項を作る組を並べる',
+      formula:'(b,\\ d)=(-1,\\ 6),\\ (-2,\\ 3),\\ (-3,\\ 2),\\ (-6,\\ 1),\\ (1,\\ -6),\\ (2,\\ -3),\\ (3,\\ -2),\\ (6,\\ -1)' },
+    { label:'Step 5: まず 1 つ目の組で和を調べる',
+      formula:'(a,\\ c)=(1,\\ 6) \\text{ のとき } ad+bc=d+6b \\text{ となるが、どの組でも } {-5} \\text{ にならない}' },
+    { label:'Step 6: 組を取りかえて調べ直す',
+      formula:'(a,\\ c)=(2,\\ 3) \\text{ のとき } ad+bc=2d+3b' },
+    { label:'Step 7: 真ん中の係数に一致する組を見つける',
+      formula:'b=-3,\\ d=2 \\text{ のとき } 2 \\cdot 2+(-3) \\cdot 3=4-9=-5' },
+    { label:'Step 8: たすきがけの形に並べて答えを書く',
+      formula:'\\begin{array}{ccl} 2 & -3 & \\rightarrow\\ -9 \\\\ 3 & 2 & \\rightarrow\\ 4 \\\\ \\hline 6 & -6 & -5 \\end{array} \\qquad 6x^2-5x-6=(2x-3)(3x+2)' },
+    { label:'Step 9: 展開して確かめる',
+      formula:'(2x-3)(3x+2)=6x^2+4x-9x-6=6x^2-5x-6' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function arrow(x1,x2,y,col){
+  return '<line x1="'+x1+'" y1="'+y+'" x2="'+(x2-6)+'" y2="'+y+'" stroke="'+col+'" stroke-width="1.6"/>'+
+         '<path d="M '+x2+' '+y+' L '+(x2-9)+' '+(y-4.5)+' L '+(x2-9)+' '+(y+4.5)+' Z" fill="'+col+'"/>';
+}
+function val(x,y,v,col,size){
+  v=String(v).replace('-','\u2212');
+  return '<text x="'+x+'" y="'+y+'" text-anchor="middle" font-size="'+(size||20)+'" font-weight="600" fill="'+col+
+         '" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round">'+v+'</text>';
+}
+
+function draw(){
+  const P=PROBS[mode], k=cands[idx], ok=(k.s===P.B);
+  const SYM='font-size:15px;color:#777;display:inline-block;white-space:nowrap';
+  let s='';
+  s+='<foreignObject x="175" y="14" width="250" height="40"><div xmlns="http://www.w3.org/1999/xhtml" '+
+     'style="width:100%;text-align:center;font-size:15px;white-space:nowrap">'+T(quad(P.A,P.B,P.C))+'</div></foreignObject>';
+  const sym=[[176,97,'a'],[266,97,'b'],[176,161,'c'],[266,161,'d'],[168,217,'ac'],[258,217,'bd']];
+  sym.forEach(q=>{
+    s+='<foreignObject x="'+q[0]+'" y="'+q[1]+'" width="34" height="26"><div xmlns="http://www.w3.org/1999/xhtml" '+
+       'style="'+SYM+'">'+T(q[2])+'</div></foreignObject>';
+  });
+  const lw=ok?3.5:2;
+  s+='<line x1="245" y1="120" x2="297" y2="168" stroke="var(--c-red)" stroke-width="'+lw+'"/>';
+  s+='<line x1="245" y1="168" x2="297" y2="120" stroke="var(--c-blue)" stroke-width="'+lw+'"/>';
+  s+=arrow(345,392,106,'var(--c-blue)');
+  s+=arrow(345,392,170,'var(--c-red)');
+  s+=val(CX1,RY1,k.a,'#333')+val(CX2,RY1,k.b,'#333');
+  s+=val(CX1,RY2,k.c,'#333')+val(CX2,RY2,k.d,'#333');
+  s+=val(CX3,RY1,k.b*k.c,'var(--c-blue)')+val(CX3,RY2,k.a*k.d,'var(--c-red)');
+  s+='<line x1="190" y1="200" x2="470" y2="200" stroke="#bbb" stroke-width="1.5"/>';
+  s+=val(CX1,RY3,k.a*k.c,'#777')+val(CX2,RY3,k.b*k.d,'#777');
+  if(ok){
+    s+='<circle cx="'+CX3+'" cy="'+(RY3-7)+'" r="22" fill="none" stroke="var(--c-green)" stroke-width="2.5" opacity="0.6">'+
+       '<animate attributeName="r" values="22;32;22" dur="1.6s" repeatCount="indefinite"/>'+
+       '<animate attributeName="opacity" values="0.6;0;0.6" dur="1.6s" repeatCount="indefinite"/></circle>';
+  }
+  s+=val(CX3,RY3,k.s,ok?'var(--c-green)':'var(--c-orange)',22);
+  s+='<text x="'+SX+'" y="'+RY3+'" text-anchor="middle" font-size="15" font-weight="700" fill="'+(ok?'var(--c-green)':'#bbb')+
+     '" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round">'+(ok?'一致':'ちがう')+'</text>';
+
+  s+='<text x="62" y="305" text-anchor="end" font-size="12" fill="#aaa" stroke="#fff" stroke-width="3" paint-order="stroke">候補</text>';
+  s+='<line x1="'+TX0+'" y1="'+TY+'" x2="'+TX1+'" y2="'+TY+'" stroke="#e8e8e8" stroke-width="4" stroke-linecap="round"/>';
+  for(let i=0;i<cands.length;i++){
+    const col = seen[i] ? (cands[i].s===P.B ? 'var(--c-green)' : '#b8b8b8') : '#e0e0e0';
+    if(i!==idx) s+='<circle cx="'+trackX(i).toFixed(1)+'" cy="'+TY+'" r="3.5" fill="'+col+'"/>';
+  }
+  const kx=trackX(idx).toFixed(1);
+  // the knob is a ring so the mark of the current candidate stays visible inside it
+  s+='<circle cx="'+kx+'" cy="'+TY+'" r="9" fill="#fff" stroke="var(--c-orange)" stroke-width="3.5"/>';
+  s+='<circle cx="'+kx+'" cy="'+TY+'" r="4.5" fill="'+(ok?'var(--c-green)':'#b8b8b8')+'"/>';
+  s+='<circle cx="'+kx+'" cy="'+TY+'" r="9" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.5">'+
+     '<animate attributeName="r" values="9;16;9" dur="1.8s" repeatCount="indefinite"/>'+
+     '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+  document.getElementById('graph').innerHTML=s;
+
+  const hitSeen=seen.some((v,i)=>v&&cands[i].s===P.B);
+  let lg='<span><i style="background:var(--c-red)"></i><span>赤のたすき '+T('a \\cdot d')+'</span></span>'+
+         '<span><i style="background:var(--c-blue)"></i><span>青のたすき '+T('b \\cdot c')+'</span></span>';
+  if(!ok) lg+='<span><b style="background:var(--c-orange)"></b><span>2 つの積の和 '+T('ad+bc')+'</span></span>';
+  if(hitSeen) lg+='<span><b style="background:var(--c-green)"></b><span>和が真ん中の係数と一致した組</span></span>';
+  document.getElementById('legend').innerHTML=lg;
+
+  let html='<div>候補 '+(idx+1)+' / '+cands.length+'　'+T('a='+k.a+',\\ b='+k.b+',\\ c='+k.c+',\\ d='+k.d)+'</div>';
+  html+='<div style="color:var(--c-red)">'+T('ad='+num(k.a)+' \\cdot '+num(k.d)+'='+(k.a*k.d))+
+        '　<span style="color:var(--c-blue)">'+T('bc='+num(k.b)+' \\cdot '+num(k.c)+'='+(k.b*k.c))+'</span></div>';
+  html+='<div style="color:'+(ok?'var(--c-green)':'var(--c-orange)')+'">'+
+        T('ad+bc='+(k.a*k.d)+signed(k.b*k.c)+'='+k.s+(ok?'':'\\ne'+P.B))+
+        (ok?'　<span style="font-size:.9rem">真ん中の係数と一致</span>':'')+'</div>';
+  if(ok) html+='<div class="hit-line">'+T(quad(P.A,P.B,P.C)+'='+lin(k.a,k.b)+lin(k.c,k.d))+'</div>';
+  document.getElementById('live-calc').innerHTML=html;
+
+  const cur=idx%pairsBD.length;
+  let t='<tr><th class="rowhead" colspan="3">'+T('a='+k.a+',\\ c='+k.c)+' のときの候補</th></tr>';
+  t+='<tr><th class="rowhead">'+T('b')+'</th><th class="rowhead">'+T('d')+'</th><th class="rowhead">'+T('ad+bc')+'</th></tr>';
+  pairsBD.forEach((bd,i)=>{
+    const sv=k.a*bd[1]+bd[0]*k.c, hi=(i===cur)?' style="background:#f0f5ff"':'';
+    t+='<tr><td'+hi+'>'+T(''+bd[0])+'</td><td'+hi+'>'+T(''+bd[1])+'</td>'+
+       '<td class="'+(sv===P.B?'mark':'')+'"'+hi+'>'+T(''+sv)+'</td></tr>';
+  });
+  document.getElementById('piece-table').innerHTML=t;
+}
+
+function setIdx(v){
+  const N=cands.length;
+  idx=Math.max(0,Math.min(N-1,Math.round(v)));
+  seen[idx]=true;
+  document.getElementById('p-slider').value=idx;
+  document.getElementById('p-value').textContent=(idx+1);
+}
+
+function applyMode(){
+  buildCands();
+  for(let i=0;i<6;i++) document.getElementById('tab'+(i+1)).className='tab'+(i===mode?' active':'');
+  const sl=document.getElementById('p-slider');
+  sl.min=0; sl.max=cands.length-1; sl.step=1;
+  seen=new Array(cands.length).fill(false);
+  setIdx(0);
+  const P=PROBS[mode];
+  document.getElementById('mode-desc').innerHTML=
+    'いま調べているのは '+T(quad(P.A,P.B,P.C))+' です。'+
+    'スライダーやつまみを動かすと '+T('(b,\\ d)')+' の組が順に切りかわり、ひと通り試し終わると '+T('(a,\\ c)')+' の組が次へ移ります。'+
+    '「順に試す」をタップすると、和が真ん中の係数 '+T(''+P.B)+' と一致する組まで自動で進みます。'+
+    '一度調べた候補は候補の列に印が残り、一致したものは緑になります。';
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function scan(){
+  stopAnim();
+  const to=hitIndex();
+  setIdx(0); draw();
+  // 前回進めた時刻から STEP ms 経つごとに候補を 1 つ進める
+  const STEP=Math.max(180,Math.min(260,2400/Math.max(1,to)));
+  let tLast=performance.now();
+  function frame(){
+    const now=performance.now();
+    if(idx<to && now-tLast>=STEP){ tLast=now; setIdx(idx+1); draw(); }
+    animId = idx<to ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ps=document.getElementById('p-slider');
+  ps.addEventListener('input',()=>{ stopAnim(); setIdx(parseFloat(ps.value)); draw(); });
+  for(let i=0;i<6;i++){
+    document.getElementById('tab'+(i+1)).addEventListener('click',()=>{ stopAnim(); mode=i; applyMode(); });
+  }
+  document.getElementById('anim-scan').addEventListener('click',scan);
+  document.getElementById('anim-reset').addEventListener('click',()=>{ stopAnim(); setIdx(0); draw(); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toIdx(cx){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W;
+    if(cands.length<=1) return 0;
+    return (sx-TX0)/(TX1-TX0)*(cands.length-1);
+  }
+  function startDrag(cx){
+    stopAnim(); dragging=true; setIdx(toIdx(cx)); draw();
+  }
+  function moveDrag(cx){ if(dragging){ setIdx(toIdx(cx)); draw(); } }
+  function endDrag(){ dragging=false; }
+  // 指では最初の動きが横ならドラッグ、縦なら画面のスクロールに任せ、動かさないタップはその位置へ
+  let tp=null, lastTouch=0;
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

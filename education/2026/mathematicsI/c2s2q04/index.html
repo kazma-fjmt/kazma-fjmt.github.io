@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>反例で命題の真偽を調べる</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > b { display: inline-block; width: 13px; height: 13px; border-radius: 50%; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>反例で命題の真偽を調べる</h1>
+  <p class="subtitle">値を 1 つずつ調べながら、反例が見つかるかどうかを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>命題<span style="white-space:nowrap">「<span id="f-p1"></span></span> ならば <span style="white-space:nowrap"><span id="f-q1"></span>」</span>が偽であることを示すには、条件 <span id="f-p2"></span> を満たすのに条件 <span id="f-q2"></span> は満たさない例を 1 つ挙げれば十分です。このような例を、その命題に対する<strong>反例</strong>といいます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>たとえば <span id="f-x1"></span> を実数とすると、次の命題には反例があるので偽です。</p>
+  <div class="formula-box" id="f-ex"></div>
+
+  <h2>解く問題</h2>
+  <p><span id="f-x2"></span> は実数、<span id="f-n1"></span> は自然数とします。次の命題の真偽を答え、偽であるときは反例を挙げます。</p>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1" data-i="0">(1)</button>
+    <button class="tab" id="tab2" data-i="1">(2)</button>
+    <button class="tab" id="tab3" data-i="2">(3)</button>
+  </div>
+  <p id="mode-desc"></p>
+  <p>図の上の段には条件 <span id="f-p3"></span> を満たす値、中の段には条件 <span id="f-q3"></span> を満たす値が並びます。下の数直線の紫の印が、いま調べている値です。</p>
+
+  <div class="slider-row">
+    <label><span id="lbl-x"></span> =</label>
+    <input type="range" id="p-slider" min="-1" max="5" step="0.05" value="0">
+    <span class="slider-val" id="p-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-btn">小さい方から順に調べる</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 280" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグしても、調べている値が動きます。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=280,mL=70,PW=470;
+const yP=76,yQ=156,yA=232;
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function dsp(v){ return fmt(v).replace(/^-/,'\u2212'); }
+function par(v){ return v<0 ? '('+fmt(v)+')' : fmt(v); }
+function isPrime(n){ if(n<2) return false; for(let d=2;d*d<=n;d++){ if(n%d===0) return false; } return true; }
+function smallDiv(n){ for(let d=2;d*d<=n;d++){ if(n%d===0) return d; } return n; }
+function pick(a,b,f){ const o=[]; for(let i=a;i<=b;i++){ if(f(i)) o.push(i); } return o; }
+
+const CASES=[
+  { tag:'(1)', vr:'x', min:-1, max:5, step:0.05, init:0, dur:3600,
+    prop:'5x=15 \\Longrightarrow x=3', span:'-1 \\leqq x \\leqq 5',
+    pName:'5x=15', qName:'x=3',
+    P:[3], Q:[3],
+    p:v=>Math.abs(5*v-15)<1e-9, q:v=>Math.abs(v-3)<1e-9,
+    pLine:v=>'5x=5 \\times '+par(v)+'='+fmt(5*v)+(Math.abs(5*v-15)<1e-9?'':' \\neq 15'),
+    qLine:v=>'x='+fmt(v), why:v=>'' },
+  { tag:'(2)', vr:'x', min:-1, max:5, step:0.05, init:1, dur:3600,
+    prop:'x^{2}=2x \\Longrightarrow x=2', span:'-1 \\leqq x \\leqq 5',
+    pName:'x^{2}=2x', qName:'x=2',
+    P:[0,2], Q:[2],
+    p:v=>Math.abs(v*v-2*v)<1e-9, q:v=>Math.abs(v-2)<1e-9,
+    pLine:v=>'x^{2}='+fmt(v*v)+',\\quad 2x='+fmt(2*v)+(Math.abs(v*v-2*v)<1e-9?'\\quad (x^{2}=2x)':'\\quad (x^{2} \\neq 2x)'),
+    qLine:v=>'x='+fmt(v), why:v=>'' },
+  { tag:'(3)', vr:'n', min:1, max:20, step:1, init:1, dur:5000,
+    prop:'n \\text{ は素数} \\Longrightarrow n \\text{ は奇数}', span:'1 \\leqq n \\leqq 20',
+    pName:'n \\text{ は素数}', qName:'n \\text{ は奇数}',
+    P:pick(1,20,isPrime), Q:pick(1,20,n=>n%2===1),
+    p:v=>isPrime(v), q:v=>v%2===1,
+    pLine:v=>isPrime(v)||v===1 ? 'n='+v : v+'='+smallDiv(v)+' \\times '+(v/smallDiv(v)),
+    qLine:v=>v%2===1 ? v+'=2 \\times '+((v-1)/2)+'+1' : v+'=2 \\times '+(v/2),
+    why:v=>v===1?'1 は素数に入れない約束です':(isPrime(v)?'約数は 1 と自分自身だけです':'1 と自分自身以外の約数があります') }
+];
+
+let mode=0, val=0, animId=null, pValShown=null;
+
+function px(v){ const C=CASES[mode]; return mL+(v-C.min)/(C.max-C.min)*PW; }
+
+function init(){
+  const spans={'f-p1':'p','f-q1':'q','f-p2':'p','f-q2':'q','f-p3':'p','f-q3':'q',
+               'f-x1':'x','f-x2':'x','f-n1':'n'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('p \\Longrightarrow q \\ \\text{が偽} \\iff \\text{反例が 1 つでもある}',document.getElementById('f-rule'),true);
+  tex('x^{2}=4 \\Longrightarrow x=2 \\quad \\text{（反例 } x=-2 \\text{）}',document.getElementById('f-ex'),true);
+  tex('\\begin{aligned}(1)\\ &5x=15 \\Longrightarrow x=3\\\\(2)\\ &x^{2}=2x \\Longrightarrow x=2\\\\(3)\\ &n \\text{ は素数} \\Longrightarrow n \\text{ は奇数}\\end{aligned}',
+      document.getElementById('f-problem'),true);
+  tex('\\begin{aligned}(1)\\ &\\text{真}\\\\(2)\\ &\\text{偽}\\quad \\text{反例 } x=0\\\\(3)\\ &\\text{偽}\\quad \\text{反例 } n=2\\end{aligned}',
+      document.getElementById('result-box'),true);
+  document.getElementById('note-box').innerHTML=
+    '反例が 1 つでも見つかれば、その命題は偽です。逆に、いくつ値を調べて反例が出てこなくても、それだけでは真だとは言えません。真であることを示すには、条件 '+T('p')+
+    ' を満たすすべての場合について理由を述べる必要があります。';
+  initWalkthrough(); setupControls(); setupDrag(); applyMode();
+}
+
+function initWalkthrough(){
+  const P=T('p'), Q=T('q');
+  const steps=[
+    { label:'Step 1: 反例とは何か',
+      formula:'p \\Longrightarrow q \\ \\text{が偽} \\iff p \\text{ を満たし } q \\text{ を満たさない例が 1 つある}' },
+    { label:'Step 2: (1) 条件 '+P+' を満たす値をすべて求める',
+      formula:'5x=15 \\ \\text{より} \\ x=3 \\quad \\text{（} p \\text{ を満たすのは } x=3 \\text{ だけ）}' },
+    { label:'Step 3: (1) その値が条件 '+Q+' を満たすか調べる',
+      formula:'x=3 \\ \\text{は } q:\\ x=3 \\ \\text{を満たす。反例はないので、この命題は真}' },
+    { label:'Step 4: (2) 条件 '+P+' を満たす値をすべて求める',
+      formula:'x^{2}=2x \\iff x(x-2)=0 \\iff x=0,\\ 2' },
+    { label:'Step 5: (2) 見つかった値を 1 つずつ条件 '+Q+' と照らす',
+      formula:'x=2 \\ \\text{は } q \\ \\text{を満たすが、} \\ x=0 \\ \\text{は } q:\\ x=2 \\ \\text{を満たさない}' },
+    { label:'Step 6: (2) 反例が 1 つ見つかったので偽',
+      formula:'x=0 \\ \\text{は } 0^{2}=2 \\times 0 \\ \\text{を満たすが } x=2 \\ \\text{ではない。よってこの命題は偽}' },
+    { label:'Step 7: (3) 条件 '+P+' を満たす自然数を小さい順に並べる',
+      formula:'2,\\ 3,\\ 5,\\ 7,\\ 11,\\ 13,\\ 17,\\ 19,\\ \\cdots' },
+    { label:'Step 8: (3) 先頭の値が条件 '+Q+' を満たさない',
+      formula:'n=2 \\ \\text{は素数だが奇数ではない。よってこの命題は偽}' },
+    { label:'Step 9: 3 つの命題の答え',
+      formula:'(1)\\ \\text{真},\\quad (2)\\ \\text{偽（反例 } x=0 \\text{）},\\quad (3)\\ \\text{偽（反例 } n=2 \\text{）}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function setX(v){
+  const C=CASES[mode], U=Math.round(1/C.step);
+  let k=Math.round(v*U);
+  k=Math.max(Math.round(C.min*U),Math.min(Math.round(C.max*U),k));
+  val=k/U;
+  document.getElementById('p-slider').value=String(val);
+  const sv=fmt(val);
+  if(sv!==pValShown){ pValShown=sv; document.getElementById('p-value').innerHTML=T(sv); }
+}
+
+function sweep(){
+  const C=CASES[mode];
+  stopAnim();
+  let t0=null;
+  setX(C.min); draw();
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/C.dur,1);
+    setX(C.min+(C.max-C.min)*pr); draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const sl=document.getElementById('p-slider');
+  sl.addEventListener('input',()=>{ stopAnim(); setX(parseFloat(sl.value)); draw(); });
+  document.getElementById('anim-btn').addEventListener('click',sweep);
+  document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
+    stopAnim(); mode=parseInt(b.dataset.i,10); applyMode();
+  }));
+}
+
+function applyMode(){
+  const C=CASES[mode];
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',parseInt(b.dataset.i,10)===mode));
+  const sl=document.getElementById('p-slider');
+  sl.min=String(C.min); sl.max=String(C.max); sl.step=String(C.step);
+  document.getElementById('lbl-x').innerHTML=T(C.vr);
+  document.getElementById('mode-desc').innerHTML=
+    '調べている命題　'+C.tag+' '+T(C.prop)+'<br>調べる範囲　'+T(C.span);
+  legendKey=null;
+  setX(C.init); draw();
+}
+
+let legendKey=null;
+function buildLegend(F){
+  const key=[F.blue,F.orange,F.green,F.hollow,F.mark].join();
+  if(key===legendKey) return;
+  legendKey=key;
+  let h='';
+  if(F.blue) h+='<span><b style="background:var(--c-blue)"></b><span>条件 '+T('p')+' を満たし '+T('q')+' も満たす値</span></span>';
+  if(F.orange) h+='<span><b style="background:var(--c-orange)"></b><span>条件 '+T('p')+' を満たすが '+T('q')+' を満たさない値（反例）</span></span>';
+  if(F.green) h+='<span><b style="background:var(--c-green)"></b><span>条件 '+T('q')+' を満たす値</span></span>';
+  if(F.hollow) h+='<span><b style="background:#fff;border:2.5px solid var(--c-orange)"></b><span>その値では '+T('q')+' が成り立たない</span></span>';
+  if(F.mark) h+='<span><b style="background:var(--c-purple)"></b><span>いま調べている値</span></span>';
+  document.getElementById('legend').innerHTML=h;
+}
+
+function draw(){
+  const C=CASES[mode], v=val, pv=C.p(v), qv=C.q(v);
+  const F={blue:false,orange:false,green:false,hollow:false,mark:false};
+  let s='';
+  s+='<line x1="'+(mL-14)+'" y1="'+yP+'" x2="'+(mL+PW+14)+'" y2="'+yP+'" stroke="#eee" stroke-width="2"/>';
+  s+='<line x1="'+(mL-14)+'" y1="'+yQ+'" x2="'+(mL+PW+14)+'" y2="'+yQ+'" stroke="#eee" stroke-width="2"/>';
+  s+='<line x1="'+(mL-14)+'" y1="'+yA+'" x2="'+(mL+PW+30)+'" y2="'+yA+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<polygon points="'+(mL+PW+42)+','+yA+' '+(mL+PW+30)+','+(yA-5)+' '+(mL+PW+30)+','+(yA+5)+'" fill="#999"/>';
+  for(let k=Math.ceil(C.min);k<=C.max+1e-9;k++){
+    const X=px(k).toFixed(2);
+    s+='<line x1="'+X+'" y1="'+(yA-5)+'" x2="'+X+'" y2="'+(yA+5)+'" stroke="#999" stroke-width="1"/>';
+  }
+  const MX=px(v).toFixed(2);
+  s+='<line x1="'+MX+'" y1="'+(yP-26)+'" x2="'+MX+'" y2="'+yA+'" stroke="var(--c-purple)" stroke-width="1.5" stroke-dasharray="5 4"/>';
+  C.P.forEach(u=>{
+    const X=px(u).toFixed(2), ok=C.q(u);
+    s+='<line x1="'+X+'" y1="'+(yP+10)+'" x2="'+X+'" y2="'+(yQ-10)+'" stroke="'+(ok?'var(--c-green)':'var(--c-orange)')+
+       '" stroke-width="2"'+(ok?'':' stroke-dasharray="5 4"')+'/>';
+  });
+  C.Q.forEach(u=>{ F.green=true; s+='<circle cx="'+px(u).toFixed(2)+'" cy="'+yQ+'" r="6" fill="var(--c-green)"/>'; });
+  C.P.forEach(u=>{
+    const X=px(u).toFixed(2);
+    if(C.q(u)){
+      F.blue=true;
+      s+='<circle cx="'+X+'" cy="'+yP+'" r="6" fill="var(--c-blue)"/>';
+    }else{
+      F.orange=F.hollow=true;
+      s+='<circle cx="'+X+'" cy="'+yP+'" r="7" fill="var(--c-orange)"/>'+
+         '<circle cx="'+X+'" cy="'+yP+'" r="7" fill="none" stroke="var(--c-orange)" stroke-width="2.5">'+
+         '<animate attributeName="r" values="7;15;7" dur="1.6s" repeatCount="indefinite"/>'+
+         '<animate attributeName="opacity" values="0.9;0;0.9" dur="1.6s" repeatCount="indefinite"/></circle>'+
+         '<circle cx="'+X+'" cy="'+yQ+'" r="6" fill="#fff" stroke="var(--c-orange)" stroke-width="2.5"/>';
+    }
+  });
+  s+='<circle cx="'+MX+'" cy="'+yA+'" r="7" fill="var(--c-purple)" stroke="#fff" stroke-width="2"/>'; F.mark=true;
+  for(let k=Math.ceil(C.min);k<=C.max+1e-9;k++){
+    s+='<text x="'+px(k).toFixed(2)+'" y="'+(yA+20)+'" text-anchor="middle" font-size="11" fill="#aaa" '+
+       'stroke="#fff" stroke-width="3" paint-order="stroke">'+dsp(k)+'</text>';
+  }
+  const LB='font-size:14px;color:#666;display:inline-block';
+  s+='<foreignObject x="10" y="'+(yP-16)+'" width="34" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="'+LB+'">'+T('p')+'</div></foreignObject>';
+  s+='<foreignObject x="10" y="'+(yQ-16)+'" width="34" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="'+LB+'">'+T('q')+'</div></foreignObject>';
+  s+='<foreignObject x="'+(mL+PW+16)+'" y="'+(yA-32)+'" width="30" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="'+LB+'">'+T(C.vr)+'</div></foreignObject>';
+  document.getElementById('graph').innerHTML=s;
+  buildLegend(F);
+  renderLive(C,v,pv,qv);
+}
+
+function renderLive(C,v,pv,qv){
+  const st=o=>'<span style="font-weight:700;color:'+(o?'var(--c-green)':'var(--c-red)')+'">'+(o?'成り立つ':'成り立たない')+'</span>';
+  const why=C.why(v);
+  let h='<div>調べている値　'+T(C.vr+'='+fmt(v))+'</div>';
+  h+='<div>条件 '+T('p')+'<span style="white-space:nowrap">（'+T(C.pName)+'）</span>　'+T(C.pLine(v))+'　'+st(pv)+
+     (why?'<span style="color:var(--muted);font-size:.86em">　'+why+'</span>':'')+'</div>';
+  h+='<div>条件 '+T('q')+'<span style="white-space:nowrap">（'+T(C.qName)+'）</span>　'+T(C.qLine(v))+'　'+st(qv)+'</div>';
+  let col,msg;
+  if(!pv){ col='var(--muted)'; msg='条件 '+T('p')+' を満たさないので、反例にはなりません'; }
+  else if(qv){ col='var(--c-green)'; msg='条件 '+T('p')+' も '+T('q')+' も満たすので、反例ではありません'; }
+  else{ col='var(--c-orange)'; msg='条件 '+T('p')+' を満たすのに '+T('q')+' を満たしません。これが反例です'; }
+  h+='<div style="font-weight:700;color:'+col+'">'+msg+'</div>';
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function setupDrag(){
+  const wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toV(cx){
+    const C=CASES[mode], rect=wrap.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W;
+    return C.min+(sx-mL)/PW*(C.max-C.min);
+  }
+  function inArea(cx,cy){
+    const rect=wrap.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
+    return sx>mL-24 && sx<mL+PW+24 && sy>yP-30 && sy<yA+24;
+  }
+  function startDrag(cx,cy){ if(inArea(cx,cy)){ stopAnim(); dragging=true; setX(toV(cx)); draw(); } }
+  function moveDrag(cx){ if(dragging){ setX(toV(cx)); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup',endDrag);
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

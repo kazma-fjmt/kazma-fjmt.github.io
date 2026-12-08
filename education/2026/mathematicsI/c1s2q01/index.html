@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>小数を既約分数で表す</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>小数を既約分数で表す</h1>
+  <p class="subtitle">小数をいったん分数に直し、目盛りを粗くしていくように約分する様子を数直線で確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>整数 <span id="f-a"></span> と 0 でない整数 <span id="f-b"></span> を使って分数の形に表せる数を有理数といいます。それ以上約分できない分数を既約分数といい、有理数を分数で表すときは既約分数を使うことが多いです。</p>
+  <div class="formula-box" id="f-rational"></div>
+  <p>小数第 <span id="f-n"></span> 位までの小数は、10 を <span id="f-n2"></span> 回かけると整数になります。だから、分母が 10 の累乗である分数としてまず表せます。</p>
+  <div class="formula-box" id="f-dec"></div>
+  <p>あとは分子と分母を同じ数で割っていきます。最大公約数で割れば一度で既約分数になります。たとえば次のようになります。</p>
+  <div class="formula-box" id="f-ex"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab" id="tab1"></button>
+    <button class="tab active" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label for="p-slider">約分した回数</label>
+    <input type="range" id="p-slider" min="0" max="2" step="0.05" value="0">
+    <span class="slider-val" id="p-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-go">約分していく</button>
+    <button class="btn" id="anim-reset">もとにもどす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 330" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="chain-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=330,mL=46,mR=30,PW=W-mL-mR;
+const yA=104,yB=258;
+const HALO=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
+
+const CASES={
+  1:{ dec:'0.8',   v:0.8,   N:1, w:0.2,  a0:8,   b0:10,   divs:[2] },
+  2:{ dec:'2.04',  v:2.04,  N:3, w:0.1,  a0:204, b0:100,  divs:[2,2] },
+  3:{ dec:'0.625', v:0.625, N:1, w:0.25, a0:625, b0:1000, divs:[5,5,5] }
+};
+for(const key in CASES){
+  const C=CASES[key], ch=[{a:C.a0,b:C.b0}];
+  C.divs.forEach(d=>{ const p=ch[ch.length-1]; ch.push({a:p.a/d,b:p.b/d}); });
+  C.chain=ch;
+}
+let mode=2, pos=0, animId=null;
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function stage(){
+  const C=CASES[mode], n=C.divs.length;
+  let k=Math.floor(pos+1e-9); if(k>n) k=n;
+  const u=k<n?Math.max(0,Math.min(pos-k,1)):0;
+  return { C:C, n:n, k:k, u:u };
+}
+
+function init(){
+  const spans={'f-a':'a','f-b':'b','f-n':'n','f-n2':'n'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\dfrac{a}{b} \\quad (a,\\ b \\text{ は整数},\\ b \\ne 0)', document.getElementById('f-rational'), true);
+  tex('x=\\dfrac{x \\times 10^{n}}{10^{n}} \\quad (x \\text{ は小数第 } n \\text{ 位までの小数})', document.getElementById('f-dec'), true);
+  tex('0.8=\\dfrac{8}{10}=\\dfrac{8 \\div 2}{10 \\div 2}=\\dfrac{4}{5}', document.getElementById('f-ex'), true);
+  tex('\\text{次の小数を既約分数で表す} \\qquad (1)\\ \\ 2.04 \\qquad (2)\\ \\ 0.625', document.getElementById('f-problem'), true);
+  tex('2.04=\\dfrac{51}{25}, \\qquad 0.625=\\dfrac{5}{8}', document.getElementById('result-box'), true);
+  document.getElementById('tab1').innerHTML=T('0.8');
+  document.getElementById('tab2').innerHTML=T('2.04');
+  document.getElementById('tab3').innerHTML=T('0.625');
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 小数第何位までかを数える',
+      formula:'2.04 \\text{ は小数第 2 位まで}, \\qquad 0.625 \\text{ は小数第 3 位まで}' },
+    { label:'Step 2: その位の数だけ 10 をかけて、分母が 10 の累乗の分数にする',
+      formula:'2.04=\\dfrac{2.04 \\times 100}{100}=\\dfrac{204}{100}' },
+    { label:'Step 3: 分子と分母を素因数に分けて、共通な素因数をさがす',
+      formula:'204=2^2 \\times 3 \\times 17, \\qquad 100=2^2 \\times 5^2 \\quad\\text{より共通な素因数は } 2^2 \\text{、最大公約数は } 4' },
+    { label:'Step 4: 最大公約数で分子と分母を割る',
+      formula:'\\dfrac{204}{100}=\\dfrac{204 \\div 4}{100 \\div 4}=\\dfrac{51}{25}' },
+    { label:'Step 5: これ以上約分できないことを確かめる',
+      formula:'51=3 \\times 17, \\qquad 25=5^2 \\quad\\text{より共通の素因数はないので既約分数}' },
+    { label:'Step 6: もう一方の小数も同じ手順で分数にする',
+      formula:'0.625=\\dfrac{0.625 \\times 1000}{1000}=\\dfrac{625}{1000}' },
+    { label:'Step 7: 最大公約数で割る',
+      formula:'625=5^4, \\quad 1000=2^3 \\times 5^3 \\quad\\text{より} \\quad \\dfrac{625 \\div 125}{1000 \\div 125}=\\dfrac{5}{8}' },
+    { label:'Step 8: 数直線の上での意味',
+      html:'約分しても点は動きません。目盛りが粗くなり、同じ点を表す分数が簡単になるだけです。' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+(steps[i].html||T(steps[i].formula))+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function tickMarks(bden,lo,hi,mapFn,skipD,yc,hh,color,op){
+  if(op<=0.01) return '';
+  const spacing=Math.abs(mapFn(lo+1/bden)-mapFn(lo));
+  if(spacing<2.2){
+    const x0=mapFn(lo), x1=mapFn(hi);
+    return '<rect x="'+x0.toFixed(2)+'" y="'+(yc-hh)+'" width="'+(x1-x0).toFixed(2)+'" height="'+(2*hh)+
+           '" fill="'+color+'" opacity="'+(op*0.55).toFixed(2)+'"/>';
+  }
+  let s='';
+  const j0=Math.ceil(lo*bden-1e-9), j1=Math.floor(hi*bden+1e-9);
+  for(let j=j0;j<=j1;j++){
+    if(skipD>1 && j%skipD===0) continue;
+    const x=mapFn(j/bden).toFixed(2);
+    s+='<line x1="'+x+'" y1="'+(yc-hh)+'" x2="'+x+'" y2="'+(yc+hh)+'" stroke="'+color+
+       '" stroke-width="1.4" opacity="'+op.toFixed(2)+'"/>';
+  }
+  return s;
+}
+
+// dashed guide from the zoom box down to the lower axis; when it would run through
+// an integer label under the upper axis, start it just below that label instead
+function connector(x1,x2,xA,N){
+  let ya=yA+10;
+  const yb=yB-34, xAt=y=>x1+(x2-x1)*(y-ya)/(yb-ya);
+  for(let i=0;i<=N;i++){
+    const xi=xA(i);
+    if(Math.abs(xAt(yA+16)-xi)<12 || Math.abs(xAt(yA+34)-xi)<12){
+      const y0=yA+40, x0=xAt(y0);
+      x1=x0; ya=y0; break;
+    }
+  }
+  return '<line x1="'+x1.toFixed(2)+'" y1="'+ya+'" x2="'+x2.toFixed(2)+'" y2="'+yb+
+         '" stroke="#a9c6ff" stroke-width="1.2" stroke-dasharray="5 4"/>';
+}
+
+function draw(){
+  const st=stage(), C=st.C, k=st.k, u=st.u, n=st.n;
+  const cur=C.chain[k], nxt=k<n?C.chain[k+1]:null, d=k<n?C.divs[k]:1;
+  const bs=nxt?nxt.b:cur.b;
+  const lo=C.v-C.w, hi=C.v+C.w;
+  const xA=v=>mL+v/C.N*PW;
+  const xB=v=>mL+(v-lo)/(2*C.w)*PW;
+  let s='';
+
+  s+='<rect x="'+xA(lo).toFixed(2)+'" y="'+(yA-24)+'" width="'+(xA(hi)-xA(lo)).toFixed(2)+
+     '" height="34" fill="#eaf1ff" stroke="#a9c6ff"/>';
+  s+=connector(xA(lo),mL,xA,C.N);
+  s+=connector(xA(hi),mL+PW,xA,C.N);
+
+  const fadeA=k<n?tickMarks(cur.b,0,C.N,xA,d,yA,7,'#c3cad6',1-u):'';
+  s+=fadeA;
+  s+=tickMarks(bs,0,C.N,xA,1,yA,9,'#5b6675',1);
+  s+='<line x1="'+mL+'" y1="'+yA+'" x2="'+(mL+PW)+'" y2="'+yA+'" stroke="#999" stroke-width="1.5"/>';
+  for(let i=0;i<=C.N;i++){
+    s+='<text x="'+xA(i).toFixed(2)+'" y="'+(yA+28)+'" text-anchor="middle" font-size="12" fill="#888"'+HALO+'>'+i+'</text>';
+  }
+  const fadeB=k<n?tickMarks(cur.b,lo,hi,xB,d,yB,10,'#c3cad6',1-u):'';
+  s+=fadeB;
+  s+=tickMarks(bs,lo,hi,xB,1,yB,13,'#5b6675',1);
+  s+='<line x1="'+mL+'" y1="'+yB+'" x2="'+(mL+PW)+'" y2="'+yB+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<text x="'+mL+'" y="'+(yB+26)+'" text-anchor="start" font-size="12" fill="#888"'+HALO+'>'+fmt(lo)+'</text>';
+  s+='<text x="'+(mL+PW)+'" y="'+(yB+26)+'" text-anchor="end" font-size="12" fill="#888"'+HALO+'>'+fmt(hi)+'</text>';
+
+  s+='<rect x="'+xA(lo).toFixed(2)+'" y="'+(yA-24)+'" width="'+(xA(hi)-xA(lo)).toFixed(2)+
+     '" height="34" fill="none" stroke="#5b9bff" stroke-width="1.6"/>';
+
+  const pa=xA(C.v), pb=xB(C.v);
+  s+='<line x1="'+pa.toFixed(2)+'" y1="'+(yA-24)+'" x2="'+pa.toFixed(2)+'" y2="'+(yA+14)+
+     '" stroke="var(--c-orange)" stroke-width="2"/>';
+  s+='<circle cx="'+pa.toFixed(2)+'" cy="'+yA+'" r="6" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+  s+='<text x="'+pa.toFixed(2)+'" y="'+(yA-30)+'" text-anchor="middle" font-size="13" fill="var(--c-orange)" font-weight="700"'+HALO+'>'+C.dec+'</text>';
+  s+='<circle cx="'+pb.toFixed(2)+'" cy="'+yB+'" r="8" fill="var(--c-orange)" stroke="#fff" stroke-width="2.5"/>';
+  s+='<circle cx="'+pb.toFixed(2)+'" cy="'+yB+'" r="8" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.5">'+
+     '<animate attributeName="r" values="8;15;8" dur="1.8s" repeatCount="indefinite"/>'+
+     '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+  s+='<line x1="'+pb.toFixed(2)+'" y1="'+(yB-24)+'" x2="'+pb.toFixed(2)+'" y2="'+(yB-12)+'" stroke="var(--c-orange)" stroke-width="2"/>';
+  s+='<foreignObject x="'+(pb-56).toFixed(2)+'" y="'+(yB-80)+'" width="112" height="54">'+
+     '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;'+
+     'font-size:15px;white-space:nowrap;color:var(--c-orange);background:#fff">'+T('\\dfrac{'+cur.a+'}{'+cur.b+'}')+'</div></foreignObject>';
+  document.getElementById('graph').innerHTML=s;
+  setLegend(!!(fadeA||fadeB));
+  syncAnimBtn();
+
+  let h='<div>'+T(C.dec+'=\\dfrac{'+C.chain[0].a+'}{'+C.chain[0].b+'}')+'</div>';
+  if(k<n){
+    h+='<div style="color:var(--c-blue)">'+T('\\dfrac{'+cur.a+'}{'+cur.b+'}=\\dfrac{'+cur.a+' \\div '+d+'}{'+cur.b+
+       ' \\div '+d+'}=\\dfrac{'+nxt.a+'}{'+nxt.b+'}')+'</div>';
+  }else{
+    h+='<div style="color:var(--c-green)">'+T('\\dfrac{'+cur.a+'}{'+cur.b+'} \\text{ は既約分数}')+'</div>';
+  }
+  h+='<div style="color:var(--muted)">'+T('\\text{いまの目盛りの幅}=\\dfrac{1}{'+cur.b+'}')+'</div>';
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+let legendKey=null;
+function setLegend(fading){
+  if(legendKey===fading) return;
+  legendKey=fading;
+  document.getElementById('legend').innerHTML=
+    '<span><i style="background:#5b6675"></i>'+(fading?'約分したあとに残る目盛り':'いまの目盛り')+'</span>'+
+    (fading?'<span><i style="background:#c3cad6"></i>消えていく目盛り</span>':'')+
+    '<span><b style="background:var(--c-orange)"></b>小数が表す点</span>'+
+    '<span><b style="background:#eaf1ff;border:1px solid #a9c6ff"></b>下の図で拡大している範囲</span>';
+}
+
+function setPos(v){
+  const n=CASES[mode].divs.length;
+  pos=Math.round(Math.max(0,Math.min(n,v))*20)/20;
+  document.getElementById('p-slider').value=pos;
+  document.getElementById('p-value').textContent=String(stage().k);
+}
+
+function buildTable(){
+  const C=CASES[mode];
+  let r1='<tr><th class="rowhead">分数</th>', r2='<tr><th class="rowhead">次に割る数</th>';
+  C.chain.forEach((f,i)=>{
+    r1+='<td'+(i===C.chain.length-1?' class="mark"':'')+'>'+T('\\dfrac{'+f.a+'}{'+f.b+'}')+'</td>';
+    r2+='<td>'+(i<C.divs.length?T('\\div '+C.divs[i]):'—')+'</td>';
+  });
+  document.getElementById('chain-table').innerHTML=r1+'</tr>'+r2+'</tr>';
+}
+
+function applyMode(){
+  const C=CASES[mode], n=C.divs.length;
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).className='tab'+(mode===i?' active':'');
+  const sl=document.getElementById('p-slider');
+  sl.max=String(n);
+  document.getElementById('mode-desc').innerHTML=
+    '上の数直線が全体、下の数直線は青い枠の中を拡大したものです。はじめは目盛りが '+
+    T('\\dfrac{1}{'+C.b0+'}')+' きざみで、'+T(C.dec)+' はその目盛りのちょうど '+T(String(C.a0))+
+    ' 番目にあります。スライダーを右へ動かすか「約分していく」をタップすると、分子と分母を同じ数で割るたびに目盛りが粗くなります。動いている途中でもう一度タップすると止まり、次のタップで続きから進みます。'+
+    'オレンジの点は最後まで動かないので、分数の形が変わっても表している数は同じだとわかります。';
+  document.getElementById('note-box').innerHTML=
+    '目盛りを '+T(String(C.divs.reduce((x,y)=>x*y,1)))+' 個ずつまとめたものが最後の目盛りです。この数が '+
+    T(String(C.a0))+' と '+T(String(C.b0))+' の最大公約数で、はじめから最大公約数で割れば一度で '+
+    T('\\dfrac{'+C.chain[n].a+'}{'+C.chain[n].b+'}')+' にたどりつきます。';
+  buildTable();
+  setPos(0);
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } syncAnimBtn(); }
+
+function syncAnimBtn(){
+  const n=CASES[mode].divs.length, b=document.getElementById('anim-go');
+  const t=animId?'止める':(pos>1e-9 && pos<n-1e-9?'続きから約分する':'約分していく');
+  if(b.textContent!==t) b.textContent=t;
+}
+
+function sweep(from,to,duration){
+  stopAnim();
+  let t0=null;
+  setPos(from);
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    setPos(from+(to-from)*e);
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  animId=requestAnimationFrame(frame);
+  syncAnimBtn();
+}
+
+function setupControls(){
+  const sl=document.getElementById('p-slider');
+  sl.addEventListener('input',()=>{ stopAnim(); setPos(parseFloat(sl.value)); draw(); });
+  for(let i=1;i<=3;i++){
+    document.getElementById('tab'+i).addEventListener('click',()=>{ stopAnim(); mode=i; applyMode(); });
+  }
+  document.getElementById('anim-go').addEventListener('click',()=>{
+    if(animId){ stopAnim(); draw(); return; }
+    const n=CASES[mode].divs.length;
+    const from=pos<n-1e-9?pos:0;
+    sweep(from,n,1100*(n-from)+700);
+  });
+  document.getElementById('anim-reset').addEventListener('click',()=>{ stopAnim(); setPos(0); draw(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

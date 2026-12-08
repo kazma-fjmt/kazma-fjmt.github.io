@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>カ氏温度に直した平均値と標準偏差</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* only horizontal drags move the figure; vertical swipes scroll the page */
+  #svg-wrap { touch-action: pan-y; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > i.vtick { width: 3px; height: 17px; border-radius: 2px; }
+  .legend > span > b.tri { width: 0; height: 10px; border-radius: 0; background: none; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 10px solid var(--c-orange); }
+  .legend > span > b.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c-purple); }
+  .legend > span > b.ring { width: 14px; height: 14px; border-radius: 50%; background: none; border: 2px solid var(--c-orange); opacity: .6; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>カ氏温度に直した平均値と標準偏差</h1>
+  <p class="subtitle">セ氏温度のデータを 1.8 倍して 32 を足すと、平均値・分散・標準偏差がどう変わるかを数直線の上で確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>2 つの変量 <span id="f-x"></span> と <span id="f-y"></span> の間に <span style="white-space:nowrap"><span id="f-rel"></span>（<span id="f-a"></span>、</span><span id="f-b"></span> は定数）という関係があるとき、平均値・分散・標準偏差は次のように移ります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>平均値は関係式をそのまま通ります。いっぽう分散・標準偏差の式には <span id="f-b2"></span> が現れません。それぞれの値と平均値とのへだたり（偏差）は、全部の値に同じ数を足しても変わらないからです。</p>
+  <div class="formula-box" id="f-dev"></div>
+  <p>偏差が <span id="f-a2"></span> 倍になるので、偏差の 2 乗の平均である分散は <span id="f-asq"></span> 倍、標準偏差はその正の平方根なので <span id="f-abs"></span> 倍になります。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>かける数 <span id="lbl-a"></span> =</label>
+    <input type="range" id="a-slider" min="0.6" max="2" step="0.05" value="1">
+    <span class="slider-val" id="a-value">1</span>
+  </div>
+  <div class="slider-row">
+    <label>足す数 <span id="lbl-b"></span> =</label>
+    <input type="range" id="b-slider" min="0" max="34" step="1" value="0">
+    <span class="slider-val" id="b-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-f">カ氏に直す</button>
+    <button class="btn" id="anim-r">もとにもどす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 384" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグしても足す数が変わります（動く範囲は上のスライダーと同じです）。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="data-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,mL=58,mR=18,PW=W-mL-mR;
+const VMIN=-4,VMAX=64;
+const ROWY=[88,214,340];
+const LBL=['x','ax','ax+b'];
+const DATA=[9,13,7,10,11];
+const DAYS=['1日目','2日目','3日目','4日目','5日目'];
+const TICKS=[0,10,20,30,40,50,60];
+const AQ_TARGET=36, BV_TARGET=32, AQ_HOME=20, BV_HOME=0;
+
+let aQ=AQ_HOME, bV=BV_HOME, animId=null;
+
+function aVal(){ return aQ/20; }
+function px(v){ return mL+(v-VMIN)/(VMAX-VMIN)*PW; }
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function rnd(v){ let r=Math.round(v*1000)/1000; if(Math.abs(r)<5e-13) r=0; return r; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  v=v+Math.sign(v)*a*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// '= exact' or '\fallingdotseq approx' (on the slider grid every value here is exact)
+function eqv(v){ return Math.abs(rnd(v)-v)<1e-11 ? '= '+fmt(rnd(v)) : '\\fallingdotseq '+apx(v); }
+function NW(h){ return '<span style="white-space:nowrap">'+h+'</span>'; }
+
+// 変換後のデータ・平均値・分散・標準偏差（もとの値は 平均 10、分散 4、標準偏差 2）
+function rowVals(k){
+  if(k===0) return DATA.slice();
+  if(k===1) return DATA.map(x=>aQ*x/20);
+  return DATA.map(x=>aQ*x/20+bV);
+}
+function rowMean(k){ if(k===0) return 10; if(k===1) return aQ/2; return aQ/2+bV; }
+function varY(){ return aQ*aQ/100; }
+function sdY(){ return aQ/10; }
+function relTex(){
+  const a=aVal();
+  let s=(a===1?'x':fmt(a)+'x');
+  if(bV>0) s+='+'+bV;
+  return 'y='+s;
+}
+
+function init(){
+  const spans={'f-x':'x','f-y':'y','f-rel':'y=ax+b','f-a':'a','f-b':'b','f-b2':'b',
+    'f-a2':'a','f-asq':'a^{2}','f-abs':'|a|','lbl-a':'a','lbl-b':'b'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\begin{aligned}\\overline{y}&=a\\overline{x}+b\\\\[4pt]s_y^{2}&=a^{2}s_x^{2}\\\\[4pt]s_y&=|a|\\,s_x\\end{aligned}',
+      document.getElementById('f-rule'), true);
+  tex('(ax_i+b)-(a\\overline{x}+b)=a(x_i-\\overline{x})', document.getElementById('f-dev'), true);
+  tex('\\begin{gathered}\\text{セ氏温度 } x\\ (^\\circ\\mathrm{C}) \\text{ の 5 つの値 } 9,\\ 13,\\ 7,\\ 10,\\ 11 \\quad ' +
+      '\\left(\\overline{x}=10,\\ s_x^{2}=4,\\ s_x=2\\right)\\\\[6pt]' +
+      '\\text{カ氏温度 } y=1.8x+32 \\text{ の平均値・分散・標準偏差を求める}\\end{gathered}',
+      document.getElementById('f-problem'), true);
+  tex('\\begin{gathered}\\overline{y}=1.8\\times 10+32=50\\\\[4pt]' +
+      's_y^{2}=1.8^{2}\\times 4=12.96\\\\[4pt]' +
+      's_y=1.8\\times 2=3.6\\\\[6pt]' +
+      '\\text{カ氏温度 } (^\\circ\\mathrm{F}) \\text{ での平均値は } 50\\text{、分散は } 12.96\\text{、標準偏差は } 3.6\\end{gathered}',
+      document.getElementById('result-box'), true);
+  document.getElementById('mode-desc').innerHTML=
+    '上の段はもとの値 '+NW(T('x')+'、')+'まん中は '+T('a')+' をかけた値 '+NW(T('ax')+'、')+'下はさらに '+T('b')+' を足した値 '+T('ax+b')+
+    ' です。3 本とも同じものさし（同じ目もりのはば）で並べてあります。'+T('a')+
+    ' を大きくすると下の 2 段では値どうしの間かくが広がり、'+T('b')+
+    ' を変えると一番下の段だけがそのままの形で横にずれます。';
+  document.getElementById('note-box').innerHTML=
+    '足す数 '+T('b')+' を変えると平均値もいっしょに動きますが、むらさきの線の長さは変わりません。'+
+    'だから分散と標準偏差は '+T('b')+' に関係しません。なお、この図では '+T('a')+
+    ' を正の値だけ動かせます。'+T('a')+' が負のときは値の大小の順が入れかわりますが、'+
+    'へだたりの長さは '+T('a')+' が正のときと同じ（符号だけが変わる）なので、'+
+    '標準偏差は '+T('|a|')+' 倍になります。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  setA(1); setB(0);
+  draw();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 2 つの変量の関係を式にする',
+      formula:'y=1.8x+32 \\qquad (x \\text{ はセ氏温度}, \\ y \\text{ はカ氏温度})' },
+    { label:'Step 2: もとの変量の平均値・分散・標準偏差を読み取る',
+      formula:'\\overline{x}=10, \\qquad s_x^{2}=4, \\qquad s_x=2' },
+    { label:'Step 3: 平均値の性質にあてはめる',
+      formula:'\\overline{y}=1.8\\overline{x}+32=1.8\\times 10+32=50' },
+    { label:'Step 4: 分散の性質にあてはめる',
+      formula:'s_y^{2}=1.8^{2}\\times s_x^{2}=3.24\\times 4=12.96' },
+    { label:'Step 5: 標準偏差の性質にあてはめる',
+      formula:'s_y=|1.8|\\times s_x=1.8\\times 2=3.6' },
+    { label:'Step 6: 分散の正の平方根としても確かめる',
+      formula:'s_y^{2}=12.96=3.6^{2} \\text{ で、} s_y>0 \\text{ だから } s_y=3.6' },
+    { label:'Step 7: カ氏の 5 つの値から直接計算しても同じになる',
+      formula:'\\begin{aligned}s_y^{2}&=\\dfrac{(48.2-50)^{2}+(55.4-50)^{2}+(44.6-50)^{2}+(50-50)^{2}+(51.8-50)^{2}}{5}\\\\[8pt]' +
+              '&=\\dfrac{(-1.8)^{2}+5.4^{2}+(-5.4)^{2}+0^{2}+1.8^{2}}{5}=\\dfrac{64.8}{5}=12.96\\end{aligned}' },
+    { label:'Step 8: 図の上での意味',
+      formula:'\\text{1.8 倍で偏差が 1.8 倍にのび、} 32 \\text{ を足しても偏差は変わらない}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+let legendKey=null;
+function updateLegend(f){
+  const key=[f.tick,f.mean,f.dev,f.zero,f.ring].map(Number).join('');
+  if(key===legendKey) return;
+  legendKey=key;
+  const lgRow=(sw,body)=>'<span>'+sw+'<span>'+body+'</span></span>';
+  let h='';
+  if(f.tick) h+=lgRow('<i class="vtick" style="background:var(--c-blue)"></i>','5 つのデータの値');
+  if(f.mean) h+=lgRow('<b class="tri"></b>','平均値（オレンジの三角とたて線）');
+  if(f.dev) h+=lgRow('<i style="background:var(--c-purple)"></i>','偏差（平均値からのへだたり）');
+  if(f.zero) h+=lgRow('<b class="dot"></b>','偏差が 0 の値');
+  if(f.ring) h+=lgRow('<b class="ring"></b>',T('ax+b')+' の平均値（広がる輪）');
+  document.getElementById('legend').innerHTML=h;
+}
+
+function draw(){
+  const HALO=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
+  const LS='height:100%;display:flex;align-items:center;justify-content:flex-end;'+
+           'font-size:14px;white-space:nowrap;color:#555';
+  let s='';
+  const lg={tick:false,mean:false,dev:false,zero:false,ring:false};
+  for(let k=0;k<3;k++){
+    const Y=ROWY[k], vals=rowVals(k), m=rowMean(k), mx=px(m);
+    s+='<line x1="'+mL+'" y1="'+Y+'" x2="'+(mL+PW)+'" y2="'+Y+'" stroke="#bbb" stroke-width="1.5"/>';
+    TICKS.forEach(t=>{
+      s+='<line x1="'+px(t).toFixed(2)+'" y1="'+(Y+1)+'" x2="'+px(t).toFixed(2)+'" y2="'+(Y+6)+'" stroke="#ddd" stroke-width="1.5"/>';
+    });
+    s+='<line x1="'+mx.toFixed(2)+'" y1="'+(Y-50)+'" x2="'+mx.toFixed(2)+'" y2="'+(Y+8)+
+       '" stroke="var(--c-orange)" stroke-width="1.6" stroke-dasharray="4 4"/>';
+    lg.mean=true;
+    vals.forEach((v,i)=>{
+      const ly=Y-13-i*8;
+      if(Math.abs(v-m)<1e-9){
+        s+='<circle cx="'+mx.toFixed(2)+'" cy="'+ly+'" r="2.6" fill="var(--c-purple)"/>';
+        lg.zero=true;
+        return;
+      }
+      s+='<line x1="'+mx.toFixed(2)+'" y1="'+ly+'" x2="'+px(v).toFixed(2)+'" y2="'+ly+
+         '" stroke="var(--c-purple)" stroke-width="2.4" stroke-linecap="round"/>';
+      lg.dev=true;
+    });
+    if(k===2){
+      s+='<circle cx="'+mx.toFixed(2)+'" cy="'+Y+'" r="7" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.45">'+
+         '<animate attributeName="r" values="7;17;7" dur="2.2s" repeatCount="indefinite"/>'+
+         '<animate attributeName="opacity" values="0.45;0;0.45" dur="2.2s" repeatCount="indefinite"/></circle>';
+      lg.ring=true;
+    }
+    vals.forEach(v=>{
+      s+='<line x1="'+px(v).toFixed(2)+'" y1="'+(Y-7)+'" x2="'+px(v).toFixed(2)+'" y2="'+(Y+7)+
+         '" stroke="var(--c-blue)" stroke-width="2.6" stroke-linecap="round"/>';
+      lg.tick=true;
+    });
+    s+='<polygon points="'+mx.toFixed(2)+','+(Y+8)+' '+(mx-6).toFixed(2)+','+(Y+16)+' '+(mx+6).toFixed(2)+','+(Y+16)+'" fill="var(--c-orange)"/>';
+    TICKS.forEach(t=>{
+      s+='<text x="'+px(t).toFixed(2)+'" y="'+(Y+27)+'" text-anchor="middle" font-size="11" fill="#aaa"'+HALO+'>'+t+'</text>';
+    });
+    s+='<foreignObject x="2" y="'+(Y-16)+'" width="52" height="32">'+
+       '<div xmlns="http://www.w3.org/1999/xhtml" style="'+LS+'">'+T(LBL[k])+'</div></foreignObject>';
+  }
+  document.getElementById('graph').innerHTML=s;
+  updateLegend(lg);
+  updateCalc();
+  buildTable();
+}
+
+function updateCalc(){
+  const a=aVal(), my=rowMean(2), vy=varY(), sy=sdY();
+  const bt=(bV>0?'+'+bV:'');
+  let h='<div>'+T(relTex())+'</div>'+
+    '<div style="color:var(--c-orange)">'+T('\\overline{y}=a\\overline{x}+b='+fmt(a)+'\\times 10'+bt+' '+eqv(my))+'</div>'+
+    '<div style="color:var(--c-purple)">'+T('s_y^{2}='+fmt(a)+'^{2}\\times 4 '+eqv(vy))+'</div>'+
+    '<div style="color:var(--c-purple)">'+T('s_y='+fmt(a)+'\\times 2 '+eqv(sy))+'</div>';
+  if(aQ===AQ_TARGET&&bV===BV_TARGET){
+    h+='<div style="font-size:.92rem;color:var(--c-orange)">いまの設定が '+NW(T('y=1.8x+32')+'、')+
+       'つまりセ氏温度からカ氏温度への変換です。下の表のオレンジの欄が求める値です。</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function buildTable(){
+  const vals=rowVals(2), hit=(aQ===AQ_TARGET&&bV===BV_TARGET);
+  const cls=hit?' class="mark"':'';
+  let h='<tr><th class="rowhead"></th>';
+  DAYS.forEach(d=>{ h+='<th>'+d+'</th>'; });
+  h+='<th>平均値</th><th>分散</th><th>標準偏差</th></tr>';
+  let r1='<tr><th class="rowhead">'+T('x')+'</th>';
+  DATA.forEach(v=>{ r1+='<td>'+fmt(v)+'</td>'; });
+  r1+='<td>10</td><td>4</td><td>2</td></tr>';
+  let r2='<tr><th class="rowhead">'+T('ax+b')+'</th>';
+  vals.forEach(v=>{ r2+='<td>'+fmt(rnd(v))+'</td>'; });
+  r2+='<td'+cls+'>'+fmt(rnd(rowMean(2)))+'</td><td'+cls+'>'+fmt(rnd(varY()))+'</td><td'+cls+'>'+fmt(rnd(sdY()))+'</td></tr>';
+  document.getElementById('data-table').innerHTML=h+r1+r2;
+}
+
+function setA(v){
+  const q=Math.max(12,Math.min(40,Math.round(v*20)));
+  const moved=(q!==aQ); aQ=q;
+  document.getElementById('a-slider').value=fmt(aQ/20);
+  document.getElementById('a-value').textContent=fmt(aQ/20);
+  return moved;
+}
+function setB(v){
+  const q=Math.max(0,Math.min(34,Math.round(v)));
+  const moved=(q!==bV); bV=q;
+  document.getElementById('b-slider').value=bV;
+  document.getElementById('b-value').textContent=fmt(bV);
+  return moved;
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function sweepTo(fa,fb,ta,tb,dur){
+  stopAnim();
+  setA(fa/20); setB(fb); draw();
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    const ma=setA((fa+(ta-fa)*e)/20), mb=setB(fb+(tb-fb)*e);
+    if(ma||mb||pr===1) draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+function preset(ta,tb){
+  let fa=aQ, fb=bV;
+  if(fa===ta&&fb===tb){ fa=(ta===AQ_TARGET?AQ_HOME:AQ_TARGET); fb=(tb===BV_TARGET?BV_HOME:BV_TARGET); }
+  // 残り距離に比例した所要時間（下限つき）。逆向きのボタンを押した直後など
+  // 動く量がわずかなときに長く待たされないようにする。
+  const fr=Math.max(Math.abs(ta-fa)/Math.abs(AQ_TARGET-AQ_HOME), Math.abs(tb-fb)/Math.abs(BV_TARGET-BV_HOME));
+  sweepTo(fa,fb,ta,tb,Math.max(450,2600*fr));
+}
+
+function setupControls(){
+  const as=document.getElementById('a-slider'), bs=document.getElementById('b-slider');
+  as.addEventListener('input',()=>{ stopAnim(); setA(parseFloat(as.value)); draw(); });
+  bs.addEventListener('input',()=>{ stopAnim(); setB(parseFloat(bs.value)); draw(); });
+  document.getElementById('anim-f').addEventListener('click',()=>preset(AQ_TARGET,BV_TARGET));
+  document.getElementById('anim-r').addEventListener('click',()=>preset(AQ_HOME,BV_HOME));
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, grabX=0, grabB=0;
+  function toU(cx){
+    const rect=svg.getBoundingClientRect();
+    return (cx-rect.left)/rect.width*W/PW*(VMAX-VMIN);
+  }
+  function startDrag(cx){ stopAnim(); dragging=true; grabX=toU(cx); grabB=bV; }
+  function moveDrag(cx){ if(dragging){ if(setB(grabB+(toU(cx)-grabX))) draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); startDrag(e.clientX); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  /* decide by the first finger movement: horizontal starts the drag, vertical is left to page scrolling */
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{
+    tp = (e.touches.length===1) ? {x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''} : null;
+  }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return;
+    const p=e.touches[0], dx=p.clientX-tp.x, dy=p.clientY-tp.y;
+    if(!tp.dir){
+      if(Math.abs(dx)<6&&Math.abs(dy)<6) return;
+      tp.dir = Math.abs(dx)>Math.abs(dy) ? 'h' : 'v';
+      if(tp.dir==='h') startDrag(tp.x);
+    }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(p.clientX); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', ()=>{ tp=null; endDrag(); });
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>
