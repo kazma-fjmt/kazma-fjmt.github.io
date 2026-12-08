@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>中部地方の白地図の塗り分け</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* the coloring map only takes taps, so a swipe on it still scrolls */
+  .svg-container.tapmap { touch-action: manipulation; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; overflow-y: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .live-calc > .ok { color: var(--c-green); font-weight: 600; }
+  .live-calc > .ng { color: var(--c-red); font-weight: 600; }
+  .live-calc > .now { color: var(--c-orange); font-weight: 600; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .6rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .compare-table .chip { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: .3rem; vertical-align: -1px; }
+
+  .legend:empty { display: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.hl { height: 12px; opacity: .5; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; width: 14px; height: 14px; background: #fff; border: 2.5px solid #333; }
+  .legend > span > b.frame { width: 16px; height: 16px; background: transparent; border: 3px solid var(--c-orange); }
+  .legend > span > b.frame.fail { border-color: var(--c-purple); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>中部地方の白地図の塗り分け</h1>
+  <p class="subtitle">県を頂点、隣り合うことを辺とするグラフに表し、隣り合う県が同じ色にならない塗り分けに最低で何色いるかを、実際に塗って確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>地図を塗り分けるときに大事なのは、県の形や大きさではなく、どの県とどの県が県境で接しているかだけです。そこで、次のように置きかえてグラフに表します。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p id="rule-desc"></p>
+
+  <h2>解く問題</h2>
+  <p id="problem-desc"></p>
+  <div class="svg-container still">
+    <svg id="map" viewBox="0 0 600 480" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">3 色で塗る</button>
+    <button class="tab" id="tab2">2 色で塗る</button>
+  </div>
+  <p id="mode-desc"></p>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="btn-graph">グラフに表す</button>
+    <button class="btn" id="btn-paint"></button>
+    <button class="btn" id="btn-clear">色を消す</button>
+  </div>
+  <div class="svg-container tapmap" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 480" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="tap-hint"></p>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="adj-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+  <p id="ans-desc"></p>
+  <div class="svg-container still">
+    <svg id="answer" viewBox="0 0 600 480" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// keep each inline formula together with the brackets and punctuation around it
+function lab(s){return s.replace(/([（「(]*)\$([^$]+)\$([、。，,）」：・)]*)/g,(m,a,t,b)=>'<span style="white-space:nowrap">'+a+T(t)+b+'</span>');}
+
+const W=600,H=480,OX=20,STEP_B=450,STEP_P=900;
+const PREF=['N','T','I','F','G','Na','Y','S','A'];
+const NAME={N:'新潟',T:'富山',I:'石川',F:'福井',G:'岐阜',Na:'長野',Y:'山梨',S:'静岡',A:'愛知'};
+// vertex (and map label) position of each prefecture, and where its name sits beside the vertex
+const CEN={N:[395,165],T:[245,240],I:[184,232],F:[112,333],G:[225,330],Na:[340,300],Y:[413,356],S:[395,414],A:[250,416]};
+// each name was picked from the nearest candidate around its vertex whose box stays clear of every border
+// (drawn up to 7 wide when highlighted), every edge (10 wide when highlighted), every vertex and the other names
+const LOFF={N:[0,-20],T:[-18,-42],I:[-41,-11],F:[-24,18],G:[-20,20],Na:[31,-8],Y:[11,-19],S:[30,0],A:[26,15]};
+// on the map the name of Ishikawa sits lower, where the prefecture is widest, clear of the coast and the border with Toyama
+const MOFF={I:[-10,22]};
+const COLORS=[{n:'赤',c:'var(--c-red)',h:'#d9534f'},{n:'青',c:'var(--c-blue)',h:'#2a6df4'},{n:'緑',c:'var(--c-green)',h:'#28a745'}];
+// border chains of the white map; each shared border is one chain
+const CH={
+  NT:[[262,200],[290,235]], NNa:[[290,235],[318,232],[350,212],[395,215],[430,195]],
+  Nout:[[430,195],[460,175],[490,140],[520,90],[530,40],[500,28]],
+  Ncoast:[[500,28],[455,70],[400,120],[330,165],[262,200]],
+  Tcoast:[[205,215],[230,212],[262,200]], TNa:[[290,235],[285,255],[275,275]],
+  TG:[[275,275],[240,272],[195,262]], TI:[[195,262],[200,240],[205,215]],
+  Icoast:[[140,272],[158,240],[170,205],[178,170],[185,130],[195,100],[210,85],[230,88],[235,100],[225,125],[215,165],[200,200],[205,215]],
+  IG:[[195,262],[185,280],[175,292]], IF:[[175,292],[155,285],[140,272]],
+  Fcoast:[[45,340],[70,330],[90,320],[110,310],[120,290],[140,272]],
+  Fout:[[45,340],[42,358],[72,368],[105,360],[140,364],[170,340]], FG:[[170,340],[165,315],[175,292]],
+  GNa:[[275,275],[285,300],[280,330],[290,360],[290,390]], GA:[[290,390],[260,395],[230,400],[205,395],[190,400]],
+  Gout:[[190,400],[175,375],[172,355],[170,340]],
+  Naout:[[430,195],[425,230],[400,260],[405,290],[395,315]], NaY:[[395,315],[375,325],[360,345],[355,375]],
+  NaS:[[355,375],[340,395],[325,410],[310,418]], NaA:[[310,418],[300,405],[290,390]],
+  Yout:[[395,315],[430,320],[455,335],[460,360],[450,385]], YS:[[450,385],[420,390],[390,395],[370,385],[355,375]],
+  Sout:[[450,385],[468,398]],
+  Scoast:[[468,398],[482,412],[480,440],[464,462],[452,440],[440,424],[410,430],[370,440],[330,450],[298,452]],
+  SA:[[298,452],[302,432],[310,418]],
+  Acoast:[[298,452],[270,457],[232,461],[240,452],[262,447],[256,437],[244,440],[234,449],[226,442],[218,426],[196,410]],
+  Aout:[[196,410],[190,400]]
+};
+const SADO=[[372,60],[392,50],[400,60],[388,72],[384,84],[396,94],[384,104],[368,94],[372,80],[362,70]];
+const POLY={N:['NT','NNa','Nout','Ncoast'],T:['Tcoast','NT','TNa','TG','TI'],I:['Icoast','-TI','IG','IF'],
+  F:['Fout','FG','IF','-Fcoast'],G:['-TG','GNa','GA','Gout','FG','-IG'],Na:['NNa','Naout','NaY','NaS','NaA','-GNa','-TNa'],
+  Y:['Yout','YS','-NaY'],S:['-YS','Sout','Scoast','SA','-NaS'],A:['-GA','-NaA','-SA','Acoast','Aout']};
+const COAST=['Ncoast','Tcoast','Icoast','Fcoast','Scoast','Acoast'];
+// adjacent pairs, north to south; the third entry is the shared border
+const EDGES=[['N','T','NT'],['N','Na','NNa'],['T','I','TI'],['T','G','TG'],['T','Na','TNa'],['I','F','IF'],['I','G','IG'],['F','G','FG'],
+  ['G','Na','GNa'],['G','A','GA'],['Na','Y','NaY'],['Na','S','NaS'],['Na','A','NaA'],['Y','S','YS'],['S','A','SA']];
+const NB={}; PREF.forEach(p=>{ NB[p]=[]; }); EDGES.forEach(e=>{ NB[e[0]].push(e[1]); NB[e[1]].push(e[0]); });
+const PTS={}; PREF.forEach(p=>{ let a=[]; POLY[p].forEach(k=>{ const r=k[0]==='-', c=CH[r?k.slice(1):k], s=r?c.slice().reverse():c; a=a.concat(a.length?s.slice(1):s); }); a.pop(); PTS[p]=a; });
+const ORDER={3:['Na','G','T','I','A','S','N','F','Y'],2:['T','I','G']};
+const SOL={Na:0,I:0,G:1,S:1,N:1,T:2,A:2,F:2,Y:2};
+
+let mode=3, va=0, ek=0, bld=null, paint=null, failV=null, msg='', col={}, legKey='', calcKey='', tblKey='', btnKey='';
+PREF.forEach(p=>{ col[p]=-1; });
+const f2=v=>v.toFixed(2);
+const X=v=>v+OX;
+const ease=p=>p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+const ptsStr=a=>a.map(q=>f2(X(q[0]))+','+f2(q[1])).join(' ');
+const pathOf=a=>a.map((q,k)=>(k?'L':'M')+f2(X(q[0]))+' '+f2(q[1])).join(' ');
+function conflictsOf(c){ return EDGES.map((e,i)=>i).filter(i=>{ const a=c[EDGES[i][0]]; return a>=0&&a===c[EDGES[i][1]]; }); }
+
+// st: {va, ek, col, cur (edge index being joined), curV (prefecture being painted), failV, tri (edges around failV)}
+function svgOf(st){
+  const c=st.col, bad=conflictsOf(c).concat(st.tri||[]), vv=st.va;
+  let s='';
+  PREF.forEach(p=>{ const k=c[p], fill=k>=0?COLORS[k].c:'#fff', op=k>=0?f2(0.55-0.32*vv):'1';
+    const attr='fill="'+fill+'" fill-opacity="'+op+'" stroke="#777" stroke-width="1.3" stroke-opacity="'+f2(1-0.5*vv)+'" stroke-linejoin="round"';
+    s+='<polygon points="'+ptsStr(PTS[p])+'" '+attr+'/>';
+    if(p==='N') s+='<polygon points="'+ptsStr(SADO)+'" '+attr+'/>'; });
+  COAST.forEach(k=>{ s+='<path d="'+pathOf(CH[k])+'" fill="none" stroke="#333" stroke-width="2.6" stroke-linejoin="round" stroke-opacity="'+f2(1-0.55*vv)+'"/>'; });
+  s+='<polygon points="'+ptsStr(SADO)+'" fill="none" stroke="#333" stroke-width="2.6" stroke-linejoin="round" stroke-opacity="'+f2(1-0.55*vv)+'"/>';
+  bad.forEach(i=>{ s+='<path d="'+pathOf(CH[EDGES[i][2]])+'" fill="none" stroke="var(--c-purple)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>'; });
+  if(st.cur>=0) s+='<path d="'+pathOf(CH[EDGES[st.cur][2]])+'" fill="none" stroke="var(--c-orange)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>';
+  [[st.curV,'var(--c-orange)'],[st.failV,'var(--c-purple)']].forEach(o=>{ if(o[0]) s+='<polygon points="'+ptsStr(PTS[o[0]])+'" fill="none" stroke="'+o[1]+'" stroke-width="4" stroke-linejoin="round"/>'; });
+  if(vv>0.01){
+    for(let i=0;i<st.ek;i++){ const A=CEN[EDGES[i][0]],B=CEN[EDGES[i][1]],ln='x1="'+X(A[0])+'" y1="'+A[1]+'" x2="'+X(B[0])+'" y2="'+B[1]+'"';
+      if(bad.indexOf(i)>=0) s+='<line '+ln+' stroke="var(--c-purple)" stroke-width="10" stroke-linecap="round" opacity="'+f2(0.45*vv)+'"/>';
+      if(i===st.cur) s+='<line '+ln+' stroke="var(--c-orange)" stroke-width="10" stroke-linecap="round" opacity="'+f2(0.5*vv)+'"/>';
+      s+='<line '+ln+' stroke="#333" stroke-width="3" opacity="'+f2(vv)+'"/>'; }
+    PREF.forEach(p=>{ const q=CEN[p], k=c[p], hl=p===st.curV?'var(--c-orange)':(p===st.failV?'var(--c-purple)':null);
+      s+='<circle cx="'+X(q[0])+'" cy="'+q[1]+'" r="10" fill="'+(k>=0?COLORS[k].c:'#fff')+'" stroke="'+(hl||'#333')+'" stroke-width="'+(hl?4.5:2.5)+'" opacity="'+f2(vv)+'"/>'; });
+  }
+  PREF.forEach(p=>{ const q=CEN[p], o=LOFF[p], m=MOFF[p]||[0,0], x=X(q[0])+o[0]*vv+m[0]*(1-vv), y=q[1]+o[1]*vv+m[1]*(1-vv)+5;
+    s+='<text x="'+f2(x)+'" y="'+f2(y)+'" text-anchor="middle" font-size="15" font-weight="700" fill="#333" paint-order="stroke" stroke="#fff" stroke-width="3.5">'+NAME[p]+'</text>'; });
+  return {svg:s,bad:conflictsOf(c)};
+}
+
+// ---------- graph build: vertices appear, then the 15 borders become edges one at a time ----------
+function graphTo(){ return bld?1-bld.to:(va>=0.5?0:1); }
+function tapGraph(){
+  const to=graphTo(); if(bld) cancelAnimationFrame(bld.id);
+  const b={to,va0:va,t0:null,last:0}; bld=b;
+  function frame(ts){
+    if(bld!==b) return;
+    if(b.t0===null) b.t0=ts;
+    const now=performance.now();
+    if(b.to===1){
+      if(va<1){ va=Math.min(1,b.va0+(ts-b.t0)/700); if(va>=1){ va=1; b.last=now; } }
+      else if(ek<EDGES.length){ if(now-b.last>=STEP_B){ b.last=now; ek++; } }
+      else if(now-b.last>=STEP_B){ bld=null; draw(); return; }
+    }else{
+      va=Math.max(0,b.va0*(1-(ts-b.t0)/(900*Math.max(b.va0,0.2))));
+      if(va<=0){ va=0; ek=0; bld=null; draw(); return; }
+    }
+    b.id=requestAnimationFrame(frame); draw(); }
+  b.id=requestAnimationFrame(frame); draw(); }
+function curEdge(){ return (bld&&bld.to===1&&va>=1&&ek>0)?ek-1:-1; }
+
+// ---------- painting in order: each prefecture takes the first color its painted neighbours do not use ----------
+function stopPaint(){ if(paint){ cancelAnimationFrame(paint.id); paint=null; } }
+function paintOne(p){
+  const used=NB[p].filter(q=>col[q]>=0);
+  let k=-1; for(let j=0;j<mode;j++) if(!used.some(q=>col[q]===j)){ k=j; break; }
+  const nb=used.length?used.map(q=>NAME[q]+'が'+COLORS[col[q]].n).join('、'):'';
+  if(k<0){ failV=p; msg=NAME[p]+'：隣り合う'+nb+'なので、塗れる色が残っていません。'; return false; }
+  col[p]=k; msg=NAME[p]+'：'+(nb?'隣り合う'+nb+'なので、':'隣り合う県はまだ塗られていないので、')+COLORS[k].n+'で塗ります。';
+  return true; }
+function tapPaint(){
+  stopPaint(); PREF.forEach(p=>{ col[p]=-1; }); failV=null;
+  const ord=ORDER[mode], P={i:0,last:performance.now(),ord}; paint=P;
+  paintOne(ord[0]);
+  function frame(){
+    if(paint!==P) return;
+    const now=performance.now();
+    if(now-P.last>=STEP_P){ P.last=now;
+      if(failV||P.i>=ord.length-1){ paint=null; draw(); return; }
+      P.i++; paintOne(ord[P.i]); draw(); }
+    P.id=requestAnimationFrame(frame); }
+  P.id=requestAnimationFrame(frame); draw(); }
+function clearAll(){ stopPaint(); PREF.forEach(p=>{ col[p]=-1; }); failV=null; draw(); }
+
+// ---------- drawing ----------
+function draw(){
+  const cur=curEdge(), curV=paint&&!failV?paint.ord[paint.i]:null;
+  const tv=failV?[failV].concat(NB[failV].filter(q=>col[q]>=0)):[];
+  const tri=EDGES.map((e,i)=>i).filter(i=>tv.indexOf(EDGES[i][0])>=0&&tv.indexOf(EDGES[i][1])>=0);
+  const r=svgOf({va,ek,col,cur,curV,failV,tri});
+  document.getElementById('graph').innerHTML=r.svg;
+  const bad=r.bad, gTo=graphTo();
+  const bk=gTo+'|'+mode;
+  if(bk!==btnKey){ btnKey=bk;
+    document.getElementById('btn-graph').textContent=gTo===1?'グラフに表す':'地図にもどす';
+    document.getElementById('btn-paint').innerHTML=lab(mode===3?'$3$ 色で順に塗る':'$2$ 色で塗ってみる'); }
+  const showV=va>0.01, showE=showV&&ek>0;
+  const lk=[showV,showE,cur>=0,bad.length>0,!!curV,tv.join('')].join('|');
+  if(lk!==legKey){ legKey=lk; let h='';
+    if(showV) h+='<span><b class="dot"></b><span>頂点（県）</span></span>';
+    if(showE) h+='<span><i style="background:#333"></i><span>'+lab('辺（隣り合う $2$ 県を結ぶ）')+'</span></span>';
+    if(cur>=0) h+='<span><i class="hl" style="background:var(--c-orange)"></i><span>いま結んだ県境と辺</span></span>';
+    if(bad.length) h+='<span><i class="hl" style="background:var(--c-purple)"></i><span>同じ色で隣り合う県境'+(showE?'と辺':'')+'</span></span>';
+    if(curV) h+='<span><b class="frame"></b><span>いま塗った県（太い枠）</span></span>';
+    if(failV) h+='<span><b class="frame fail"></b><span>塗れる色が残っていない県</span></span>'+
+      '<span><i class="hl" style="background:var(--c-purple)"></i><span>互いに隣り合う'+tv.slice().sort((a,b)=>ORDER[mode].indexOf(a)-ORDER[mode].indexOf(b)).map(q=>NAME[q]).join('・')+'の県境'+(showE?'と辺':'')+'</span></span>';
+    document.getElementById('legend').innerHTML=h; }
+  const nCol=PREF.filter(p=>col[p]>=0).length, used=COLORS.filter((c,j)=>PREF.some(p=>col[p]===j));
+  let l1;
+  if(bld&&bld.to===1&&va<1) l1=ek>0?'グラフの形にもどしています。':'各県に頂点を置いています。';
+  else if(bld&&bld.to===0) l1='地図の形にもどしています。';
+  else if(cur>=0) l1='頂点 $9$ 個、辺 $'+ek+'$ 本（'+NAME[EDGES[cur][0]]+'と'+NAME[EDGES[cur][1]]+'が県境で接しているので辺で結びました）';
+  else if(va>=1&&ek<EDGES.length) l1='頂点 $9$ 個を置きました。県境で接している $2$ 県を辺で結んでいきます。';
+  else if(va>=1) l1='頂点 $9$ 個、辺 $15$ 本のグラフです。';
+  else l1='中部地方の $9$ 県の白地図です。';
+  let l2='塗った県 $'+nCol+'$ 県、使った色 $'+used.length+'$ 色'+(used.length?'（'+used.map(c=>c.n).join('・')+'）':'');
+  let l3='', cls='';
+  if(paint||failV){ l3=msg; cls=failV?'ng':'now'; }
+  else if(bad.length){ l3='同じ色で隣り合う県：'+bad.map(i=>NAME[EDGES[i][0]]+'と'+NAME[EDGES[i][1]]).join('、'); cls='ng'; }
+  else if(nCol===9){ l3='隣り合う県はすべて違う色です。$'+used.length+'$ 色で塗り分けられました。'; cls='ok'; }
+  else if(nCol>0) l3='いまのところ、同じ色で隣り合う県はありません。';
+  if(failV&&!paint) l3+='富山・石川・岐阜は互いに隣り合うので、$2$ 色では塗り分けられません。';
+  const ck=l1+'|'+l2+'|'+l3+'|'+cls;
+  if(ck!==calcKey){ calcKey=ck;
+    document.getElementById('live-calc').innerHTML='<div>'+lab(l1)+'</div><div>'+lab(l2)+'</div>'+(l3?'<div class="'+cls+'">'+lab(l3)+'</div>':''); }
+  const tk=PREF.map(p=>col[p]).join(',')+'|'+(curV||'')+'|'+(failV||'');
+  if(tk!==tblKey){ tblKey=tk;
+    let th='<tr><th class="rowhead">県</th><th class="rowhead">隣り合う県</th><th class="rowhead">隣り合う県の数</th><th class="rowhead">いまの色</th></tr>';
+    PREF.forEach(p=>{ const k=col[p];
+      th+='<tr><td class="rowhead">'+NAME[p]+'</td><td>'+NB[p].map(q=>NAME[q]).join('・')+'</td><td'+(p===curV?' class="mark"':'')+'>'+T(String(NB[p].length))+'</td><td>'+
+        (k>=0?'<span class="chip" style="background:'+COLORS[k].c+'"></span>'+COLORS[k].n:(p===failV?'塗れない':'なし'))+'</td></tr>'; });
+    document.getElementById('adj-table').innerHTML=th; }
+}
+
+function applyMode(){
+  stopPaint(); PREF.forEach(p=>{ col[p]=-1; }); failV=null;
+  document.getElementById('tab1').classList.toggle('active',mode===3);
+  document.getElementById('tab2').classList.toggle('active',mode===2);
+  document.getElementById('mode-desc').innerHTML=lab(mode===3
+    ?'「グラフに表す」を押すと、各県に頂点を置き、県境で接している $2$ 県を $1$ 組ずつ辺で結びます。「$3$ 色で順に塗る」を押すと、隣り合う県の数が多い長野から順に、すでに塗った隣の県と違う色のうち、赤・青・緑の順で最初の色を選んで塗っていきます。'
+    :'使える色は赤と青の $2$ 色だけです。「$2$ 色で塗ってみる」を押すと、互いに隣り合う富山・石川・岐阜を順に塗ろうとします。富山を赤にしても青にしても、石川はもう一方の色になり、岐阜に塗れる色が残りません。タップで富山を青にしてから石川・岐阜を塗って、確かめてみましょう。');
+  document.getElementById('tap-hint').innerHTML=mode===3
+    ?'県（グラフのときは頂点）をタップするたびに、色が 赤、青、緑、色なし の順に変わります。'
+    :'県（グラフのときは頂点）をタップするたびに、色が 赤、青、色なし の順に変わります。';
+  draw(); }
+
+function setupTap(){
+  const svg=document.getElementById('graph'),wrap=document.getElementById('svg-wrap');
+  let lastTouch=0, t0=null;
+  function inPoly(a,x,y){ let r=false; for(let i=0,j=a.length-1;i<a.length;j=i++){ const xi=a[i][0],yi=a[i][1],xj=a[j][0],yj=a[j][1];
+    if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi) r=!r; } return r; }
+  function tapAt(cx,cy){
+    const rc=svg.getBoundingClientRect(), x=(cx-rc.left)/rc.width*W-OX, y=(cy-rc.top)/rc.height*H;
+    let p=null;
+    if(va>0.5){ let bd=24; PREF.forEach(q=>{ const d=Math.hypot(CEN[q][0]-x,CEN[q][1]-y); if(d<bd){ bd=d; p=q; } }); }
+    if(!p) p=PREF.find(q=>inPoly(PTS[q],x,y)||(q==='N'&&inPoly(SADO,x,y)))||null;
+    if(!p) return;
+    stopPaint(); failV=null;
+    const n=col[p]+1; col[p]=n>=mode?-1:n; draw(); }
+  wrap.addEventListener('click',e=>{ if(Date.now()-lastTouch<800) return; tapAt(e.clientX,e.clientY); });
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); const t=e.touches[0]; t0=e.touches.length===1?[t.clientX,t.clientY]:null; },{passive:true});
+  wrap.addEventListener('touchmove',e=>{ const t=e.touches[0]; if(t0&&Math.hypot(t.clientX-t0[0],t.clientY-t0[1])>10) t0=null; },{passive:true});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); const t=e.changedTouches[0]; if(t0&&t) tapAt(t.clientX,t.clientY); t0=null; });
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); t0=null; });
+}
+
+function initWalkthrough(){
+  const R='\\textcolor{#d9534f}{\\text{赤}}', B='\\textcolor{#2a6df4}{\\text{青}}', G='\\textcolor{#28a745}{\\text{緑}}';
+  const steps=[
+    {label:'Step 1: $9$ つの県をそれぞれ頂点にする', formula:'\\begin{aligned}&\\text{新潟, 富山, 石川, 福井, 岐阜,}\\\\ &\\text{長野, 山梨, 静岡, 愛知 の }9\\text{ 個の頂点}\\end{aligned}'},
+    {label:'Step 2: 県境で接している $2$ 県を、北から順に辺で結ぶ', formula:'\\begin{aligned}&\\text{新潟 -- 富山、新潟 -- 長野、富山 -- 石川、富山 -- 岐阜、}\\\\ &\\text{富山 -- 長野、石川 -- 福井、石川 -- 岐阜、福井 -- 岐阜、}\\\\ &\\text{岐阜 -- 長野、岐阜 -- 愛知、長野 -- 山梨、長野 -- 静岡、}\\\\ &\\text{長野 -- 愛知、山梨 -- 静岡、静岡 -- 愛知}\\end{aligned}'},
+    {label:'Step 3: 辺の本数を確かめる', formula:'\\begin{aligned}&\\text{各県の隣り合う県の数の合計は }2+4+3+2+5+6+2+3+3=30\\\\ &\\text{どの辺も両端の }2\\text{ 県で }1\\text{ 回ずつ数えるので、辺は }30\\div 2=15\\text{ 本}\\end{aligned}'},
+    {label:'Step 4: (1) のグラフができた', formula:'\\text{頂点 }9\\text{ 個、辺 }15\\text{ 本のグラフ（答えの図）}'},
+    {label:'Step 5: 富山・石川・岐阜は互いに隣り合う', formula:'\\begin{aligned}&\\text{富山 -- 石川、石川 -- 岐阜、岐阜 -- 富山 はどれも辺なので、}\\\\ &\\text{この }3\\text{ 県はすべて違う色にするしかない。}2\\text{ 色では足りない}\\end{aligned}'},
+    {label:'Step 6: 隣り合う県の数が多い順に、隣と違う色で塗る', formula:'\\begin{aligned}&\\text{長野：}'+R+'\\quad\\text{岐阜：}'+B+'\\quad\\text{富山：}'+G+'\\\\ &\\text{石川：}'+R+'\\quad\\text{愛知：}'+G+'\\quad\\text{静岡：}'+B+'\\\\ &\\text{新潟：}'+B+'\\quad\\text{福井：}'+G+'\\quad\\text{山梨：}'+G+'\\end{aligned}'},
+    {label:'Step 7: $15$ 本の辺すべてで、両端の色が違うことを確かめる', formula:'\\begin{aligned}&'+R+'\\text{：長野, 石川}\\qquad '+B+'\\text{：岐阜, 静岡, 新潟}\\\\ &'+G+'\\text{：富山, 愛知, 福井, 山梨}\\\\ &\\text{同じ色の県どうしは、どの組も辺で結ばれていない}\\end{aligned}'},
+    {label:'Step 8: (2) の結論', formula:'2\\text{ 色では足りず、}3\\text{ 色あれば塗り分けられるので、最低で }3\\text{ 色必要}'}
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'),cn=document.getElementById('counter');
+  const pv=document.getElementById('prev'),nx=document.getElementById('next');
+  function render(){ let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+'</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html; box.scrollTop=box.scrollHeight; cn.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1; }
+  // pin the box height so the buttons below stay under the finger; cap it so step 1 leaves little
+  // blank space, and the box scrolls to the current step
+  function fixHeight(){
+    const keep=c; let mx=0; box.style.minHeight=box.style.maxHeight='';
+    for(c=0;c<steps.length;c++){ render(); mx=Math.max(mx,box.offsetHeight); }
+    c=keep; box.style.minHeight=box.style.maxHeight=Math.min(mx,440,Math.max(320,window.innerHeight-220))+'px'; render(); }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  fixHeight();
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fixHeight);
+  let rw=window.innerWidth;
+  window.addEventListener('resize',()=>{ if(window.innerWidth!==rw){ rw=window.innerWidth; fixHeight(); } }); }
+
+function init(){
+  tex('\\begin{aligned}&\\text{県} &&\\longrightarrow\\quad\\text{頂点}\\\\ &\\text{県境で接している }2\\text{ つの県} &&\\longrightarrow\\quad\\text{その }2\\text{ 頂点を結ぶ辺}\\end{aligned}',document.getElementById('f-rule'),true);
+  tex('\\begin{aligned}&(1)\\ \\text{各県を頂点、県どうしが隣り合うことを辺で表すと、}\\\\ &\\phantom{(1)\\ }\\text{中部地方の白地図はどのようなグラフになるか。}\\\\ &(2)\\ \\text{(1) のグラフを利用して、隣り合う県が同じ色に}\\\\ &\\phantom{(2)\\ }\\text{ならないように塗り分けるには、最低で何色必要か。}\\end{aligned}',document.getElementById('f-problem'),true);
+  tex('\\begin{aligned}&(1)\\ \\text{頂点 }9\\text{ 個、辺 }15\\text{ 本の、下の図のグラフ}\\\\ &(2)\\ 3\\text{ 色}\\end{aligned}',document.getElementById('result-box'),true);
+  document.getElementById('ans-desc').innerHTML=lab('富山・石川・岐阜が互いに隣り合うので $2$ 色では足りません。下の図のように赤（長野・石川）、青（岐阜・静岡・新潟）、緑（富山・愛知・福井・山梨）と塗れば、$15$ 本のどの辺も両端の色が違うので、$3$ 色で塗り分けられます。');
+  document.getElementById('note-box').innerHTML=lab('県境が線で接している県どうしを「隣り合う」としています。地図の外の県は考えず、佐渡島は新潟県の一部として同じ色で塗ります。地図の読み取り方で隣り合う組が変わればグラフも変わるので、上の表を自分の地図と見比べてみましょう。なお、互いに隣り合う $3$ 県の組は富山・石川・岐阜のほかにもあります（たとえば長野・山梨・静岡）。どの組を使っても、その $3$ 県はすべて違う色にするしかないので、$2$ 色では足りないことがわかります。');
+  document.getElementById('map').innerHTML=svgOf({va:0,ek:0,col:Object.fromEntries(PREF.map(p=>[p,-1])),cur:-1,curV:null,failV:null}).svg;
+  document.getElementById('answer').innerHTML=svgOf({va:1,ek:EDGES.length,col:SOL,cur:-1,curV:null,failV:null}).svg;
+  document.getElementById('btn-graph').addEventListener('click',tapGraph);
+  document.getElementById('btn-paint').addEventListener('click',tapPaint);
+  document.getElementById('btn-clear').addEventListener('click',clearAll);
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=3; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+  document.getElementById('rule-desc').innerHTML=lab('すると「隣り合う県が同じ色にならない」は「辺で結ばれた $2$ つの頂点が同じ色にならない」と言いかえられます。互いに隣り合う $3$ つの県があれば、その $3$ 県はすべて違う色にするしかないので、少なくとも $3$ 色が必要です。');
+  document.getElementById('problem-desc').innerHTML=lab('中部地方の白地図（新潟・富山・石川・福井・岐阜・長野・山梨・静岡・愛知の $9$ 県）について、次の問に答えます。');
+  document.getElementById('tab1').innerHTML=lab('$3$ 色で塗る');
+  document.getElementById('tab2').innerHTML=lab('$2$ 色で塗る');
+  initWalkthrough();
+  setupTap();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

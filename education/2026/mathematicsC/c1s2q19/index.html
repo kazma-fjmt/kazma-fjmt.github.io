@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>円の接線を中心からの内積で表す</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .grab-handle { position: absolute; border-radius: 50%; touch-action: none; } /* a finger landing near A or P drags it at once */
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.2rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { height: 2px; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.band { width: 22px; height: 10px; background: rgba(217,83,79,.22); border: 1px solid rgba(217,83,79,.6); }
+  .ok { color: var(--c-green); font-weight: 600; }
+  .ng { color: var(--c-red); font-weight: 600; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>円の接線を中心からの内積で表す</h1>
+  <p class="subtitle" id="subtitle"></p>
+
+  <h2>基本の考え方</h2>
+  <p id="txt-1"></p>
+  <div class="formula-box" id="f-rule"></div>
+  <p id="txt-2"></p>
+  <div class="formula-box" id="f-prop"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label><span id="lbl-t"></span> =</label>
+    <input type="range" id="t-slider" min="-1" max="1" step="0.02" value="0.4">
+    <span class="slider-val" id="t-value"></span>
+  </div>
+  <div class="slider-row" id="row-k">
+    <label><span id="lbl-k"></span> =</label>
+    <input type="range" id="k-slider" min="-0.6" max="0.4" step="0.02" value="-0.3">
+    <span class="slider-val" id="k-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-p"></button>
+    <button class="btn" id="anim-a"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 520" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function D(l){return katex.renderToString(l,{throwOnError:false,displayMode:true});}
+// $...$ becomes KaTeX; an opening bracket before it and punctuation after it stay on the same line
+function L(s){return s.replace(/([（「]*)\$([^$]+)\$([、。，,）」：・]*)/g,(m,a,f,p)=>'<span style="white-space:nowrap">'+a+T(f)+p+'</span>');}
+function $id(id){return document.getElementById(id);}
+
+const W=600,H=520,S=26,CX=2,CY=1,X0=8,X1=572,Y0=24,Y1=512,GX=292,GY=266, GRAB=30;   // GRAB: radius (SVG units) of the round handles on A and P
+function px(x){return GX+(x-CX)*S;}
+function py(y){return GY-(y-CY)*S;}
+// the twelve points of the circle (radius 5) whose offsets from C are integers
+const DIRS=[[5,0],[4,3],[3,4],[0,5],[-3,4],[-4,3],[-5,0],[-4,-3],[-3,-4],[0,-5],[3,-4],[4,-3]];
+let mode=1,aIdx=2,tVal=0.4,kVal=-0.3,anim=null,lastLegend=null;
+
+function cl(v){v=+v.toFixed(6);return Math.abs(v)<1e-9?0:v;}
+function fmt(v){return String(cl(v));}
+function num(v){return cl(v)<0?'('+fmt(v)+')':fmt(v);}
+function vec(v){return '('+fmt(v[0])+',\\,'+fmt(v[1])+')';}
+const VC={}; function VT(k){ return VC[k]||(VC[k]=T(k)); }
+
+function geom(){
+  const n=DIRS[aIdx], d=[-n[1],n[0]], k=mode===2?kVal:0;
+  const pc=[cl((1+k)*n[0]+tVal*d[0]),cl((1+k)*n[1]+tVal*d[1])];
+  return {n,d,k,pc,pa:[cl(pc[0]-n[0]),cl(pc[1]-n[1])],a:[CX+n[0],CY+n[1]],
+    p:[cl(CX+pc[0]),cl(CY+pc[1])],h:[cl(CX+(1+k)*n[0]),cl(CY+(1+k)*n[1])]};
+}
+
+// ---- label placement: candidates around a point, avoiding drawn lines and points
+let segs=[],pts=[];
+function addSeg(x1,y1,x2,y2,w){segs.push([x1,y1,x2,y2,w||1.5]);}
+function dSeg(x,y,s){
+  const dx=s[2]-s[0],dy=s[3]-s[1],l2=dx*dx+dy*dy;
+  let u=l2?((x-s[0])*dx+(y-s[1])*dy)/l2:0; u=Math.max(0,Math.min(1,u));
+  return Math.hypot(x-s[0]-u*dx,y-s[1]-u*dy);
+}
+function clearance(x,y){
+  if(x<X0+11||x>X1-11||y<Y0+11||y>Y1-11) return -99;
+  let c=Infinity;
+  for(const s of segs) c=Math.min(c,dSeg(x,y,s)-s[4]/2-9);
+  for(const p of pts) c=Math.min(c,Math.hypot(x-p[0],y-p[1])-p[2]-9);
+  return c;
+}
+function place(x,y,pref){
+  let best=[x+18,y],bc=-Infinity;
+  for(const r of [16,20,25,31,38]){
+    for(let j=0;j<24;j++){
+      const k=(j%2?1:-1)*Math.ceil(j/2), ang=pref+k*Math.PI/12;
+      const cx=x+r*Math.cos(ang), cy=y-r*Math.sin(ang), c=clearance(cx,cy);
+      if(c>=2) return [cx,cy];
+      if(c>bc){bc=c;best=[cx,cy];}
+    }
+  }
+  return best;
+}
+function label(x,y,pref,name,color){
+  const q=place(x,y,pref); pts.push([q[0],q[1],9]);
+  return '<foreignObject x="'+(q[0]-13).toFixed(1)+'" y="'+(q[1]-13).toFixed(1)+'" width="26" height="26">'+
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:'+color+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T('\\mathrm{'+name+'}')+'</div></foreignObject>';
+}
+
+function arrow(x1,y1,x2,y2,color){
+  const len=Math.hypot(x2-x1,y2-y1); if(len<1) return '';
+  const ux=(x2-x1)/len, uy=(y2-y1)/len, hd=Math.min(13,len*0.45), hw=hd*0.42;
+  const bx=x2-ux*hd, by=y2-uy*hd;
+  addSeg(x1,y1,x2,y2,3);
+  return '<line x1="'+x1.toFixed(1)+'" y1="'+y1.toFixed(1)+'" x2="'+(x2-ux*hd*0.7).toFixed(1)+'" y2="'+(y2-uy*hd*0.7).toFixed(1)+'" stroke="'+color+'" stroke-width="3"/>'+
+    '<polygon points="'+x2.toFixed(1)+','+y2.toFixed(1)+' '+(bx-uy*hw).toFixed(1)+','+(by+ux*hw).toFixed(1)+' '+(bx+uy*hw).toFixed(1)+','+(by-ux*hw).toFixed(1)+'" fill="'+color+'"/>';
+}
+function clipLine(x,y,dx,dy){
+  let lo=-1e9,hi=1e9;
+  [[x,dx,X0,X1],[y,dy,Y0,Y1]].forEach(([p,d,a,b])=>{
+    if(Math.abs(d)<1e-12) return;
+    let l1=(a-p)/d,l2=(b-p)/d; if(l1>l2){const t=l1;l1=l2;l2=t;}
+    lo=Math.max(lo,l1); hi=Math.min(hi,l2);
+  });
+  return [x+lo*dx,y+lo*dy,x+hi*dx,y+hi*dy];
+}
+function rightMark(x,y,u1,u2,m){
+  const a=[x+u1[0]*m,y+u1[1]*m], b=[x+u1[0]*m+u2[0]*m,y+u1[1]*m+u2[1]*m], c=[x+u2[0]*m,y+u2[1]*m];
+  addSeg(a[0],a[1],b[0],b[1],1.3); addSeg(b[0],b[1],c[0],c[1],1.3);
+  return '<polyline points="'+a.map(v=>v.toFixed(1)).join(',')+' '+b.map(v=>v.toFixed(1)).join(',')+' '+c.map(v=>v.toFixed(1)).join(',')+'" fill="none" stroke="#666" stroke-width="1.3"/>';
+}
+
+function draw(){
+  const g=geom(); segs=[]; pts=[];
+  const C=[px(CX),py(CY)], A=[px(g.a[0]),py(g.a[1])], P=[px(g.p[0]),py(g.p[1])], Hh=[px(g.h[0]),py(g.h[1])];
+  const un=[g.n[0]/5,-g.n[1]/5], ud=[g.d[0]/5,-g.d[1]/5], sg=tVal<0?-1:1;
+  let s='';
+  for(let x=Math.ceil((X0-GX)/S+CX);x<=Math.floor((X1-GX)/S+CX);x++) s+='<line x1="'+px(x)+'" y1="'+Y0+'" x2="'+px(x)+'" y2="'+Y1+'" stroke="#f0f0f0"/>';
+  for(let y=Math.ceil(CY-(Y1-GY)/S);y<=Math.floor(CY+(GY-Y0)/S);y++) s+='<line x1="'+X0+'" y1="'+py(y)+'" x2="'+X1+'" y2="'+py(y)+'" stroke="#f0f0f0"/>';
+  const O=[px(0),py(0)];
+  s+='<line x1="'+X0+'" y1="'+O[1]+'" x2="'+X1+'" y2="'+O[1]+'" stroke="#bbb" stroke-width="1.5"/>';
+  s+='<line x1="'+O[0]+'" y1="'+Y0+'" x2="'+O[0]+'" y2="'+Y1+'" stroke="#bbb" stroke-width="1.5"/>';
+  addSeg(X0,O[1],X1,O[1]); addSeg(O[0],Y0,O[0],Y1);
+  const showH=mode===2&&g.k!==0, showPH=showH&&tVal!==0;
+  if(mode===2){
+    const l=clipLine(C[0],C[1],un[0],un[1]);
+    s+='<line x1="'+l[0].toFixed(1)+'" y1="'+l[1].toFixed(1)+'" x2="'+l[2].toFixed(1)+'" y2="'+l[3].toFixed(1)+'" stroke="#aaa" stroke-width="1.5" stroke-dasharray="6 5"/>';
+    addSeg(l[0],l[1],l[2],l[3]);
+  }
+  s+='<line x1="'+C[0]+'" y1="'+C[1]+'" x2="'+Hh[0].toFixed(1)+'" y2="'+Hh[1].toFixed(1)+'" stroke="rgba(217,83,79,.22)" stroke-width="12" stroke-linecap="round"/>';
+  addSeg(C[0],C[1],Hh[0],Hh[1],12);
+  s+='<circle cx="'+C[0]+'" cy="'+C[1]+'" r="'+(5*S)+'" fill="none" stroke="#999" stroke-width="2"/>';
+  for(let i=0;i<72;i++){const a1=i*Math.PI/36,a2=(i+1)*Math.PI/36;
+    addSeg(C[0]+5*S*Math.cos(a1),C[1]-5*S*Math.sin(a1),C[0]+5*S*Math.cos(a2),C[1]-5*S*Math.sin(a2),2);}
+  const tl=clipLine(A[0],A[1],ud[0],ud[1]);
+  s+='<line x1="'+tl[0].toFixed(1)+'" y1="'+tl[1].toFixed(1)+'" x2="'+tl[2].toFixed(1)+'" y2="'+tl[3].toFixed(1)+'" stroke="var(--c-purple)" stroke-width="2"/>';
+  addSeg(tl[0],tl[1],tl[2],tl[3],2);
+  s+=rightMark(A[0],A[1],[-un[0],-un[1]],[ud[0]*sg,ud[1]*sg],18);
+  if(showPH){
+    s+='<line x1="'+P[0].toFixed(1)+'" y1="'+P[1].toFixed(1)+'" x2="'+Hh[0].toFixed(1)+'" y2="'+Hh[1].toFixed(1)+'" stroke="var(--c-red)" stroke-width="2" stroke-dasharray="5 4"/>';
+    addSeg(P[0],P[1],Hh[0],Hh[1],2);
+    const ph=Math.hypot(P[0]-Hh[0],P[1]-Hh[1]);
+    if(showH&&ph>16) s+=rightMark(Hh[0],Hh[1],[-un[0],-un[1]],[ud[0]*sg,ud[1]*sg],Math.min(10,ph*0.4));
+  }
+  // when t=0, CP lies on line CA and would be hidden under it: shift it 7px to the side
+  const off=tVal===0?[-ud[0]*7,-ud[1]*7]:[0,0];
+  s+=arrow(C[0]+off[0],C[1]+off[1],P[0]+off[0],P[1]+off[1],'var(--c-blue)');
+  s+=arrow(C[0],C[1],A[0],A[1],'var(--c-orange)');
+  const hasAP=g.pa[0]!==0||g.pa[1]!==0;
+  if(hasAP) s+=arrow(A[0],A[1],P[0],P[1],'var(--c-green)');
+  s+='<circle cx="'+C[0]+'" cy="'+C[1]+'" r="4.5" fill="#333"/>'; pts.push([C[0],C[1],5]);
+  if(showH){ s+='<circle cx="'+Hh[0].toFixed(1)+'" cy="'+Hh[1].toFixed(1)+'" r="4.5" fill="var(--c-red)"/>'; pts.push([Hh[0],Hh[1],5]); }
+  s+='<circle cx="'+A[0]+'" cy="'+A[1]+'" r="6" fill="var(--c-orange)"/><circle cx="'+A[0]+'" cy="'+A[1]+'" r="11" fill="none" stroke="var(--c-orange)" stroke-width="2"/>';
+  pts.push([A[0],A[1],12.5]);
+  // when t=0, P lies on A (or H): draw P as a ring so the point underneath stays visible
+  s+=(tVal===0?'<circle cx="'+P[0].toFixed(1)+'" cy="'+P[1].toFixed(1)+'" r="8.5" fill="none" stroke="var(--c-blue)" stroke-width="3"/>':
+     '<circle cx="'+P[0].toFixed(1)+'" cy="'+P[1].toFixed(1)+'" r="6.5" fill="var(--c-blue)"/>')+
+     '<circle cx="'+P[0].toFixed(1)+'" cy="'+P[1].toFixed(1)+'" r="8" fill="none" stroke="var(--c-blue)" stroke-width="2"><animate attributeName="r" values="8;15;8" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.8;0;0.8" dur="1.6s" repeatCount="indefinite"/></circle>';
+  pts.push([P[0],P[1],17]); pts.push([O[0],O[1],2]);
+  const ang=v=>Math.atan2(v[1],v[0]);
+  s+=label(P[0],P[1],ang(g.pc),'P','var(--c-blue)');
+  s+=label(A[0],A[1],ang(g.n)+(tVal>=0?-0.6:0.6),'A','var(--c-orange)');
+  s+=label(C[0],C[1],ang([-g.n[0]-g.pc[0]/2,-g.n[1]-g.pc[1]/2]),'C','#333');
+  // when t=0, H coincides with P: put the H label right beside the P label
+  if(showH) s+=label(Hh[0],Hh[1],tVal===0?ang(g.pc):ang([-g.d[0]*sg,-g.d[1]*sg]),'H','var(--c-red)');
+  s+=label(O[0],O[1],-3*Math.PI/4,'O','#999');
+  const AX='width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:14px;color:#999';
+  s+='<foreignObject x="'+(X1+3)+'" y="'+(O[1]-11)+'" width="22" height="22"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AX+'">'+T('x')+'</div></foreignObject>';
+  s+='<foreignObject x="'+(O[0]-11)+'" y="1" width="22" height="22"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AX+'">'+T('y')+'</div></foreignObject>';
+  $id('graph').innerHTML=s;
+  [['grab-a',A],['grab-p',P]].forEach(([id,q])=>{ const hd=$id(id);
+    if(hd) Object.assign(hd.style,{left:(q[0]-GRAB)/W*100+'%',top:(q[1]-GRAB)/H*100+'%',width:2*GRAB/W*100+'%',height:2*GRAB/H*100+'%'}); });
+  updateLegend(hasAP,showPH,g);
+  updateCalc(g);
+}
+
+function updateLegend(hasAP,showPH,g){
+  const it=(sw,txt)=>'<span>'+sw+'<span>'+txt+'</span></span>';
+  let h=it('<i style="background:#999"></i>',L('円（中心 $\\mathrm{C}$、半径 $5$）'));
+  h+=it('<i style="background:var(--c-purple)"></i>',L('$\\mathrm{A}$ における接線'));
+  h+=it('<i style="background:var(--c-orange)"></i>',T('\\overrightarrow{\\mathrm{CA}}=\\vec{a}-\\vec{c}'));
+  if(hasAP) h+=it('<i style="background:var(--c-green)"></i>',T('\\overrightarrow{\\mathrm{AP}}=\\vec{p}-\\vec{a}'));
+  h+=it('<i style="background:var(--c-blue)"></i>',T('\\overrightarrow{\\mathrm{CP}}=\\vec{p}-\\vec{c}'));
+  if(mode===2) h+=it('<i class="dash" style="background:repeating-linear-gradient(90deg,#aaa 0 5px,transparent 5px 9px)"></i>',L('直線 $\\mathrm{CA}$'));
+  if(mode===1||g.k===0) h+=it('<b class="band"></b>',L('線分 $\\mathrm{CA}$（$\\mathrm{P}$ から直線 $\\mathrm{CA}$ に下ろした垂線の足は $\\mathrm{A}$）'));
+  else h+=it('<b class="band"></b>',L('線分 $\\mathrm{CH}$（$\\mathrm{H}$ は $\\mathrm{P}$ から直線 $\\mathrm{CA}$ に下ろした垂線の足）'));
+  if(showPH) h+=it('<i class="dash" style="background:repeating-linear-gradient(90deg,var(--c-red) 0 5px,transparent 5px 9px)"></i>',L('垂線 $\\mathrm{PH}$'));
+  if(h!==lastLegend){ $id('legend').innerHTML=h; lastLegend=h; }
+}
+
+function updateCalc(g){
+  const n=g.n, V=cl(g.pc[0]*n[0]+g.pc[1]*n[1]), Wd=cl(n[0]*g.pa[0]+n[1]*g.pa[1]);
+  const row=x=>'<div>'+x+'</div>';
+  let h=row(T('\\mathrm{C}(2,\\,1),\\quad \\mathrm{A}'+vec(g.a)+',\\quad \\mathrm{P}'+vec(g.p)));
+  h+=row(T('\\vec{a}-\\vec{c}='+vec(n)+',\\quad \\vec{p}-\\vec{a}='+vec(g.pa)+',\\quad \\vec{p}-\\vec{c}='+vec(g.pc)));
+  const dotAP='(\\vec{a}-\\vec{c})\\cdot(\\vec{p}-\\vec{a})='+num(n[0])+'\\times'+num(g.pa[0])+'+'+num(n[1])+'\\times'+num(g.pa[1])+'='+fmt(Wd);
+  const dotCP='(\\vec{p}-\\vec{c})\\cdot(\\vec{a}-\\vec{c})='+num(g.pc[0])+'\\times'+num(n[0])+'+'+num(g.pc[1])+'\\times'+num(n[1])+'='+fmt(V);
+  if(mode===1){
+    h+=row(T(dotAP)+'　<span class="ok">接線の式を満たす</span>');
+    h+=row(T(dotCP));
+    h+=row(L('$r^2=5^2=25$ と同じ値です。'));
+  }else{
+    h+=row(T(dotCP));
+    if(V===25) h+=row('<span class="ok">'+L('$r^2=25$ と等しい')+'</span>'+L('：$k=0$ なので $\\mathrm{P}$ は接線上にあります。'));
+    else if(V<25) h+=row('<span class="ng">'+L('$r^2=25$ より小さい')+'</span>'+L('：$\\mathrm{P}$ は接線より $\\mathrm{C}$ の側にあります。'));
+    else h+=row('<span class="ng">'+L('$r^2=25$ より大きい')+'</span>'+L('：$\\mathrm{P}$ は接線に関して $\\mathrm{C}$ と反対の側にあります。'));
+    if(g.k===0) h+=row(T('\\mathrm{CA}\\times\\mathrm{CA}=5\\times 5='+fmt(V))+L('　（$k=0$ なので垂線の足は $\\mathrm{A}$）'));
+    else h+=row(T('\\mathrm{CA}\\times\\mathrm{CH}=5\\times'+fmt(5*(1+g.k))+'='+fmt(V))+(tVal===0?L('　（$t=0$ なので $\\mathrm{H}$ は $\\mathrm{P}$ と同じ点）'):''));
+    h+=row(T(dotAP)+(Wd===0?'　<span class="ok">接線の式を満たす</span>':'　<span class="ng">接線の式を満たさない</span>'));
+    h+=row(L('この値は、上の内積から $r^2=25$ を引いた数になっています。'));
+  }
+  $id('live-calc').innerHTML=h;
+}
+
+function setV(key,v){
+  if(key==='t'){ tVal=cl(Math.round(Math.max(-1,Math.min(1,v))*50)/50); $id('t-slider').value=tVal; $id('t-value').innerHTML=VT(fmt(tVal)); }
+  else{ kVal=cl(Math.round(Math.max(-0.6,Math.min(0.4,v))*50)/50); $id('k-slider').value=kVal; $id('k-value').innerHTML=VT(fmt(kVal)); }
+}
+function stopAnim(){ if(anim){ cancelAnimationFrame(anim.id); anim=null; } }
+
+// tab 1 sweeps t along the tangent; tab 2 sweeps k across the tangent and holds at k=0
+function sweep(){
+  const key=mode===1?'t':'k', lo=key==='t'?-1:-0.6, hi=key==='t'?1:0.4, cur=key==='t'?tVal:kVal;
+  let to;
+  if(anim&&anim.key===key) to=anim.to===hi?lo:hi;
+  else to=key==='t'?(cur>=0?lo:hi):(cur<0?hi:lo);
+  stopAnim();
+  const from=cur, dur=Math.max(900,3200*Math.abs(to-from)/(hi-lo)), a={key,to,id:0};
+  let last=null, el=0, hold=0, held=!(key==='k'&&from!==0);
+  function frame(ts){
+    if(anim!==a) return;
+    if(last===null) last=ts;
+    const dt=ts-last; last=ts;
+    if(hold>0){ hold-=dt; a.id=requestAnimationFrame(frame); return; }
+    el+=dt;
+    const pr=Math.min(el/dur,1), e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    let v=from+(to-from)*e;
+    if(!held&&(from<0?v>=-0.01:v<=0.01)){ v=0; held=true; hold=700; }
+    setV(key,v);
+    if(pr<1||hold>0) a.id=requestAnimationFrame(frame); else anim=null;
+    draw();
+  }
+  anim=a; a.id=requestAnimationFrame(frame);
+}
+
+function applyMode(){
+  stopAnim();
+  $id('tab1').classList.toggle('active',mode===1);
+  $id('tab2').classList.toggle('active',mode===2);
+  $id('row-k').style.display=mode===2?'':'none';
+  if(mode===2) setV('k',-0.3);
+  const P=T('\\mathrm{P}'), A=T('\\mathrm{A}');
+  $id('anim-p').innerHTML=mode===1?P+' を接線にそって動かす':P+' を直線 '+T('\\mathrm{CA}')+' の向きに動かす';
+  $id('anim-a').innerHTML=A+' を円周上の次の点へ';
+  $id('mode-desc').innerHTML=mode===1?
+    L('中心を $\\mathrm{C}(2,\\,1)$、半径を $r=5$ とした例です。$\\vec{d}$ を $\\vec{a}-\\vec{c}$ を $90^\\circ$ 回したベクトル（接線の方向ベクトル）とし、接線上の点 $\\mathrm{P}$ を $\\vec{p}=\\vec{a}+t\\vec{d}$ で動かします。$\\mathrm{A}$ は座標が整数になる円周上の $12$ 個の点を移ります。'):
+    L('同じ円で、$\\mathrm{P}$ を接線から外して $\\vec{p}=\\vec{a}+t\\vec{d}+k(\\vec{a}-\\vec{c})$ とします。$k=0$ のときだけ $\\mathrm{P}$ は接線上にあります。');
+  $id('drag-hint').innerHTML=mode===1?
+    L('点 $\\mathrm{A}$ のまわりに触れてドラッグすると $\\mathrm{A}$ が円周上を移り、点 $\\mathrm{P}$ のまわりに触れてドラッグすると $\\mathrm{P}$ が接線上を動きます。ほかの場所では、タップするか横にドラッグすると $\\mathrm{P}$ が指に近い接線上の位置へ動き、縦になぞると画面がスクロールします。'):
+    L('点 $\\mathrm{A}$ のまわりに触れてドラッグすると $\\mathrm{A}$ が円周上を移り、点 $\\mathrm{P}$ のまわりに触れてドラッグすると $\\mathrm{P}$ が指の近くへ動きます（$t$, $k$ の範囲内）。ほかの場所では、タップするか横にドラッグすると $\\mathrm{P}$ が指の近くへ動き、縦になぞると画面がスクロールします。');
+  $id('note-box').innerHTML=mode===1?
+    L('別の見方：$\\mathrm{P}$ が $\\mathrm{A}$ と異なるとき、三角形 $\\mathrm{CAP}$ は $\\mathrm{A}$ が直角なので、$\\mathrm{P}$ から直線 $\\mathrm{CA}$ に下ろした垂線の足は $\\mathrm{A}$ です。$\\overrightarrow{\\mathrm{CP}}$ と $\\overrightarrow{\\mathrm{CA}}$ のなす角を $\\theta$ とすると $\\mathrm{CP}\\cos\\theta=\\mathrm{CA}$ なので、内積は $\\mathrm{CA}\\times\\mathrm{CP}\\cos\\theta=\\mathrm{CA}^2=r^2$ になります（$\\mathrm{P}=\\mathrm{A}$ のときも内積は $\\mathrm{CA}^2=r^2$ です）。'):
+    L('$\\mathrm{P}$ から直線 $\\mathrm{CA}$ に下ろした垂線の足を $\\mathrm{H}$ とすると、$\\overrightarrow{\\mathrm{CP}}$ と $\\overrightarrow{\\mathrm{CA}}$ の内積は $\\mathrm{CA}\\times\\mathrm{CH}$ です（ここでは $\\mathrm{H}$ はいつも $\\mathrm{C}$ から見て $\\mathrm{A}$ と同じ側にあります）。$\\mathrm{CH}=\\mathrm{CA}$ となる、つまり $\\mathrm{H}$ が $\\mathrm{A}$ に重なるのは $\\mathrm{P}$ が接線上にあるときだけです。');
+  draw();
+}
+
+function initWalkthrough(){
+  const steps=[
+    {label:'Step 1: $\\mathrm{A}$ は円上の点なので、$\\mathrm{CA}$ の長さは半径 $r$',
+     formula:'|\\vec{a}-\\vec{c}|=r'},
+    {label:'Step 2: $\\overrightarrow{\\mathrm{AP}}$ を、$\\mathrm{C}$ を始点とする 2 つのベクトルの差で表す',
+     formula:'\\overrightarrow{\\mathrm{AP}}=\\overrightarrow{\\mathrm{CP}}-\\overrightarrow{\\mathrm{CA}}\\quad\\text{より}\\quad \\vec{p}-\\vec{a}=(\\vec{p}-\\vec{c})-(\\vec{a}-\\vec{c})'},
+    {label:'Step 3: 接線のベクトル方程式に代入する',
+     formula:'(\\vec{a}-\\vec{c})\\cdot\\{(\\vec{p}-\\vec{c})-(\\vec{a}-\\vec{c})\\}=0'},
+    {label:'Step 4: 内積の分配法則で展開する',
+     formula:'(\\vec{a}-\\vec{c})\\cdot(\\vec{p}-\\vec{c})-(\\vec{a}-\\vec{c})\\cdot(\\vec{a}-\\vec{c})=0'},
+    {label:'Step 5: 同じベクトルどうしの内積は大きさの 2 乗（Step 1 を使う）',
+     formula:'(\\vec{a}-\\vec{c})\\cdot(\\vec{a}-\\vec{c})=|\\vec{a}-\\vec{c}|^2=r^2'},
+    {label:'Step 6: 移項して、内積の順序を入れかえる',
+     formula:'(\\vec{a}-\\vec{c})\\cdot(\\vec{p}-\\vec{c})-r^2=0\\quad\\text{より}\\quad(\\vec{p}-\\vec{c})\\cdot(\\vec{a}-\\vec{c})=r^2'},
+    {label:'Step 7: どの変形も逆にたどれるので、2 つの式は同じ直線を表す',
+     formula:'(\\vec{a}-\\vec{c})\\cdot(\\vec{p}-\\vec{a})=0\\iff(\\vec{p}-\\vec{c})\\cdot(\\vec{a}-\\vec{c})=r^2'},
+    {label:'Step 8: 図で確かめる（「接線上の点」のタブ、$r=5$）',
+     formula:'t\\text{ を変えても}\\quad(\\vec{p}-\\vec{c})\\cdot(\\vec{a}-\\vec{c})=25=5^2'}
+  ];
+  let c=0;
+  const box=$id('walkthrough'), cnt=$id('counter'), pv=$id('prev'), nx=$id('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+L(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function setupControls(){
+  const ts=$id('t-slider'), ks=$id('k-slider');
+  ts.addEventListener('input',()=>{ const v=parseFloat(ts.value); stopAnim(); setV('t',v); draw(); });
+  ks.addEventListener('input',()=>{ const v=parseFloat(ks.value); stopAnim(); setV('k',v); draw(); });
+  $id('anim-p').addEventListener('click',sweep);
+  $id('anim-a').addEventListener('click',()=>{ stopAnim(); aIdx=(aIdx+1)%12; draw(); });
+  $id('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  $id('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+}
+
+function setupDrag(){
+  const svg=$id('graph'), wrap=$id('svg-wrap');
+  let drag=null, lastTouch=0, tp=null;
+  const hds=['grab-p','grab-a'].map(id=>{ const d=document.createElement('div'); d.className='grab-handle'; d.id=id; d.setAttribute('aria-hidden','true'); wrap.appendChild(d); return d; });
+  function toV(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  function moveDrag(cx,cy){
+    const [sx,sy]=toV(cx,cy), mx=CX+(sx-GX)/S, my=CY-(sy-GY)/S;
+    if(drag==='A'){
+      const a=Math.atan2(my-CY,mx-CX); let best=aIdx,bd=Infinity;
+      DIRS.forEach((d,i)=>{ let e=Math.abs(Math.atan2(d[1],d[0])-a); e=Math.min(e,2*Math.PI-e); if(e<bd){bd=e;best=i;} });
+      aIdx=best;
+    }else{
+      const n=DIRS[aIdx], d=[-n[1],n[0]], f=[mx-CX-n[0],my-CY-n[1]];
+      setV('t',(f[0]*d[0]+f[1]*d[1])/25);
+      if(mode===2) setV('k',(f[0]*n[0]+f[1]*n[1])/25);
+    }
+    draw();
+  }
+  function startDrag(cx,cy){
+    const [sx,sy]=toV(cx,cy);
+    if(sx<X0||sx>X1||sy<Y0||sy>Y1) return;
+    stopAnim();
+    const g=geom();
+    drag=Math.hypot(sx-px(g.a[0]),sy-py(g.a[1]))<GRAB?'A':'P';
+    moveDrag(cx,cy);
+  }
+  function endDrag(){ drag=null; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(drag){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  // round handles on A and P: drag at once; elsewhere sideways = drag P, vertical = scroll, tap = move P to the finger
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); tp=null; if(e.touches.length!==1){ endDrag(); return; } const t=e.touches[0];
+    if(hds.includes(e.target)) startDrag(t.clientX,t.clientY); else tp={x:t.clientX,y:t.clientY,dir:''}; },{passive:true});
+  wrap.addEventListener('touchmove',e=>{ const t=e.touches[0]; if(tp&&!tp.dir){ const dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(Math.abs(dx)<6&&Math.abs(dy)<6) return;
+      tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(drag){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(drag&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+function init(){
+  $id('subtitle').innerHTML=L('接線上の点 $\\mathrm{P}$ について、$\\overrightarrow{\\mathrm{CP}}$ と $\\overrightarrow{\\mathrm{CA}}$ の内積がいつも $r^2$ になることを、式の変形と図の両方で確かめましょう。');
+  $id('txt-1').innerHTML=L('点 $\\mathrm{C}(\\vec{c})$ を中心とする半径 $r$ の円上に点 $\\mathrm{A}(\\vec{a})$ があります。$\\mathrm{A}$ における接線は半径 $\\mathrm{CA}$ に垂直なので、$\\vec{a}-\\vec{c}$ が接線の法線ベクトルです。接線上の点を $\\mathrm{P}(\\vec{p})$ とすると、接線のベクトル方程式は次のようになります。');
+  tex('(\\vec{a}-\\vec{c})\\cdot(\\vec{p}-\\vec{a})=0',$id('f-rule'),true);
+  $id('txt-2').innerHTML=L('この式を、中心 $\\mathrm{C}$ を始点とするベクトル $\\vec{p}-\\vec{c}$ と $\\vec{a}-\\vec{c}$ の内積の式に書きかえます。使うのは次の内積の性質です。');
+  tex('\\vec{u}\\cdot\\vec{u}=|\\vec{u}|^2,\\qquad \\vec{u}\\cdot\\vec{v}=\\vec{v}\\cdot\\vec{u},\\qquad \\vec{u}\\cdot(\\vec{v}-\\vec{w})=\\vec{u}\\cdot\\vec{v}-\\vec{u}\\cdot\\vec{w}',$id('f-prop'),true);
+  tex('\\begin{gathered}\\text{点 }\\mathrm{C}(\\vec{c})\\text{ を中心とする半径 }r\\text{ の円上の点 }\\mathrm{A}(\\vec{a})\\text{ における接線}\\\\(\\vec{a}-\\vec{c})\\cdot(\\vec{p}-\\vec{a})=0\\\\\\text{は、次のベクトル方程式で表すこともできることを示せ。}\\\\(\\vec{p}-\\vec{c})\\cdot(\\vec{a}-\\vec{c})=r^2\\end{gathered}',$id('f-problem'),true);
+  $id('result-box').innerHTML=D('\\begin{aligned}(\\vec{a}-\\vec{c})\\cdot(\\vec{p}-\\vec{a})&=(\\vec{a}-\\vec{c})\\cdot\\{(\\vec{p}-\\vec{c})-(\\vec{a}-\\vec{c})\\}\\\\&=(\\vec{a}-\\vec{c})\\cdot(\\vec{p}-\\vec{c})-|\\vec{a}-\\vec{c}|^2\\\\&=(\\vec{p}-\\vec{c})\\cdot(\\vec{a}-\\vec{c})-r^2\\qquad(|\\vec{a}-\\vec{c}|=r\\text{ より})\\end{aligned}')+
+    D('\\text{よって}\\quad(\\vec{a}-\\vec{c})\\cdot(\\vec{p}-\\vec{a})=0\\iff(\\vec{p}-\\vec{c})\\cdot(\\vec{a}-\\vec{c})=r^2')+
+    '<p>'+L('したがって、接線は $(\\vec{p}-\\vec{c})\\cdot(\\vec{a}-\\vec{c})=r^2$ と表すこともできる。')+'</p>';
+  $id('tab1').innerHTML='接線上の点 '+T('\\mathrm{P}');
+  $id('tab2').innerHTML='接線から外した点 '+T('\\mathrm{P}');
+  $id('lbl-t').innerHTML=T('t'); $id('lbl-k').innerHTML=T('k');
+  setV('t',0.4); setV('k',-0.3);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

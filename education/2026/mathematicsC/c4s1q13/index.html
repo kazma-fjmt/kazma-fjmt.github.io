@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>ほかの地方の白地図の塗り分け</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* the coloring map only takes taps, so a swipe on it still scrolls */
+  .svg-container.tapmap { touch-action: manipulation; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the tap survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  /* the box keeps the height of the tallest step (capped), so the buttons below never move */
+  #walkthrough { overflow-y: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .live-calc > .ok { color: var(--c-green); font-weight: 600; }
+  .live-calc > .ng { color: var(--c-red); font-weight: 600; }
+  .live-calc > .now { color: var(--c-orange); font-weight: 600; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .6rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .compare-table .chip { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: .3rem; vertical-align: -1px; }
+
+  .legend:empty { display: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.hl { height: 12px; opacity: .5; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; width: 14px; height: 14px; background: #fff; border: 2.5px solid #333; }
+  .legend > span > b.frame { width: 16px; height: 16px; background: transparent; border: 3px solid var(--c-orange); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>ほかの地方の白地図の塗り分け</h1>
+  <p class="subtitle">中部地方と同じ手順で、北海道以外の 6 つの地方（東北・関東・近畿・中国・四国・九州）の白地図をグラフに表し、隣り合う都府県が同じ色にならないように塗り分けてみましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>地図を塗り分けるときに大事なのは、県の形や大きさではなく、どの県とどの県が県境で接しているかだけです。中部地方のときと同じように、次のように置きかえてグラフに表します。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>グラフができたら、2 つのことを確かめます。互いに隣り合う 3 つの県があれば、その 3 県はすべて違う色にするしかないので、少なくとも 3 色が必要です。一方、実際に 3 色で塗り分けられれば、3 色で足ります。両方がそろえば、最低で 3 色とわかります。</p>
+  <div class="formula-box" id="f-rule2"></div>
+
+  <h2>解く問題</h2>
+  <p>ここでは、東北・関東・近畿・中国・四国・九州の 6 つの地方の白地図で確かめます。北海道地方は北海道 1 つだけで、隣り合う県がないので 1 色で塗れます。</p>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <p>近畿地方（兵庫・京都・滋賀・大阪・奈良・三重・和歌山の 7 府県）を例に、手順を順に進めます。</p>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab0">東北地方</button>
+    <button class="tab" id="tab1">関東地方</button>
+    <button class="tab" id="tab2">近畿地方</button>
+    <button class="tab" id="tab3">中国地方</button>
+    <button class="tab" id="tab4">四国地方</button>
+    <button class="tab" id="tab5">九州地方</button>
+  </div>
+  <p id="mode-desc"></p>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="btn-graph">グラフに表す</button>
+    <button class="btn" id="btn-tri"></button>
+    <button class="btn" id="btn-paint">隣り合う数の多い順に塗る</button>
+    <button class="btn" id="btn-clear">色を消す</button>
+  </div>
+  <div class="svg-container tapmap" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 480" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="tap-hint"></p>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="adj-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+  <p id="ans-desc"></p>
+  <div class="table-wrap"><table class="compare-table" id="ans-table"></table></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// each $...$ goes into one nowrap span with the bracket before it and the unit or punctuation after it
+function lab(s){return s.replace(/([（「(]*)\$([^$]+)\$((?:\s?[個本色組倍県府都])?[、。，,）」：・)]*)/g,(m,a,t,b)=>'<span style="white-space:nowrap">'+a+T(t)+b+'</span>');}
+
+const W=600,H=480,STEP_B=450,STEP_P=900,STEP_T=1400;
+const COLORS=[{n:'赤',c:'var(--c-red)'},{n:'青',c:'var(--c-blue)'},{n:'緑',c:'var(--c-green)'}];
+// simplified white maps drawn from longitude/latitude; each shared border is one chain
+// pr: [lon0, lat0, x0, y0, px per degree of longitude, px per degree of latitude]
+const REG=[
+ {name:'東北',unit:'県',pr:[139.2,41.55,166,15,92,94.7],P:['Ao','Iw','Ak','My','Ym','Fk'],
+  NAME:{Ao:'青森',Iw:'岩手',Ak:'秋田',My:'宮城',Ym:'山形',Fk:'福島'},
+  CEN:{Ao:[140.85,40.6],Iw:[141.35,39.65],Ak:[140.4,39.7],My:[141.0,38.5],Ym:[140.02,38.5],Fk:[140.25,37.4]},
+  LOFF:{Ao:[31,-8],Iw:[34,0],Ak:[-14,-24],My:[28,-16],Ym:[-31,8],Fk:[0,28]},
+  CH:{AoAk:[[139.95,40.5],[140.3,40.42],[140.6,40.45],[140.95,40.3]], AoIw:[[140.95,40.3],[141.2,40.35],[141.45,40.42],[141.68,40.45]],
+   Aocoast:[[141.68,40.45],[141.45,40.75],[141.38,41.05],[141.45,41.42],[141.15,41.48],[140.9,41.53],[140.95,41.2],[141.15,41.15],[141.15,40.9],[140.75,40.82],[140.65,41.0],[140.6,41.15],[140.35,41.25],[140.25,41.1],[140.0,40.8],[139.95,40.5]],
+   IwAk:[[140.95,40.3],[140.85,39.9],[140.8,39.45],[140.85,39.0]], Iwcoast:[[141.68,40.45],[141.85,40.2],[142.05,39.65],[141.95,39.25],[141.65,38.98]],
+   IwMy:[[141.65,38.98],[141.4,38.95],[141.1,38.92],[140.85,39.0]], AkMy:[[140.85,39.0],[140.58,38.85]],
+   Akcoast:[[139.95,40.5],[140.02,40.2],[139.85,40.0],[139.7,39.98],[139.82,39.85],[140.05,39.75],[140.05,39.45],[139.98,39.1]],
+   AkYm:[[139.98,39.1],[140.3,39.0],[140.58,38.85]], Ymcoast:[[139.98,39.1],[139.85,38.9],[139.7,38.7],[139.55,38.55]],
+   Ymout:[[139.55,38.55],[139.75,38.25],[139.6,38.0],[139.68,37.85]], YmFk:[[139.68,37.85],[140.0,37.75],[140.35,37.82]],
+   YmMy:[[140.35,37.82],[140.45,38.15],[140.5,38.5],[140.58,38.85]], Mycoast:[[141.65,38.98],[141.55,38.6],[141.5,38.3],[141.2,38.35],[141.0,38.2],[140.95,37.9]],
+   MyFk:[[140.95,37.9],[140.65,37.88],[140.35,37.82]], Fkcoast:[[140.95,37.9],[141.03,37.5],[141.0,37.15],[140.75,36.8]],
+   Fkout:[[140.75,36.8],[140.45,36.9],[140.1,37.05],[139.7,36.95],[139.25,37.1],[139.4,37.5],[139.68,37.85]]},
+  POLY:{Ao:['AoAk','AoIw','Aocoast'],Iw:['AoIw','Iwcoast','IwMy','-IwAk'],Ak:['AoAk','IwAk','AkMy','-AkYm','-Akcoast'],
+   My:['Mycoast','MyFk','YmMy','-AkMy','-IwMy'],Ym:['AkYm','-YmMy','-YmFk','-Ymout','-Ymcoast'],Fk:['Fkcoast','Fkout','YmFk','-MyFk']},
+  EDGES:[['Ao','Iw','AoIw'],['Ao','Ak','AoAk'],['Iw','Ak','IwAk'],['Iw','My','IwMy'],['Ak','My','AkMy'],['Ak','Ym','AkYm'],['My','Ym','YmMy'],['My','Fk','MyFk'],['Ym','Fk','YmFk']],
+  COAST:['Aocoast','Iwcoast','Akcoast','Ymcoast','Mycoast','Fkcoast'],ISL:{},
+  note:'秋田と宮城は、栗駒山のあたりの短い県境で接しています。'},
+ {name:'関東',unit:'都県',pr:[138.4,37.15,100,20,158,195],P:['Gu','Tc','Ib','St','Cb','Tk','Kn'],
+  NAME:{Gu:'群馬',Tc:'栃木',Ib:'茨城',St:'埼玉',Cb:'千葉',Tk:'東京',Kn:'神奈川'},
+  CEN:{Gu:[139.0,36.5],Tc:[139.85,36.68],Ib:[140.35,36.3],St:[139.35,36.02],Cb:[140.2,35.45],Tk:[139.45,35.72],Kn:[139.38,35.43]},
+  LOFF:{Gu:[-34,0],Tc:[0,-24],Ib:[13,-23],St:[-34,0],Cb:[0,30],Tk:[-34,0],Kn:[-38,0]},
+  CH:{GuTc:[[139.35,36.95],[139.45,36.65],[139.5,36.45],[139.6,36.22]], GuSt:[[139.6,36.22],[139.3,36.22],[139.1,36.18],[138.9,36.05],[138.72,36.0]],
+   Guout:[[138.72,36.0],[138.45,36.3],[138.65,36.75],[139.0,36.95],[139.35,36.95]], Tcout:[[139.35,36.95],[139.7,37.12],[140.1,37.05],[140.28,36.92]],
+   TcIb:[[140.28,36.92],[140.2,36.6],[140.05,36.4],[139.9,36.25],[139.78,36.17]], TcSt:[[139.78,36.17],[139.6,36.22]],
+   Ibout:[[140.28,36.92],[140.55,36.95],[140.78,36.88]], Ibcoast:[[140.78,36.88],[140.65,36.55],[140.58,36.3],[140.7,36.05],[140.84,35.74]],
+   IbCb:[[140.84,35.74],[140.5,35.88],[140.15,35.95],[139.87,36.0]], IbSt:[[139.87,36.0],[139.78,36.17]], StCb:[[139.87,36.0],[139.88,35.78]],
+   StTk:[[139.88,35.78],[139.6,35.8],[139.35,35.85],[139.1,35.88],[138.95,35.88]], Stout:[[138.95,35.88],[138.82,35.95],[138.72,36.0]],
+   TkCb:[[139.88,35.78],[139.87,35.65]], Tkcoast:[[139.87,35.65],[139.8,35.6],[139.76,35.53]],
+   TkKn:[[139.76,35.53],[139.6,35.6],[139.4,35.6],[139.2,35.66],[139.1,35.62]], Tkout:[[139.1,35.62],[139.0,35.75],[138.95,35.88]],
+   Kncoast:[[139.76,35.53],[139.64,35.42],[139.67,35.3],[139.74,35.25],[139.62,35.13],[139.55,35.28],[139.35,35.3],[139.15,35.25],[139.12,35.13]],
+   Knout:[[139.12,35.13],[139.0,35.3],[139.05,35.5],[139.1,35.62]],
+   Cbcoast:[[139.87,35.65],[140.1,35.6],[139.98,35.45],[139.88,35.32],[139.83,35.12],[139.86,34.92],[140.05,35.0],[140.35,35.15],[140.42,35.4],[140.7,35.62],[140.87,35.71],[140.84,35.74]]},
+  POLY:{Gu:['GuTc','GuSt','Guout'],Tc:['Tcout','TcIb','TcSt','-GuTc'],Ib:['Ibout','Ibcoast','IbCb','IbSt','-TcIb'],
+   St:['-TcSt','-IbSt','StCb','StTk','Stout','-GuSt'],Cb:['-IbCb','-Cbcoast','-TkCb','-StCb'],Tk:['TkCb','Tkcoast','TkKn','Tkout','-StTk'],Kn:['Kncoast','Knout','-TkKn']},
+  EDGES:[['Gu','Tc','GuTc'],['Gu','St','GuSt'],['Tc','Ib','TcIb'],['Tc','St','TcSt'],['Ib','St','IbSt'],['Ib','Cb','IbCb'],['St','Cb','StCb'],['St','Tk','StTk'],['Cb','Tk','TkCb'],['Tk','Kn','TkKn']],
+  COAST:['Ibcoast','Cbcoast','Tkcoast','Kncoast'],ISL:{},
+  note:'栃木と埼玉、茨城と埼玉は、渡良瀬川・利根川のあたりの短い県境で接しています。伊豆諸島・小笠原諸島（東京都）は省いています。'},
+ {name:'近畿',unit:'府県',pr:[134.25,35.77,88,20,155,188],P:['Hy','Ky','Sg','Os','Nr','Mi','Wk'],
+  NAME:{Hy:'兵庫',Ky:'京都',Sg:'滋賀',Os:'大阪',Nr:'奈良',Mi:'三重',Wk:'和歌山'},
+  CEN:{Hy:[134.85,35.1],Ky:[135.45,35.3],Sg:[136.12,35.22],Os:[135.51,34.47],Nr:[135.88,34.38],Mi:[136.38,34.55],Wk:[135.5,33.88]},
+  LOFF:{Hy:[-34,0],Ky:[0,-24],Sg:[0,-24],Os:[-44,-12],Nr:[15,-26],Mi:[28,16],Wk:[6,23]},
+  CH:{HyKy:[[134.88,35.66],[135.05,35.45],[135.2,35.25],[135.35,35.08],[135.43,35.0]], HyOs:[[135.43,35.0],[135.43,34.85],[135.42,34.7]],
+   Hycoast:[[135.42,34.7],[135.2,34.68],[134.95,34.65],[134.7,34.78],[134.3,34.7]], Hyout:[[134.3,34.7],[134.42,35.0],[134.3,35.3],[134.38,35.62]],
+   Hycoast2:[[134.38,35.62],[134.6,35.67],[134.88,35.66]], Kycoast:[[134.88,35.66],[135.05,35.72],[135.18,35.77],[135.3,35.6],[135.45,35.52]],
+   Kyout:[[135.45,35.52],[135.65,35.45],[135.85,35.45]], KySg:[[135.85,35.45],[135.85,35.2],[135.82,35.0],[135.9,34.92],[136.02,34.88]],
+   KyMi:[[136.02,34.88],[136.08,34.72]], KyNr:[[136.08,34.72],[135.85,34.72],[135.68,34.8]], KyOs:[[135.68,34.8],[135.55,34.95],[135.43,35.0]],
+   Sgout:[[135.85,35.45],[136.05,35.62],[136.3,35.62],[136.42,35.4],[136.45,35.2]], SgMi:[[136.45,35.2],[136.35,35.0],[136.2,34.9],[136.02,34.88]],
+   Miout:[[136.45,35.2],[136.62,35.18],[136.75,35.05]],
+   Micoast:[[136.75,35.05],[136.62,34.88],[136.52,34.7],[136.65,34.55],[136.88,34.48],[136.78,34.3],[136.45,34.2],[136.25,34.08],[136.1,33.92],[136.0,33.72]],
+   MiWk:[[136.0,33.72],[135.93,33.85],[135.97,33.98]], MiNr:[[135.97,33.98],[136.1,34.2],[136.15,34.45],[136.12,34.6],[136.08,34.72]],
+   NrWk:[[135.97,33.98],[135.8,34.05],[135.62,34.18],[135.62,34.35]], NrOs:[[135.62,34.35],[135.65,34.5],[135.68,34.65],[135.68,34.8]],
+   Oscoast:[[135.42,34.7],[135.4,34.55],[135.3,34.42],[135.1,34.3]], OsWk:[[135.1,34.3],[135.35,34.3],[135.62,34.35]],
+   Wkcoast:[[135.1,34.3],[135.15,34.12],[135.12,33.9],[135.35,33.7],[135.55,33.52],[135.77,33.45],[135.95,33.6],[136.0,33.72]]},
+  POLY:{Hy:['HyKy','HyOs','Hycoast','Hyout','Hycoast2'],Ky:['Kycoast','Kyout','KySg','KyMi','KyNr','KyOs','-HyKy'],Sg:['Sgout','SgMi','-KySg'],
+   Mi:['Miout','Micoast','MiWk','MiNr','-KyMi','-SgMi'],Nr:['KyNr','-NrOs','-NrWk','MiNr'],Os:['Oscoast','OsWk','NrOs','KyOs','HyOs'],Wk:['Wkcoast','MiWk','NrWk','-OsWk']},
+  EDGES:[['Hy','Ky','HyKy'],['Hy','Os','HyOs'],['Ky','Sg','KySg'],['Ky','Os','KyOs'],['Ky','Nr','KyNr'],['Ky','Mi','KyMi'],['Sg','Mi','SgMi'],['Os','Nr','NrOs'],['Os','Wk','OsWk'],['Nr','Mi','MiNr'],['Nr','Wk','NrWk'],['Mi','Wk','MiWk']],
+  COAST:['Hycoast','Hycoast2','Kycoast','Micoast','Oscoast','Wkcoast'],ISL:{Hy:[[134.92,34.6],[135.02,34.57],[134.85,34.25],[134.68,34.22],[134.75,34.42]]},
+  note:'京都と三重は、京都府の南東のはしの短い府県境で接しています。淡路島は兵庫県の一部として同じ色で塗ります。'},
+ {name:'中国',unit:'県',pr:[130.8,35.75,32,50,144,176],P:['Tt','Sm','Ok','Hr','Yg'],
+  NAME:{Tt:'鳥取',Sm:'島根',Ok:'岡山',Hr:'広島',Yg:'山口'}, CEN:{Tt:[133.75,35.33],Sm:[132.85,35.25],Ok:[133.85,34.85],Hr:[132.75,34.6],Yg:[131.5,34.22]},
+  LOFF:{Tt:[-28,-16],Sm:[-32,0],Ok:[31,8],Hr:[0,28],Yg:[-6,23]}, CH:{Ttcoast:[[133.25,35.55],[133.4,35.5],[133.6,35.5],[133.85,35.5],[134.0,35.53],[134.2,35.55],[134.38,35.62]],
+   Ttout:[[134.38,35.62],[134.45,35.4],[134.4,35.18]], TtOk:[[133.32,35.05],[133.55,35.15],[133.8,35.2],[134.05,35.15],[134.25,35.2],[134.4,35.18]],
+   TtHr:[[133.1,35.13],[133.32,35.05]], TtSm:[[133.25,35.55],[133.2,35.4],[133.15,35.25],[133.1,35.13]],
+   Okout:[[134.4,35.18],[134.45,34.95],[134.38,34.72]], Okcoast:[[133.45,34.45],[133.6,34.48],[133.8,34.5],[134.0,34.55],[134.2,34.62],[134.38,34.72]], OkHr:[[133.32,35.05],[133.4,34.85],[133.35,34.65],[133.45,34.45]],
+   Hrcoast:[[133.45,34.45],[133.25,34.4],[133.0,34.3],[132.7,34.22],[132.5,34.35],[132.35,34.25],[132.22,34.2]], HrYg:[[132.22,34.2],[132.15,34.35],[132.08,34.5]], SmHr:[[133.1,35.13],[132.85,35.0],[132.6,34.85],[132.35,34.7],[132.08,34.5]], SmYg:[[132.08,34.5],[131.85,34.55],[131.68,34.62]],
+   Smcoast:[[133.25,35.55],[133.15,35.6],[132.9,35.57],[132.65,35.45],[132.4,35.25],[132.15,35.05],[131.9,34.8],[131.68,34.62]],
+   Ygcoast:[[131.68,34.62],[131.45,34.5],[131.15,34.42],[130.95,34.3],[130.88,34.1],[130.9,33.95],[131.05,34.0],[131.25,33.95],[131.5,34.0],[131.75,34.05],[131.95,33.92],[132.15,33.85],[132.25,34.0],[132.22,34.2]]},
+  POLY:{Tt:['Ttcoast','Ttout','-TtOk','-TtHr','-TtSm'],Sm:['Smcoast','-SmYg','-SmHr','-TtSm'],Ok:['TtOk','Okout','-Okcoast','-OkHr'], Hr:['TtHr','OkHr','Hrcoast','HrYg','-SmHr'],Yg:['SmYg','Ygcoast','-HrYg']},
+  EDGES:[['Tt','Sm','TtSm'],['Tt','Ok','TtOk'],['Tt','Hr','TtHr'],['Sm','Hr','SmHr'],['Sm','Yg','SmYg'],['Ok','Hr','OkHr'],['Hr','Yg','HrYg']],
+  COAST:['Ttcoast','Smcoast','Okcoast','Hrcoast','Ygcoast'],ISL:{},
+  note:'鳥取と広島は、鳥取県の南西のはしの短い県境で接しています。隠岐諸島（島根県）などの島は省いています。'},
+ {name:'四国',unit:'県',pr:[131.9,34.5,40,40,182,222],P:['Ka','To','Eh','Ko'],
+  NAME:{Ka:'香川',To:'徳島',Eh:'愛媛',Ko:'高知'}, CEN:{Ka:[134.0,34.22],To:[134.25,33.86],Eh:[132.8,33.78],Ko:[133.4,33.62]},
+  LOFF:{Ka:[36,-4],To:[31,8],Eh:[-6,23],Ko:[-6,23]}, CH:{Kacoast:[[133.58,34.08],[133.6,34.18],[133.52,34.25],[133.65,34.27],[133.8,34.3],[134.0,34.35],[134.1,34.36],[134.25,34.34],[134.4,34.27],[134.45,34.2]],
+   KaTo:[[133.68,34.0],[133.85,34.05],[134.05,34.12],[134.25,34.15],[134.45,34.2]], KaEh:[[133.58,34.08],[133.68,34.0]], ToEh:[[133.68,34.0],[133.63,33.92],[133.6,33.87]],
+   Tocoast:[[134.45,34.2],[134.6,34.18],[134.62,34.0],[134.68,33.85],[134.6,33.75],[134.5,33.65],[134.37,33.6],[134.27,33.52]], ToKo:[[133.6,33.87],[133.85,33.8],[134.05,33.72],[134.2,33.6],[134.27,33.52]],
+   Kocoast:[[134.27,33.52],[134.18,33.25],[134.0,33.42],[133.75,33.5],[133.5,33.48],[133.25,33.33],[133.05,33.1],[133.0,32.92],[133.0,32.73],[132.85,32.78],[132.7,32.82],[132.55,32.95]],
+   EhKo:[[133.6,33.87],[133.3,33.8],[133.0,33.6],[132.85,33.35],[132.7,33.1],[132.55,32.95]],
+   Ehcoast:[[132.55,32.95],[132.48,33.15],[132.4,33.33],[132.02,33.34],[132.38,33.46],[132.55,33.6],[132.7,33.85],[132.85,34.05],[133.0,34.12],[133.1,34.0],[133.25,33.95],[133.42,33.98],[133.58,34.08]]},
+  POLY:{Ka:['Kacoast','-KaTo','-KaEh'],To:['KaTo','Tocoast','-ToKo','-ToEh'],Eh:['Ehcoast','KaEh','ToEh','EhKo'],Ko:['ToKo','Kocoast','-EhKo']},
+  EDGES:[['Ka','To','KaTo'],['Ka','Eh','KaEh'],['To','Eh','ToEh'],['To','Ko','ToKo'],['Eh','Ko','EhKo']],
+  COAST:['Kacoast','Tocoast','Kocoast','Ehcoast'],ISL:{},
+  note:'徳島と愛媛は、四国のまん中あたりの短い県境で接しています。香川と高知は県境で接していないので、辺で結びません。もし接していたら $4$ 県がどれも互いに隣り合うことになり、$4$ 色必要になります。小豆島などの島は省いています。'},
+ {name:'九州',unit:'県',pr:[129.5,34.0,115,20,142,147],P:['Fo','Sa','Ng','Oi','Km','Mz','Kg'],
+  NAME:{Fo:'福岡',Sa:'佐賀',Ng:'長崎',Oi:'大分',Km:'熊本',Mz:'宮崎',Kg:'鹿児島'},
+  CEN:{Fo:[130.7,33.5],Sa:[130.05,33.28],Ng:[129.91,32.98],Oi:[131.45,33.12],Km:[130.95,32.65],Mz:[131.35,32.2],Kg:[130.45,31.75]},
+  LOFF:{Fo:[0,-24],Sa:[0,-54],Ng:[-45,26],Oi:[30,0],Km:[-30,0],Mz:[0,24],Kg:[0,24]},
+  CH:{FoSa:[[130.1,33.5],[130.3,33.42],[130.45,33.32],[130.35,33.15]],
+   Focoast:[[131.2,33.6],[131.0,33.85],[130.9,33.95],[130.7,33.92],[130.5,33.8],[130.4,33.62],[130.2,33.58],[130.1,33.5]],
+   FoOi:[[131.2,33.6],[131.02,33.45],[130.95,33.3],[131.0,33.15]], FoKm:[[131.0,33.15],[130.75,33.1],[130.55,33.05],[130.42,33.0]],
+   Focoast2:[[130.42,33.0],[130.38,33.08],[130.35,33.15]], Sacoast:[[130.1,33.5],[129.95,33.45],[129.88,33.55],[129.78,33.33]],
+   SaNg:[[129.78,33.33],[129.95,33.18],[130.05,33.05],[130.15,32.98]], Sacoast2:[[130.15,32.98],[130.22,33.1],[130.35,33.15]],
+   Ngcoast:[[129.78,33.33],[129.62,33.25],[129.68,33.05],[129.72,32.88],[129.83,32.62],[129.95,32.78],[130.12,32.75],[130.18,32.62],[130.32,32.6],[130.38,32.75],[130.3,32.9],[130.15,32.98]],
+   Kmcoast:[[130.42,33.0],[130.55,32.85],[130.5,32.7],[130.62,32.48],[130.42,32.25],[130.37,32.1]], KmKg:[[130.37,32.1],[130.6,32.03],[130.95,32.1]],
+   KmMz:[[130.95,32.1],[131.05,32.35],[131.2,32.6],[131.3,32.8]], KmOi:[[131.3,32.8],[131.25,33.0],[131.1,33.1],[131.0,33.15]],
+   Oicoast:[[131.2,33.6],[131.45,33.68],[131.68,33.6],[131.6,33.38],[131.5,33.28],[131.85,33.2],[131.9,32.95],[131.85,32.75]],
+   OiMz:[[131.85,32.75],[131.6,32.78],[131.3,32.8]], Mzcoast:[[131.85,32.75],[131.7,32.45],[131.55,32.1],[131.45,31.9],[131.45,31.55],[131.35,31.38],[131.13,31.45]],
+   MzKg:[[131.13,31.45],[131.1,31.75],[130.95,31.95],[130.95,32.1]],
+   Kgcoast:[[130.37,32.1],[130.2,31.95],[130.22,31.7],[130.18,31.45],[130.3,31.25],[130.55,31.2],[130.65,31.5],[130.72,31.65],[130.8,31.4],[130.67,31.02],[130.95,31.15],[131.13,31.45]]},
+  POLY:{Fo:['Focoast','FoSa','-Focoast2','-FoKm','-FoOi'],Sa:['Sacoast','SaNg','Sacoast2','-FoSa'],Ng:['Ngcoast','-SaNg'],Km:['Kmcoast','KmKg','KmMz','KmOi','FoKm'],
+   Oi:['Oicoast','OiMz','KmOi','-FoOi'],Mz:['Mzcoast','MzKg','KmMz','-OiMz'],Kg:['Kgcoast','MzKg','-KmKg']},
+  EDGES:[['Fo','Sa','FoSa'],['Fo','Oi','FoOi'],['Fo','Km','FoKm'],['Sa','Ng','SaNg'],['Oi','Km','KmOi'],['Oi','Mz','OiMz'],['Km','Mz','KmMz'],['Km','Kg','KmKg'],['Mz','Kg','MzKg']],
+  COAST:['Focoast','Focoast2','Sacoast','Sacoast2','Ngcoast','Kmcoast','Oicoast','Mzcoast','Kgcoast'],ISL:{Km:[[130.1,32.55],[130.3,32.5],[130.25,32.25],[130.0,32.2],[129.98,32.4]]},
+  note:'長崎と熊本は有明海をはさんで向かい合うだけで、陸の県境はないので辺で結びません。天草は熊本県の一部として同じ色で塗り、離島は省いています。沖縄県は陸で接する県がないので省いています（どの県とも隣り合わないので、どの色で塗ってもかまいません）。'}
+];
+REG.forEach(R=>{
+  const pr=R.pr, pj=q=>[pr[2]+(q[0]-pr[0])*pr[4], pr[3]+(pr[1]-q[1])*pr[5]];
+  R.C={}; for(const k in R.CH) R.C[k]=R.CH[k].map(pj);
+  R.PTS={}; R.P.forEach(p=>{ let a=[]; R.POLY[p].forEach(k=>{ const r=k[0]==='-', c=R.C[r?k.slice(1):k], s=r?c.slice().reverse():c; a=a.concat(a.length?s.slice(1):s); }); a.pop(); R.PTS[p]=a; });
+  R.IS={}; for(const p in R.ISL) R.IS[p]=R.ISL[p].map(pj);
+  R.XY={}; R.P.forEach(p=>{ R.XY[p]=pj(R.CEN[p]); });
+  R.NB={}; R.P.forEach(p=>{ R.NB[p]=[]; }); R.EDGES.forEach(e=>{ R.NB[e[0]].push(e[1]); R.NB[e[1]].push(e[0]); });
+  const adj=(a,b)=>R.NB[a].indexOf(b)>=0;
+  R.ORDER=R.P.slice().sort((a,b)=>R.NB[b].length-R.NB[a].length||R.P.indexOf(a)-R.P.indexOf(b));
+  R.TRI=[]; R.P.forEach((a,i)=>R.P.forEach((b,j)=>R.P.forEach((c,k)=>{ if(i<j&&j<k&&adj(a,b)&&adj(b,c)&&adj(a,c)) R.TRI.push([a,b,c]); })));
+  R.SOL={}; R.ORDER.forEach(p=>{ let k=0; while(R.NB[p].some(q=>R.SOL[q]===k)) k++; R.SOL[p]=k; });
+});
+
+let ri=0, R=REG[0], va=0, ek=0, bld=null, paint=null, tri=null, triDone=false, msg='', col={}, legKey='', calcKey='', tblKey='', btnKey='';
+const f2=v=>v.toFixed(2);
+const ptsStr=a=>a.map(q=>f2(q[0])+','+f2(q[1])).join(' ');
+const pathOf=a=>a.map((q,k)=>(k?'L':'M')+f2(q[0])+' '+f2(q[1])).join(' ');
+const nm=a=>a.map(p=>R.NAME[p]).join('・');
+function resetCol(){ col={}; R.P.forEach(p=>{ col[p]=-1; }); }
+function conflictsOf(c){ return R.EDGES.map((e,i)=>i).filter(i=>{ const a=c[R.EDGES[i][0]]; return a>=0&&a===c[R.EDGES[i][1]]; }); }
+function triEdges(t){ return t?R.EDGES.map((e,i)=>i).filter(i=>t.indexOf(R.EDGES[i][0])>=0&&t.indexOf(R.EDGES[i][1])>=0):[]; }
+
+// st: {va, ek, col, cur (edge being joined), curV (prefecture being painted), tv (three prefectures shown together)}
+function svgOf(st){
+  const c=st.col, bad=conflictsOf(c), vv=st.va, te=triEdges(st.tv), line='stroke-linecap="round" stroke-linejoin="round"';
+  let s='';
+  R.P.forEach(p=>{ const k=c[p], fill=k>=0?COLORS[k].c:'#fff', op=k>=0?f2(0.55-0.32*vv):'1';
+    const attr='fill="'+fill+'" fill-opacity="'+op+'" stroke="#777" stroke-width="1.3" stroke-opacity="'+f2(1-0.5*vv)+'" stroke-linejoin="round"';
+    s+='<polygon points="'+ptsStr(R.PTS[p])+'" '+attr+'/>';
+    if(R.IS[p]) s+='<polygon points="'+ptsStr(R.IS[p])+'" '+attr+'/>'; });
+  const so='stroke-opacity="'+f2(1-0.55*vv)+'"';
+  R.COAST.forEach(k=>{ s+='<path d="'+pathOf(R.C[k])+'" fill="none" stroke="#333" stroke-width="2.6" stroke-linejoin="round" '+so+'/>'; });
+  for(const p in R.IS) s+='<polygon points="'+ptsStr(R.IS[p])+'" fill="none" stroke="#333" stroke-width="2.6" stroke-linejoin="round" '+so+'/>';
+  bad.forEach(i=>{ s+='<path d="'+pathOf(R.C[R.EDGES[i][2]])+'" fill="none" stroke="var(--c-purple)" stroke-width="7" '+line+' opacity="0.75"/>'; });
+  te.concat(st.cur>=0?[st.cur]:[]).forEach(i=>{ s+='<path d="'+pathOf(R.C[R.EDGES[i][2]])+'" fill="none" stroke="var(--c-orange)" stroke-width="7" '+line+' opacity="0.85"/>'; });
+  (st.tv||[]).concat(st.curV?[st.curV]:[]).forEach(p=>{ s+='<polygon points="'+ptsStr(R.PTS[p])+'" fill="none" stroke="var(--c-orange)" stroke-width="4" stroke-linejoin="round"/>'; });
+  if(vv>0.01){
+    for(let i=0;i<st.ek;i++){ const A=R.XY[R.EDGES[i][0]],B=R.XY[R.EDGES[i][1]],ln='x1="'+f2(A[0])+'" y1="'+f2(A[1])+'" x2="'+f2(B[0])+'" y2="'+f2(B[1])+'"';
+      if(bad.indexOf(i)>=0) s+='<line '+ln+' stroke="var(--c-purple)" stroke-width="13" stroke-linecap="round" opacity="'+f2(0.45*vv)+'"/>';
+      if(i===st.cur||te.indexOf(i)>=0) s+='<line '+ln+' stroke="var(--c-orange)" stroke-width="13" stroke-linecap="round" opacity="'+f2(0.5*vv)+'"/>';
+      s+='<line '+ln+' stroke="#333" stroke-width="3" opacity="'+f2(vv)+'"/>'; }
+    R.P.forEach(p=>{ const q=R.XY[p], k=c[p], hl=p===st.curV||(st.tv||[]).indexOf(p)>=0;
+      s+='<circle cx="'+f2(q[0])+'" cy="'+f2(q[1])+'" r="10" fill="'+(k>=0?COLORS[k].c:'#fff')+'" stroke="'+(hl?'var(--c-orange)':'#333')+'" stroke-width="'+(hl?4.5:2.5)+'" opacity="'+f2(vv)+'"/>'; });
+  }
+  R.P.forEach(p=>{ const q=R.XY[p], o=R.LOFF[p], x=q[0]+o[0]*vv, y=q[1]+o[1]*vv+5;
+    s+='<text x="'+f2(x)+'" y="'+f2(y)+'" text-anchor="middle" font-size="15" font-weight="700" fill="#333" paint-order="stroke" stroke="#fff" stroke-width="3.5">'+R.NAME[p]+'</text>'; });
+  return {svg:s,bad};
+}
+
+function stopAll(){ if(paint){ cancelAnimationFrame(paint.id); paint=null; } if(tri){ cancelAnimationFrame(tri.id); tri=null; } triDone=false; }
+
+// ---------- graph build: vertices appear, then the borders become edges one at a time ----------
+function graphTo(){ return bld?1-bld.to:(va>=0.5?0:1); }
+function tapGraph(){
+  const to=graphTo(); if(bld) cancelAnimationFrame(bld.id);
+  const b={to,va0:va,t0:null,last:0}; bld=b;
+  function frame(ts){
+    if(bld!==b) return;
+    if(b.t0===null) b.t0=ts;
+    const now=performance.now();
+    if(b.to===1){
+      if(va<1){ va=Math.min(1,b.va0+(ts-b.t0)/700); if(va>=1){ va=1; b.last=now; } }
+      else if(ek<R.EDGES.length){ if(now-b.last>=STEP_B){ b.last=now; ek++; } }
+      else if(now-b.last>=STEP_B){ bld=null; draw(); return; }
+    }else{
+      va=Math.max(0,b.va0*(1-(ts-b.t0)/(900*Math.max(b.va0,0.2))));
+      if(va<=0){ va=0; ek=0; bld=null; draw(); return; }
+    }
+    b.id=requestAnimationFrame(frame); draw(); }
+  b.id=requestAnimationFrame(frame); draw(); }
+function stopBuild(){ if(bld){ cancelAnimationFrame(bld.id); bld=null; va=va>=0.5?1:0; ek=va?R.EDGES.length:0; } }
+function curEdge(){ return (bld&&bld.to===1&&va>=1&&ek>0)?ek-1:-1; }
+
+// ---------- painting in order of the number of neighbours ----------
+function paintOne(p){
+  const used=R.NB[p].filter(q=>col[q]>=0);
+  let k=0; while(used.some(q=>col[q]===k)) k++;
+  col[p]=k;
+  msg=R.NAME[p]+'：'+(used.length?'隣り合う'+used.map(q=>R.NAME[q]+'が'+COLORS[col[q]].n).join('、')+'なので、':'隣り合う'+R.unit+'はまだ塗られていないので、')+COLORS[k].n+'で塗ります。'; }
+function tapPaint(){
+  stopAll(); stopBuild(); resetCol();
+  const P={i:0,last:performance.now()}; paint=P;
+  paintOne(R.ORDER[0]);
+  function frame(){
+    if(paint!==P) return;
+    const now=performance.now();
+    if(now-P.last>=STEP_P){ P.last=now;
+      if(P.i>=R.ORDER.length-1){ paint=null; draw(); return; }
+      P.i++; paintOne(R.ORDER[P.i]); draw(); }
+    P.id=requestAnimationFrame(frame); }
+  P.id=requestAnimationFrame(frame); draw(); }
+
+// ---------- show every set of three mutually adjacent prefectures, one at a time ----------
+function tapTri(){
+  stopAll(); stopBuild();
+  const Q={i:0,last:performance.now()}; tri=Q;
+  function frame(){
+    if(tri!==Q) return;
+    const now=performance.now();
+    if(now-Q.last>=STEP_T){ Q.last=now;
+      if(Q.i>=R.TRI.length-1){ tri=null; triDone=true; draw(); return; }
+      Q.i++; draw(); }
+    Q.id=requestAnimationFrame(frame); }
+  Q.id=requestAnimationFrame(frame); draw(); }
+function clearAll(){ stopAll(); resetCol(); draw(); }
+
+// ---------- drawing ----------
+function draw(){
+  const cur=curEdge(), curV=paint?R.ORDER[paint.i]:null, tv=tri?R.TRI[tri.i]:null, u=R.unit;
+  const r=svgOf({va,ek,col,cur,curV,tv});
+  document.getElementById('graph').innerHTML=r.svg;
+  const bad=r.bad, gTo=graphTo();
+  const bk=gTo+'|'+ri;
+  if(bk!==btnKey){ btnKey=bk;
+    document.getElementById('btn-graph').textContent=gTo===1?'グラフに表す':'地図にもどす';
+    document.getElementById('btn-tri').textContent='互いに隣り合う 3 '+u+'を探す'; }
+  const showV=va>0.01, showE=showV&&ek>0;
+  const lk=[ri,showV,showE,cur>=0,bad.length>0,!!curV,!!tv].join('|');
+  if(lk!==legKey){ legKey=lk; let h='';
+    if(showV) h+='<span><b class="dot"></b><span>頂点（'+u+'）</span></span>';
+    if(showE) h+='<span><i style="background:#333"></i><span>辺（隣り合う 2 '+u+'を結ぶ）</span></span>';
+    if(cur>=0) h+='<span><i class="hl" style="background:var(--c-orange)"></i><span>いま結んだ'+u+'境と辺</span></span>';
+    if(tv) h+='<span><b class="frame"></b><span>互いに隣り合う 3 '+u+'（太い枠）</span></span><span><i class="hl" style="background:var(--c-orange)"></i><span>その 3 '+u+'の間の'+u+'境'+(showE?'と辺':'')+'</span></span>';
+    if(bad.length) h+='<span><i class="hl" style="background:var(--c-purple)"></i><span>同じ色で隣り合う'+u+'境'+(showE?'と辺':'')+'</span></span>';
+    if(curV) h+='<span><b class="frame"></b><span>いま塗った'+u+'（太い枠）</span></span>';
+    document.getElementById('legend').innerHTML=h; }
+  const nP=R.P.length, nE=R.EDGES.length, nCol=R.P.filter(p=>col[p]>=0).length, used=COLORS.filter((c,j)=>R.P.some(p=>col[p]===j));
+  let l1;
+  if(bld&&bld.to===1&&va<1) l1=ek>0?'グラフの形にもどしています。':'各'+u+'に頂点を置いています。';
+  else if(bld&&bld.to===0) l1='地図の形にもどしています。';
+  else if(bld&&bld.to===1&&ek===0) l1='各'+u+'に頂点を置きました。'+u+'境で接している $2$ '+u+'を、$1$ 組ずつ辺で結んでいきます。';
+  else if(cur>=0) l1='頂点 $'+nP+'$ 個、辺 $'+ek+'$ 本（'+R.NAME[R.EDGES[cur][0]]+'と'+R.NAME[R.EDGES[cur][1]]+'が'+u+'境で接しているので辺で結びました）';
+  else if(va>=1) l1='頂点 $'+nP+'$ 個、辺 $'+nE+'$ 本のグラフです。隣り合う'+u+'の数の合計 $'+(2*nE)+'$ は、辺の本数 $'+nE+'$ の $2$ 倍です。';
+  else l1=R.name+'地方の $'+nP+'$ '+u+'の白地図です。';
+  const l2='塗った'+u+' $'+nCol+'$ '+u+'、使った色 $'+used.length+'$ 色'+(used.length?'（'+used.map(c=>c.n).join('・')+'）':'');
+  let l3='', cls='';
+  if(tv){ l3=nm(tv)+'は互いに隣り合うので、この $3$ '+u+'はすべて違う色にするしかありません（$'+R.TRI.length+'$ 組のうち $'+(tri.i+1)+'$ 組目）。'; cls='now'; }
+  else if(triDone){ l3='互いに隣り合う $3$ '+u+'の組は $'+R.TRI.length+'$ 組あります。$1$ 組でもあれば $2$ 色では塗り分けられないので、少なくとも $3$ 色が必要です。'; cls='now'; }
+  else if(paint){ l3=msg; cls='now'; }
+  else if(bad.length){ l3='同じ色で隣り合う'+u+'：'+bad.map(i=>R.NAME[R.EDGES[i][0]]+'と'+R.NAME[R.EDGES[i][1]]).join('、'); cls='ng'; }
+  else if(nCol===nP){ l3='隣り合う'+u+'はすべて違う色です。$'+used.length+'$ 色で塗り分けられました。'; cls='ok'; }
+  else if(nCol>0) l3='いまのところ、同じ色で隣り合う'+u+'はありません。';
+  const ck=l1+'|'+l2+'|'+l3+'|'+cls;
+  if(ck!==calcKey){ calcKey=ck;
+    document.getElementById('live-calc').innerHTML='<div>'+lab(l1)+'</div><div>'+lab(l2)+'</div>'+(l3?'<div class="'+cls+'">'+lab(l3)+'</div>':''); }
+  const tk=ri+'|'+R.P.map(p=>col[p]).join(',')+'|'+(curV||'');
+  if(tk!==tblKey){ tblKey=tk;
+    let th='<tr><th class="rowhead">'+u+'</th><th class="rowhead">隣り合う'+u+'</th><th class="rowhead">隣り合う'+u+'の数</th><th class="rowhead">いまの色</th></tr>';
+    R.P.forEach(p=>{ const k=col[p];
+      th+='<tr><td class="rowhead">'+R.NAME[p]+'</td><td>'+nm(R.NB[p])+'</td><td'+(p===curV?' class="mark"':'')+'>'+T(String(R.NB[p].length))+'</td><td>'+
+        (k>=0?'<span class="chip" style="background:'+COLORS[k].c+'"></span>'+COLORS[k].n:'なし')+'</td></tr>'; });
+    document.getElementById('adj-table').innerHTML=th; }
+}
+
+function applyMode(){
+  stopAll(); stopBuild(); R=REG[ri]; ek=va>=1?R.EDGES.length:0; resetCol();
+  REG.forEach((g,i)=>document.getElementById('tab'+i).classList.toggle('active',i===ri));
+  const u=R.unit;
+  document.getElementById('mode-desc').innerHTML=lab(R.name+'地方の $'+R.P.length+'$ '+u+'（'+nm(R.P)+'）の白地図です。「グラフに表す」をタップすると、各'+u+'に頂点を置き、'+u+'境で接している $2$ '+u+'を $1$ 組ずつ辺で結びます。「互いに隣り合う 3 '+u+'を探す」をタップすると、$3$ つとも違う色にするしかない組を順に示します。「隣り合う数の多い順に塗る」をタップすると、隣り合う'+u+'の数が多い順（数が同じときは下の表で上にある'+u+'が先）に'+R.NAME[R.ORDER[0]]+'から、すでに塗った隣の'+u+'と違う色のうち、赤・青・緑の順で最初の色を選んで塗っていきます。');
+  document.getElementById('tap-hint').innerHTML=u+'（グラフのときは頂点）をタップするたびに、色が 赤、青、緑、色なし の順に変わります。';
+  document.getElementById('note-box').innerHTML=lab(u+'境を線で共有している（点だけで接するのではない）'+u+'どうしを「隣り合う」とし、地方の外の県は考えません。'+u+'境は形を簡単にしてかいています。'+R.note);
+  draw(); }
+
+function setupTap(){
+  const svg=document.getElementById('graph'),wrap=document.getElementById('svg-wrap');
+  let lastTouch=0, t0=null;
+  function inPoly(a,x,y){ let r=false; for(let i=0,j=a.length-1;i<a.length;j=i++){ const xi=a[i][0],yi=a[i][1],xj=a[j][0],yj=a[j][1];
+    if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi) r=!r; } return r; }
+  function tapAt(cx,cy){
+    const rc=svg.getBoundingClientRect(), x=(cx-rc.left)/rc.width*W, y=(cy-rc.top)/rc.height*H;
+    let p=null;
+    if(va>0.5){ let bd=24; R.P.forEach(q=>{ const d=Math.hypot(R.XY[q][0]-x,R.XY[q][1]-y); if(d<bd){ bd=d; p=q; } }); }
+    if(!p) p=R.P.find(q=>inPoly(R.PTS[q],x,y)||(R.IS[q]&&inPoly(R.IS[q],x,y)))||null;
+    if(!p) return;
+    stopAll();
+    const n=col[p]+1; col[p]=n>=COLORS.length?-1:n; draw(); }
+  wrap.addEventListener('click',e=>{ if(Date.now()-lastTouch<800) return; tapAt(e.clientX,e.clientY); });
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); const t=e.touches[0]; t0=e.touches.length===1?[t.clientX,t.clientY]:null; },{passive:true});
+  wrap.addEventListener('touchmove',e=>{ const t=e.touches[0]; if(t0&&Math.hypot(t.clientX-t0[0],t.clientY-t0[1])>10) t0=null; },{passive:true});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); const t=e.changedTouches[0]; if(t0&&t) tapAt(t.clientX,t.clientY); t0=null; });
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); t0=null; });
+}
+
+const CT=['\\textcolor{#d9534f}{\\text{赤}}','\\textcolor{#2a6df4}{\\text{青}}','\\textcolor{#28a745}{\\text{緑}}'];
+function initWalkthrough(){
+  const [Rd,B,G]=CT;
+  const steps=[
+    {label:'Step 1: 7 つの府県をそれぞれ頂点にする', formula:'\\text{兵庫, 京都, 滋賀, 大阪, 奈良, 三重, 和歌山 の }7\\text{ 個の頂点}'},
+    {label:'Step 2: 府県境で接している 2 府県を辺で結ぶ', formula:'\\begin{aligned}&\\text{兵庫 -- 京都、兵庫 -- 大阪、京都 -- 滋賀、京都 -- 大阪、}\\\\ &\\text{京都 -- 奈良、京都 -- 三重、滋賀 -- 三重、大阪 -- 奈良、}\\\\ &\\text{大阪 -- 和歌山、奈良 -- 三重、奈良 -- 和歌山、三重 -- 和歌山}\\end{aligned}'},
+    {label:'Step 3: 辺の本数を確かめる', formula:'\\begin{aligned}&\\text{各府県の隣り合う府県の数の合計は }2+5+2+4+4+4+3=24\\\\ &\\text{どの辺も両端の }2\\text{ 府県で }1\\text{ 回ずつ数えるので、辺は }24\\div 2=12\\text{ 本}\\end{aligned}'},
+    {label:'Step 4: 互いに隣り合う 3 府県を探す', formula:'\\begin{aligned}&\\text{京都 -- 大阪、大阪 -- 奈良、奈良 -- 京都 はどれも辺なので、}\\\\ &\\text{この }3\\text{ 府県はすべて違う色にするしかない。}2\\text{ 色では足りない}\\end{aligned}'},
+    {label:'Step 5: 隣り合う府県の数が多い順に、隣と違う色で塗る', formula:'\\begin{aligned}&\\text{京都：}'+Rd+'\\quad\\text{大阪：}'+B+'\\quad\\text{奈良：}'+G+'\\quad\\text{三重：}'+B+'\\\\ &\\text{和歌山：}'+Rd+'\\quad\\text{兵庫：}'+G+'\\quad\\text{滋賀：}'+G+'\\end{aligned}'},
+    {label:'Step 6: 12 本の辺すべてで、両端の色が違うことを確かめる', formula:'\\begin{aligned}&'+Rd+'\\text{：京都, 和歌山}\\qquad '+B+'\\text{：大阪, 三重}\\qquad '+G+'\\text{：奈良, 兵庫, 滋賀}\\\\ &\\text{同じ色の府県どうしは、どの組も辺で結ばれていない}\\end{aligned}'},
+    {label:'Step 7: 近畿地方の結論', formula:'2\\text{ 色では足りず、}3\\text{ 色あれば塗り分けられるので、最低で }3\\text{ 色必要}'},
+    {label:'Step 8: ほかの地方でも同じ手順をくり返す', formula:'\\begin{aligned}&\\text{東北・関東・中国・四国・九州にも、互いに隣り合う }3\\text{ つの県}\\\\ &\\text{（関東では都県）の組があり、}3\\text{ 色で塗り分けられる}\\\\ &\\text{（「動かして確かめよう」のタブで確かめられる）}\\end{aligned}'}
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'),cn=document.getElementById('counter');
+  const pv=document.getElementById('prev'),nx=document.getElementById('next');
+  function render(){ let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+'</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html; cn.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+    box.scrollTop=box.scrollHeight; }
+  // pin the box height so the buttons below do not move; capped at 400px (lower on a short screen), the box scrolls to the current step
+  function fitHeight(){ const keep=c; box.style.height=''; c=steps.length-1; render();
+    const h=box.getBoundingClientRect().height; c=keep;
+    box.style.height=Math.ceil(Math.min(h,400,Math.max(240,window.innerHeight*0.6)))+'px'; render(); }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render(); fitHeight();
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fitHeight);
+  let rt=null; window.addEventListener('resize',()=>{ clearTimeout(rt); rt=setTimeout(fitHeight,150); }); }
+
+function init(){
+  tex('\\begin{aligned}&\\text{県} &&\\longrightarrow\\quad\\text{頂点}\\\\ &\\text{県境で接している }2\\text{ つの県} &&\\longrightarrow\\quad\\text{その }2\\text{ 頂点を結ぶ辺}\\end{aligned}',document.getElementById('f-rule'),true);
+  tex('\\begin{aligned}&\\text{互いに隣り合う }3\\text{ 県がある} &&\\Longrightarrow\\quad 3\\text{ 色以上必要}\\\\ &\\text{実際に }3\\text{ 色で塗り分けられる} &&\\Longrightarrow\\quad 3\\text{ 色あれば足りる}\\end{aligned}',document.getElementById('f-rule2'),true);
+  tex('\\begin{aligned}&\\text{中部地方以外の地方の白地図について、中部地方と同様に、}\\\\ &\\text{各県を頂点、県どうしが隣り合うことを辺とするグラフに表し、}\\\\ &\\text{隣り合う県が同じ色にならないように塗り分けてみよう。}\\end{aligned}',document.getElementById('f-problem'),true);
+  tex('\\begin{aligned}&\\text{東北地方：}3\\text{ 色}\\qquad \\text{関東地方：}3\\text{ 色}\\\\ &\\text{近畿地方：}3\\text{ 色}\\qquad \\text{中国地方：}3\\text{ 色}\\\\ &\\text{四国地方：}3\\text{ 色}\\qquad \\text{九州地方：}3\\text{ 色}\\end{aligned}',document.getElementById('result-box'),true);
+  document.getElementById('ans-desc').innerHTML=lab('ここで調べた $6$ つの地方は、どれも、各都府県を頂点、接していることを辺としてグラフに表すと、互いに隣り合う $3$ 都府県の組があるので $2$ 色では足りません。一方、隣り合う数が多い都府県から順に、隣と違う色を選んで塗ると、下の表のように $3$ 色で塗り分けられます。よって、この $6$ つの地方はどれも最低で $3$ 色必要です。四国は $4$ 県ですが、香川と高知が接していないので $3$ 色で足ります。北海道地方は北海道 $1$ つだけなので $1$ 色で塗れます。');
+  let th='<tr><th class="rowhead">地方</th><th class="rowhead">頂点・辺</th><th class="rowhead">互いに隣り合う組の例</th>'+COLORS.map(c=>'<th class="rowhead"><span class="chip" style="background:'+c.c+'"></span>'+c.n+'</th>').join('')+'</tr>';
+  REG.forEach(g=>{ R=g;
+    th+='<tr><td class="rowhead">'+g.name+'</td><td>'+lab('$'+g.P.length+'$ 個・$'+g.EDGES.length+'$ 本')+'</td><td>'+nm(g.TRI[0])+'</td>'+
+      COLORS.map((c,j)=>'<td>'+nm(g.P.filter(p=>g.SOL[p]===j))+'</td>').join('')+'</tr>'; });
+  document.getElementById('ans-table').innerHTML=th;
+  document.getElementById('btn-graph').addEventListener('click',()=>{ stopAll(); tapGraph(); });
+  document.getElementById('btn-tri').addEventListener('click',tapTri);
+  document.getElementById('btn-paint').addEventListener('click',tapPaint);
+  document.getElementById('btn-clear').addEventListener('click',clearAll);
+  REG.forEach((g,i)=>document.getElementById('tab'+i).addEventListener('click',()=>{ ri=i; applyMode(); }));
+  initWalkthrough();
+  setupTap();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>積が計算できる行列の型</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents; keep hit-testing on the wrapper */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; overflow-y: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .tables-row { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; }
+  .tables-row > .table-wrap { margin: 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 14px; height: 14px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>積が計算できる行列の型</h1>
+  <p class="subtitle">左の行列の行ベクトルと右の行列の列ベクトルの成分の個数を比べて、<span data-t="AB"></span> と <span data-t="BA"></span> がともに計算できる型、<span data-t="CC"></span> が計算できる型を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>文化祭に模擬店として参加する団体 <span data-t="\mathrm{P}"></span> と <span data-t="\mathrm{Q}"></span> は、材料の小麦粉と卵を 2 つの店 <span style="white-space:nowrap"><span data-t="\mathrm{R}"></span>、</span><span data-t="\mathrm{S}"></span> から仕入れることにしました。各材料の価格と購入数は次の表の通りです。</p>
+  <div class="tables-row">
+    <div class="table-wrap"><table class="compare-table" id="t-price"></table></div>
+    <div class="table-wrap"><table class="compare-table" id="t-count"></table></div>
+  </div>
+  <p>例えば、団体 <span data-t="\mathrm{P}"></span> が店 <span data-t="\mathrm{R}"></span> から仕入れるときの合計代金は <span data-t="ax+by"></span> 円です。それぞれの場合の合計代金を表にまとめると、次のようになります。</p>
+  <div class="table-wrap"><table class="compare-table" id="t-total"></table></div>
+  <p>価格の表と購入数の表の積が合計代金の表になっていると見なし、行列で表すと次のようになります。</p>
+  <div class="formula-box" id="f-shop"></div>
+  <p>一般に、<span data-t="A"></span> を <span data-t="l\times m"></span> 行列、<span data-t="B"></span> を <span data-t="m\times n"></span> 行列とすると、<span data-t="A"></span> の行ベクトルの成分の個数と <span data-t="B"></span> の列ベクトルの成分の個数はどちらも <span data-t="m"></span> で同じなので、<span data-t="A"></span> の行ベクトルと <span data-t="B"></span> の列ベクトルの積を作れます。そこで、積 <span data-t="AB"></span> を次のように定めます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>例えば、次の行列 <span style="white-space:nowrap"><span data-t="A"></span>、</span><span data-t="B"></span> の積は次のようになります。</p>
+  <div class="formula-box" id="f-ex1"></div>
+  <div class="formula-box" id="f-ex2"></div>
+  <p>ただし、<span data-t="B"></span> の行ベクトルの成分の個数 <span data-t="2"></span> と <span data-t="A"></span> の列ベクトルの成分の個数 <span data-t="3"></span> が異なるので、積 <span data-t="BA"></span> は計算できません。一般に、積 <span data-t="AB"></span> が計算できても、積 <span data-t="BA"></span> が計算できるとは限りません。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab0"></button>
+    <button class="tab" id="tab1"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div id="sliders"></div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-pair">行を列に重ねる</button>
+    <button class="btn" id="anim-shape"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 372" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600, CS=26, GRID=4*CS, XR=170, YL=214, EQX=351, ZL=384, PH=170;
+const MOVE=1500, HOLD=1100, STEP=320, SSTEP=560;
+const GREEN='#28a745', RED='#d9534f';
+const COLS={A:{st:'var(--c-blue)',fill:'#dce8fd'}, B:{st:'var(--c-orange)',fill:'#fde6cf'}, C:{st:'var(--c-blue)',fill:'#dce8fd'}};
+const START=[{p:2,q:3,r:3,s:4},{p:2,q:3,r:2,s:3}];
+const HALO=' paint-order="stroke" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"';
+let mode=0, D=Object.assign({},START[0]), anim=null, raf=null, res=[null,null], lastBtn='', lastCalc='', lastLeg='';
+
+function ease(p){ return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+function NW(h){ return '<span style="white-space:nowrap">'+h+'</span>'; }
+function lab(s){ return s.replace(/([（「(]*)\$([^$]+)\$([、。，,）」：・)]*)/g,(m,a,t,b)=>NW(a+T(t)+b)); }
+function shp(a,b){ return a+'\\times '+b; }
+
+function panels(){
+  if(mode===0) return [{X:'A',Y:'B',xd:[D.p,D.q],yd:[D.r,D.s]},{X:'B',Y:'A',xd:[D.r,D.s],yd:[D.p,D.q]}];
+  return [{X:'C',Y:'C',xd:[D.p,D.q],yd:[D.p,D.q]}];
+}
+function ok(P){ return P.xd[1]===P.yd[0]; }
+function aligned(){ return mode===0 ? (D.r===D.q && D.s===D.p) : D.p===D.q; }
+
+function init(){
+  document.querySelectorAll('[data-t]').forEach(el=>{ el.innerHTML=T(el.getAttribute('data-t')); });
+  const P='\\mathrm{P}', Q='\\mathrm{Q}', R='\\mathrm{R}', S='\\mathrm{S}';
+  const tb=(id,rows)=>{ document.getElementById(id).innerHTML=rows.map((r,a)=>'<tr>'+r.map((c,b)=>a===0||b===0?'<th class="rowhead">'+c+'</th>':'<td>'+T(c)+'</td>').join('')+'</tr>').join(''); };
+  tb('t-price',[['材料','小麦粉','卵'],[T(R)+' の価格（円）','a','b'],[T(S)+' の価格（円）',"a'","b'"]]);
+  tb('t-count',[['材料',T(P)+' の購入数',T(Q)+' の購入数'],['小麦粉','x',"x'"],['卵','y',"y'"]]);
+  tb('t-total',[['合計代金（円）','団体 '+T(P),'団体 '+T(Q)],['店 '+T(R),'ax+by',"ax'+by'"],['店 '+T(S),"a'x+b'y","a'x'+b'y'"]]);
+  tex("\\begin{pmatrix}a & b\\\\ a' & b'\\end{pmatrix}\\begin{pmatrix}x & x'\\\\ y & y'\\end{pmatrix}=\\begin{pmatrix}ax+by & ax'+by'\\\\ a'x+b'y & a'x'+b'y'\\end{pmatrix}", document.getElementById('f-shop'), true);
+  tex('\\begin{gathered}A \\text{ の第 } i \\text{ 行ベクトルと } B \\text{ の第 } j \\text{ 列ベクトルの積を } (i,\\,j) \\text{ 成分とする行列が積 } AB\\\\[8pt]'+
+      '\\underset{l\\times m}{A}\\ \\underset{m\\times n}{B}=\\underset{l\\times n}{AB} \\qquad \\text{（} AB \\text{ は } l\\times n \\text{ 行列）}\\end{gathered}', document.getElementById('f-rule'), true);
+  tex('A=\\begin{pmatrix}2 & 3 & 1\\\\ 1 & 0 & 2\\\\ 2 & 1 & 0\\end{pmatrix}, \\qquad B=\\begin{pmatrix}1 & -1\\\\ 2 & 1\\\\ 3 & 2\\end{pmatrix}', document.getElementById('f-ex1'), true);
+  tex('AB=\\begin{pmatrix}2\\times 1+3\\times 2+1\\times 3 & 2\\times(-1)+3\\times 1+1\\times 2\\\\ 1\\times 1+0\\times 2+2\\times 3 & 1\\times(-1)+0\\times 1+2\\times 2\\\\ 2\\times 1+1\\times 2+0\\times 3 & 2\\times(-1)+1\\times 1+0\\times 2\\end{pmatrix}=\\begin{pmatrix}11 & 3\\\\ 7 & 3\\\\ 4 & -1\\end{pmatrix}', document.getElementById('f-ex2'), true);
+  tex('\\begin{gathered}\\text{2 つの行列 } A,\\ B \\text{ について、積 } AB,\\ BA \\text{ のいずれも計算できるとき、}\\\\'+
+      'A \\text{ と } B \\text{ の間にどのような関係があるか。}\\\\'+
+      '\\text{また、行列 } C \\text{ が積 } CC \\text{ を計算できるとき、}\\\\ C \\text{ はどのような行列であるか。}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('\\begin{gathered}A \\text{ の列の数と } B \\text{ の行の数が等しく、}\\\\ A \\text{ の行の数と } B \\text{ の列の数が等しい}\\\\'+
+      '\\text{（} A \\text{ が } p\\times q \\text{ 行列なら } B \\text{ は } q\\times p \\text{ 行列）}\\\\[8pt]'+
+      'C \\text{ は正方行列（行の数と列の数が等しい行列）}\\end{gathered}', document.getElementById('result-box'), true);
+  document.getElementById('tab0').innerHTML=T('AB')+' と '+T('BA'); document.getElementById('tab1').innerHTML=T('CC');
+  document.getElementById('sliders').innerHTML=['p','q','r','s'].map(k=>'<div class="slider-row" id="row-'+k+'"><label id="lbl-'+k+'"></label>'+
+    '<input type="range" id="s-'+k+'" min="1" max="4" step="1" value="'+D[k]+'"><span class="slider-val" id="v-'+k+'">'+D[k]+'</span></div>').join('');
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 積が計算できるのはどんなときかを確かめる',
+      formula:'\\begin{aligned}&A \\text{ の行ベクトルの成分の個数は } A \\text{ の列の数、}\\\\&B \\text{ の列ベクトルの成分の個数は } B \\text{ の行の数。}\\\\&AB \\text{ が計算できるのは、この 2 つが等しいとき}\\end{aligned}' },
+    { label:'Step 2: $A$ と $B$ の型を文字で表す', formula:'A \\text{ を } p\\times q \\text{ 行列、} B \\text{ を } r\\times s \\text{ 行列とする}' },
+    { label:'Step 3: $AB$ が計算できる条件', formula:'(A \\text{ の列の数 } q)=(B \\text{ の行の数 } r) \\text{ より } q=r' },
+    { label:'Step 4: $BA$ が計算できる条件', formula:'(B \\text{ の列の数 } s)=(A \\text{ の行の数 } p) \\text{ より } s=p' },
+    { label:'Step 5: 2 つの条件をまとめる',
+      formula:'\\begin{aligned}&r=q,\\ s=p \\text{ より、} B \\text{ は } q\\times p \\text{ 行列}\\\\&\\text{このとき } AB \\text{ は } p\\times p \\text{ 行列、} BA \\text{ は } q\\times q \\text{ 行列}\\end{aligned}' },
+    { label:'Step 6: $CC$ は $A$ も $B$ も $C$ にした積と考える',
+      formula:'\\begin{aligned}&C \\text{ を } p\\times q \\text{ 行列とすると、右の } C \\text{ も } p\\times q \\text{ 行列}\\\\&\\text{（Step 2 の } r, s \\text{ が } r=p,\\ s=q \\text{ になる）}\\end{aligned}' },
+    { label:'Step 7: $CC$ が計算できる条件', formula:'(\\text{左の } C \\text{ の列の数 } q)=(\\text{右の } C \\text{ の行の数 } p) \\text{ より } q=p' },
+    { label:'Step 8: $C$ の形を答える', formula:'p=q \\text{ より、} C \\text{ は行の数と列の数が等しい正方行列}' },
+    { label:'Step 9: 図の上での意味',
+      formula:'\\begin{aligned}&\\text{左の行列の行ベクトルを回して右の行列の列ベクトルに重ねたとき、}\\\\&\\text{ちょうど重なれば積が計算できる（下の図の「行を列に重ねる」）}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html; box.scrollTop=box.scrollHeight;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  // pin the box height so the buttons below do not move; capped at 400px (lower on a short screen),
+  // the box scrolls to the current step
+  function fixHeight(){
+    const keep=c; let mx=0; box.style.minHeight=box.style.maxHeight='';
+    for(c=0;c<steps.length;c++){ render(); mx=Math.max(mx,box.offsetHeight); }
+    c=keep; box.style.minHeight=box.style.maxHeight=Math.min(mx,400,Math.max(320,window.innerHeight-220))+'px'; render();
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  fixHeight();
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fixHeight);
+  let rw=window.innerWidth;
+  window.addEventListener('resize',()=>{ if(window.innerWidth!==rw){ rw=window.innerWidth; fixHeight(); } });
+}
+
+function fo(cx,cy,w,h,html,color){
+  return '<foreignObject x="'+(cx-w/2).toFixed(2)+'" y="'+(cy-h/2).toFixed(2)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:16px;white-space:nowrap;color:'+color+';text-shadow:0 0 3px #fff,0 0 3px #fff">'+html+'</div></foreignObject>';
+}
+function box(x,y,fill,st,sw,ex){
+  return '<rect x="'+(x+2).toFixed(2)+'" y="'+(y+2).toFixed(2)+'" width="'+(CS-4)+'" height="'+(CS-4)+'" rx="4" fill="'+fill+'" stroke="'+st+'" stroke-width="'+(sw||1.5)+'"'+(ex||'')+'/>';
+}
+function paren(x,y1,y2,side){
+  return '<path d="M '+x+' '+y1+' Q '+(x+side*10)+' '+((y1+y2)/2)+' '+x+' '+y2+'" fill="none" stroke="#555" stroke-width="2" stroke-linecap="round"/>';
+}
+function grid(x0,y0,rows,cols,fill,st){
+  let s='';
+  for(let i=0;i<rows;i++) for(let j=0;j<cols;j++) s+=box(x0+j*CS,y0+i*CS,fill,st);
+  return s+paren(x0-4,y0-2,y0+rows*CS+2,-1)+paren(x0+cols*CS+4,y0-2,y0+rows*CS+2,1);
+}
+
+function drawPanel(P,pi,PY,F){
+  const GY=PY+30, xr=P.xd[0], xc=P.xd[1], yr=P.yd[0], yc=P.yd[1], cx=COLS[P.X], cy=COLS[P.Y];
+  const XL=XR-xc*CS, good=ok(P), a=(anim&&anim.type==='pair'&&anim.pi===pi)?anim:null;
+  const fk=a&&a.ph==='fill'?a.k:-1, inner=good?GREEN:RED;
+  let u=null;
+  if(a&&a.ph==='move') u=a.u; else if(a&&a.ph==='hold') u=1; else if(!a&&res[pi]==='landed') u=1;
+  // while the row vector is drawn on the right matrix, keep its type label below the vector
+  const yl=u!==null?Math.max(yr,xc):yr;
+  let s='';
+  s+=fo(XL+xc*CS/2,PY+13,40,26,T(P.X),cx.st)+fo(YL+yc*CS/2,PY+13,40,26,T(P.Y),cy.st);
+  s+=grid(XL,GY,xr,xc,cx.fill,cx.st)+grid(YL,GY,yr,yc,cy.fill,cy.st);
+  s+=fo(XL+xc*CS/2,GY+xr*CS+20,80,30,T(xr+'\\times\\textcolor{'+inner+'}{'+xc+'}'),'#555');
+  s+=fo(YL+yc*CS/2,GY+yl*CS+20,80,30,T('\\textcolor{'+inner+'}{'+yr+'}\\times '+yc),'#555');
+  if(good){
+    F.prod=true;
+    s+=fo(EQX,GY+xr*CS/2,30,30,T('='),'#555')+fo(ZL+yc*CS/2,PY+13,50,26,T(P.X+P.Y),'var(--c-purple)');
+    for(let i=0;i<xr;i++) for(let j=0;j<yc;j++){
+      const id=i*yc+j, x=ZL+j*CS, y=GY+i*CS;
+      if(fk<0||id<fk) s+=box(x,y,'#e9e4ff','var(--c-purple)');
+      else if(id===fk) s+=box(x,y,'var(--c-purple)','var(--c-purple)',2.5);
+      else { s+=box(x,y,'#fff','#c9bff7',1.5,' stroke-dasharray="3 3"'); F.empty=true; }
+    }
+    s+=paren(ZL-4,GY-2,GY+xr*CS+2,-1)+paren(ZL+yc*CS+4,GY-2,GY+xr*CS+2,1);
+    s+=fo(ZL+yc*CS/2,GY+xr*CS+20,80,30,T(shp(xr,yc)),'var(--c-purple)');
+  }else{
+    s+='<text x="'+(ZL+52)+'" y="'+(GY+xr*CS/2+5)+'" text-anchor="middle" font-size="15" font-weight="700" fill="'+RED+'"'+HALO+'>計算できません</text>';
+  }
+  if(fk>=0){
+    F.fill=true;
+    const i=Math.floor(fk/yc), j=fk%yc;
+    s+='<rect x="'+(XL-1)+'" y="'+(GY+i*CS-1)+'" width="'+(xc*CS+2)+'" height="'+(CS+2)+'" rx="6" fill="none" stroke="'+GREEN+'" stroke-width="3"/>';
+    s+='<rect x="'+(YL+j*CS-1)+'" y="'+(GY-1)+'" width="'+(CS+2)+'" height="'+(yr*CS+2)+'" rx="6" fill="none" stroke="'+GREEN+'" stroke-width="3"/>';
+  }
+  if(u!==null){
+    const e=ease(u), th=e*Math.PI/2, land=u>=1;
+    const px=XL+CS/2+(YL-XL)*e, py=GY+CS/2-10*Math.sin(Math.PI*e);
+    if(land){ F.land=true; if(xc>yr) F.missRow=true; else if(xc<yr) F.missCol=true; } else F.move=cx;
+    for(let k=0;k<xc;k++){
+      const qx=px+k*CS*Math.cos(th), qy=py+k*CS*Math.sin(th);
+      const fill=!land?cx.fill:(k<yr?'#d9f2df':'#f9dcdb'), st=!land?cx.st:(k<yr?GREEN:RED);
+      s+='<rect x="'+(qx-CS/2+2).toFixed(2)+'" y="'+(qy-CS/2+2).toFixed(2)+'" width="'+(CS-4)+'" height="'+(CS-4)+'" rx="4" fill="'+fill+'" stroke="'+st+'" stroke-width="2.5" opacity="0.93" transform="rotate('+(e*90).toFixed(2)+' '+qx.toFixed(2)+' '+qy.toFixed(2)+')"/>';
+    }
+    if(land) for(let k=xc;k<yr;k++) s+=box(YL,GY+k*CS,'none',RED,2.5,' stroke-dasharray="4 3"');
+  }
+  return s;
+}
+
+function draw(){
+  const PS=panels(), F={};
+  let s='';
+  PS.forEach((P,i)=>{ s+=drawPanel(P,i,10+i*(PH+18),F); });
+  if(PS.length>1) s+='<line x1="20" y1="'+(10+PH+9)+'" x2="580" y2="'+(10+PH+9)+'" stroke="#eee" stroke-width="1.5"/>';
+  document.getElementById('graph').innerHTML=s;
+  const sq=(f,st,dash)=>'<b style="background:'+f+';border:'+(dash?'1.5px dashed ':'2px solid ')+st+'"></b>';
+  let lg='';
+  (mode===0?['A','B']:['C']).forEach(n=>{ lg+='<span>'+sq(COLS[n].fill,COLS[n].st)+'<span>'+T(n)+' の成分</span></span>'; });
+  if(F.prod) lg+='<span>'+sq('#e9e4ff','var(--c-purple)')+'<span>積の成分</span></span>';
+  if(F.move) lg+='<span>'+sq(F.move.fill,F.move.st)+'<span>回して重ねている行ベクトル</span></span>';
+  if(F.land) lg+='<span>'+sq('#d9f2df',GREEN)+'<span>組になった成分</span></span>';
+  if(F.missRow) lg+='<span>'+sq('#f9dcdb',RED)+'<span>相手のいない行ベクトルの成分</span></span>';
+  if(F.missCol) lg+='<span>'+sq('transparent',RED,true)+'<span>相手のいない列ベクトルの成分</span></span>';
+  if(F.fill){
+    lg+='<span><i style="background:'+GREEN+'"></i><span>かけ合わせる行と列</span></span>';
+    lg+='<span>'+sq('var(--c-purple)','var(--c-purple)')+'<span>いま求めている成分</span></span>';
+    if(F.empty) lg+='<span>'+sq('#fff','#c9bff7',true)+'<span>まだ求めていない成分</span></span>';
+  }
+  if(lg!==lastLeg){ document.getElementById('legend').innerHTML=lg; lastLeg=lg; }
+  updateText(PS);
+  syncButtons();
+}
+
+function updateText(PS){
+  const one=mode===1;
+  const nm=(P,w)=>one?(w==='X'?'左の ':'右の ')+T('C'):T(P[w]);
+  let h='';
+  if(one) h+='<div>'+T('C')+' は '+T(shp(D.p,D.q))+' 行列</div>';
+  else h+='<div>'+T('A')+' は '+T(shp(D.p,D.q))+' 行列、'+T('B')+' は '+T(shp(D.r,D.s))+' 行列</div>';
+  PS.forEach(P=>{
+    const XY=P.X+P.Y, xc=P.xd[1], yr=P.yd[0];
+    const head='積 '+NW(T(XY)+'：')+nm(P,'X')+' の列の数 '+T(''+xc)+' と '+nm(P,'Y')+' の行の数 '+T(''+yr)+' ';
+    h+='<div>'+head+(ok(P)?'が等しいので計算でき、'+T(XY)+' は '+T(shp(P.xd[0],P.yd[1]))+' 行列です。':
+       'は等しくない'+NW('（'+T(xc+'\\neq '+yr)+'）')+'ので計算できません。')+'</div>';
+  });
+  if(anim&&anim.type==='pair'){
+    const P=PS[anim.pi], xc=P.xd[1], yr=P.yd[0];
+    let t;
+    if(anim.ph==='move') t=nm(P,'X')+' の第 '+T('1')+' 行ベクトル（成分 '+T(''+xc)+' 個）を回して、'+nm(P,'Y')+' の第 '+T('1')+' 列ベクトル（成分 '+T(''+yr)+' 個）に重ねています。';
+    else if(anim.ph==='hold') t=ok(P)?'ちょうど重なり、成分どうしの組が '+T(''+xc)+' 組できます。':'成分の個数がちがうので、相手のいない成分が残ります。';
+    else { const i=Math.floor(anim.k/P.yd[1])+1, j=anim.k%P.yd[1]+1;
+      t=T(P.X+P.Y)+' の '+T('('+i+',\\,'+j+')')+' 成分は、'+nm(P,'X')+' の第 '+T(String(i))+' 行ベクトルと '+nm(P,'Y')+' の第 '+T(String(j))+' 列ベクトルの積です。'; }
+    h+='<div style="color:var(--c-green)">'+t+'</div>';
+  }
+  if(one) h+='<div style="color:var(--c-purple)">'+(D.p===D.q?T('C')+' は '+T(String(D.p))+' 次正方行列です。':T('C')+' は行の数と列の数がちがうので、正方行列ではありません。')+'</div>';
+  else{
+    const a=ok(PS[0]), b=ok(PS[1]);
+    h+='<div style="color:var(--c-purple)">'+(a&&b?T('AB')+' と '+T('BA')+' はともに計算できます。'+T('B')+' の型 '+T(shp(D.r,D.s))+' は、'+T('A')+' の型 '+T(shp(D.p,D.q))+' の行の数と列の数を入れかえたものです。':
+      a?T('AB')+' は計算できますが、'+T('BA')+' は計算できません。':b?T('BA')+' は計算できますが、'+T('AB')+' は計算できません。':T('AB')+' も '+T('BA')+' も計算できません。')+'</div>';
+  }
+  if(h!==lastCalc){ document.getElementById('live-calc').innerHTML=h; lastCalc=h; }
+}
+
+function syncButtons(){
+  const pairOn=anim&&anim.type==='pair', shapeOn=anim&&anim.type==='shape';
+  const n1=pairOn?'止める':(res[0]||res[1]?'もう一度重ねる':'行を列に重ねる');
+  const n2=shapeOn?'止める':(mode===0?T('B')+' の型を合わせる':T('C')+' を正方行列にする');
+  const key=n1+'|'+n2+'|'+(!shapeOn&&aligned());
+  if(key===lastBtn) return;
+  lastBtn=key;
+  document.getElementById('anim-pair').textContent=n1;
+  const b2=document.getElementById('anim-shape');
+  b2.innerHTML=n2; b2.disabled=!shapeOn&&aligned();
+}
+
+function syncSliders(){
+  ['p','q','r','s'].forEach(k=>{ document.getElementById('s-'+k).value=D[k]; document.getElementById('v-'+k).textContent=D[k]; });
+}
+function stopAnim(){ if(raf){ cancelAnimationFrame(raf); raf=null; } anim=null; }
+
+function shapeStep(){
+  if(mode===0){
+    if(D.r!==D.q){ D.r+=Math.sign(D.q-D.r); return; }
+    if(D.s!==D.p) D.s+=Math.sign(D.p-D.s);
+  }else if(D.q!==D.p) D.q+=Math.sign(D.p-D.q);
+}
+
+function frame(){
+  if(!anim) return;
+  const now=performance.now(), a=anim;
+  if(a.type==='shape'){
+    if(now-a.t0>=SSTEP){ a.t0=now; shapeStep(); syncSliders(); if(aligned()) anim=null; }
+  }else{
+    const PS=panels(), P=PS[a.pi];
+    const next=()=>{ a.pi++; if(a.pi>=PS.length) anim=null; else { a.ph='move'; a.u=0; a.t0=now; } };
+    if(a.ph==='move'){ a.u=Math.min(1,(now-a.t0)/MOVE); if(a.u>=1){ a.ph='hold'; a.t0=now; } }
+    else if(a.ph==='hold'){
+      if(now-a.t0>=(ok(P)?HOLD:HOLD*1.5)){
+        if(ok(P)){ a.ph='fill'; a.k=0; a.t0=now; } else { res[a.pi]='landed'; next(); }
+      }
+    }else if(now-a.t0>=STEP){
+      a.t0=now; a.k++;
+      if(a.k>=P.xd[0]*P.yd[1]){ res[a.pi]='filled'; next(); }
+    }
+  }
+  raf=anim?requestAnimationFrame(frame):null;
+  draw();
+}
+
+function playPair(){
+  if(anim&&anim.type==='pair'){ stopAnim(); res=[null,null]; draw(); return; }
+  stopAnim(); res=[null,null];
+  anim={type:'pair',pi:0,ph:'move',u:0,t0:performance.now()};
+  raf=requestAnimationFrame(frame);
+  draw();
+}
+function playShape(){
+  if(anim&&anim.type==='shape'){ stopAnim(); draw(); return; }
+  stopAnim(); res=[null,null];
+  if(aligned()){ draw(); return; }
+  shapeStep(); syncSliders();
+  if(!aligned()){ anim={type:'shape',t0:performance.now()}; raf=requestAnimationFrame(frame); }
+  draw();
+}
+
+function applyMode(){
+  stopAnim(); res=[null,null];
+  for(let k=0;k<2;k++) document.getElementById('tab'+k).className='tab'+(mode===k?' active':'');
+  D=Object.assign({},START[mode]);
+  syncSliders();
+  const two=mode===0, X=two?'A':'C';
+  document.getElementById('graph').setAttribute('viewBox','0 0 '+W+' '+(two?2*PH+28:PH+12));
+  document.getElementById('lbl-p').innerHTML=T(X)+' の行の数 '+T('p');
+  document.getElementById('lbl-q').innerHTML=T(X)+' の列の数 '+T('q');
+  document.getElementById('lbl-r').innerHTML=T('B')+' の行の数 '+T('r'); document.getElementById('lbl-s').innerHTML=T('B')+' の列の数 '+T('s');
+  ['row-r','row-s'].forEach(id=>{ document.getElementById(id).style.display=two?'':'none'; });
+  document.getElementById('mode-desc').innerHTML= two ?
+    'スライダーで '+T('A')+' と '+T('B')+' の行の数・列の数を '+T('1')+' から '+T('4')+' まで変えると、上の段に積 '+NW(T('AB')+'、')+'下の段に積 '+T('BA')+' が計算できるかどうかが出ます。'+
+    '「行を列に重ねる」をタップすると、上の段から順に、左の行列の第 '+T('1')+' 行ベクトルが回って右の行列の第 '+T('1')+' 列ベクトルに重なり、成分の個数が同じかを確かめます。同じなら積の成分を 1 つずつ求めます。'+
+    NW('「'+T('B'))+' の型を合わせる」は、'+T('B')+' の行の数と列の数を 1 ずつ変えて、'+T('AB')+' と '+T('BA')+' がともに計算できる型にします。' :
+    'スライダーで '+T('C')+' の行の数・列の数を '+T('1')+' から '+T('4')+' まで変えると、積 '+T('CC')+' が計算できるかどうかが出ます。左の '+T('C')+' と右の '+T('C')+' はいつも同じ型です。'+
+    '「行を列に重ねる」で左の '+T('C')+' の第 '+T('1')+' 行ベクトルを右の '+T('C')+' の第 '+T('1')+' 列ベクトルに重ね、'+NW('「'+T('C'))+' を正方行列にする」で列の数を 1 ずつ変えて行の数に合わせます。';
+  document.getElementById('note-box').innerHTML= two ?
+    'どの行ベクトルとどの列ベクトルを組にしても成分の個数は同じなので、第 '+T('1')+' 行と第 '+T('1')+' 列で確かめれば十分です。'+
+    T('AB')+' と '+T('BA')+' がともに計算できるとき、'+T('A')+' が '+T('p\\times q')+' 行列なら '+T('B')+' は '+T('q\\times p')+' 行列で、'+T('AB')+' は '+T('p')+' 次正方行列、'+T('BA')+' は '+T('q')+' 次正方行列です。'+
+    T('p\\neq q')+' のときは '+T('AB')+' と '+T('BA')+' の型もちがいます。' :
+    T('CC')+' が計算できるのは、'+T('C')+' の列の数と行の数が等しいとき、つまり '+T('C')+' が正方行列のときです。'+
+    T('C')+' が '+T('p')+' 次正方行列なら、'+T('CC')+' も '+T('p')+' 次正方行列になります。';
+  lastBtn=''; draw();
+}
+
+function setupControls(){
+  ['p','q','r','s'].forEach(k=>{
+    const el=document.getElementById('s-'+k);
+    el.addEventListener('input',()=>{ const v=parseInt(el.value,10); stopAnim(); res=[null,null]; D[k]=v; if(mode===1){ D.r=D.p; D.s=D.q; } syncSliders(); draw(); });
+  });
+  for(let k=0;k<2;k++) document.getElementById('tab'+k).addEventListener('click',()=>{ mode=k; applyMode(); });
+  document.getElementById('anim-pair').addEventListener('click',playPair);
+  document.getElementById('anim-shape').addEventListener('click',playShape);
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

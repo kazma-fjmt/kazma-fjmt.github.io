@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>複素数を複素数平面に図示する</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  /* only the grid (and a little around it) grabs the finger; the margins scroll the page */
+  .svg-container > .drag-zone { position: absolute; touch-action: none; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+  /* a figure without dragging keeps normal page scrolling */
+  .svg-container.still { touch-action: auto; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .nw { white-space: nowrap; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .compare-table td.pending { color: #bbb; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { height: 2px; background: repeating-linear-gradient(90deg, #888 0 5px, transparent 5px 9px); }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+  .legend > span > b.pen { background: #fff; border: 2.5px solid #333; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>複素数を複素数平面に図示する</h1>
+  <p class="subtitle">複素数 <span data-t="a+bi"></span> の実部 <span data-t="a"></span> を横に、虚部 <span data-t="b"></span> を縦に読んで、平面上の点に置く手順を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>平面上に座標軸を定め、複素数 <span data-t="z=a+bi"></span><span class="nw">（<span data-t="a,\ b"></span></span> は実数）に点 <span data-t="(a,\,b)"></span> を対応させます。このように各点が複素数を表している平面を <b>複素数平面</b>（複素平面）といい、<span data-t="x"></span> 軸を <b>実軸</b>、<span data-t="y"></span> 軸を <b>虚軸</b> といいます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>複素数 <span data-t="z"></span> に対応する点 <span data-t="\mathrm{P}"></span> を <span data-t="\mathrm{P}(z)"></span> と表し、単に点 <span data-t="z"></span> ともいいます。例えば座標 <span data-t="(3,\,2)"></span> の点は <span data-t="\mathrm{A}(3+2i)"></span> と表し、点 <span data-t="3+2i"></span> といいます。また、点 <span data-t="0"></span> は原点 <span data-t="\mathrm{O}"></span> です。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p>実部 <span data-t="a"></span> と虚部 <span data-t="b"></span> を変えると、点 <span data-t="\mathrm{P}(z)"></span> が動きます。ボタンを押すと、原点 <span data-t="\mathrm{O}"></span> から実軸の向きに <span class="nw"><span data-t="a"></span>、</span>続けて虚軸の向きに <span data-t="b"></span> だけ進んで <span data-t="\mathrm{P}"></span> に着く様子を見られます。</p>
+  <div class="slider-row">
+    <label>実部 <span data-t="a"></span> =</label>
+    <input type="range" id="a-slider" min="-4" max="4" step="1" value="3">
+    <span class="slider-val" id="a-value"></span>
+  </div>
+  <div class="slider-row">
+    <label>虚部 <span data-t="b"></span> =</label>
+    <input type="range" id="b-slider" min="-3" max="3" step="1" value="2">
+    <span class="slider-val" id="b-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-z">実部・虚部の順に進む</button>
+  </div>
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 414" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="drag-zone" id="drag-zone" aria-hidden="true"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図の中をドラッグしても <span data-t="\mathrm{P}(z)"></span> を動かせます（実部は <span data-t="-4"></span> から <span class="nw"><span data-t="4"></span>、</span>虚部は <span data-t="-3"></span> から <span data-t="3"></span> の整数に吸い付きます）。格子から離れた図の左右の余白では、指で<span class="nw">縦にスクロールできます。</span></p>
+  <div class="live-calc" id="live-calc"></div>
+
+  <h2>問の 4 点を置いてみよう</h2>
+  <p>ボタンを押すと、<span data-t="\mathrm{A},\ \mathrm{B},\ \mathrm{C},\ \mathrm{D}"></span> を 1 点ずつ、原点 <span data-t="\mathrm{O}"></span> から実軸の向きに実部だけ、そこから虚軸の向きに虚部だけ進んで置きます。置き終えた点の道すじは薄い線で残ります。</p>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-all">4 点を順に置く</button>
+    <button class="btn" id="anim-one"></button>
+  </div>
+  <div class="svg-container still" id="svg-wrap2">
+    <svg id="graph2" viewBox="0 0 600 414" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend2"></div>
+  <div class="live-calc" id="live-calc2"></div>
+  <div class="table-wrap"><table class="compare-table" id="pt-table"></table></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+  <p>上の「問の 4 点を置いてみよう」の図で 4 点を置き終えた状態が答えの図です。<span data-t="\mathrm{C}"></span> は実部が <span data-t="0"></span> なので虚軸上に、<span data-t="\mathrm{D}"></span> は虚部が <span data-t="0"></span> なので実軸上にあります。</p>
+  <div class="note" id="note-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// each $...$ becomes KaTeX kept on one line together with the brackets before it and the punctuation after it
+function NW(s){return s.replace(/([（「(]*)\$([^$]+)\$([、。，,）」：・)]*)/g,(m,a,t,b)=>'<span class="nw">'+a+T(t)+b+'</span>');}
+const lab=NW;
+// the same for a static <span data-t>: pull the touching brackets and punctuation into the span
+function nwSpan(e){
+  let a='',b='',m;const pv=e.previousSibling,nx=e.nextSibling;
+  if(pv&&pv.nodeType===3&&(m=pv.data.match(/[（「(]+$/))){ a=m[0]; pv.data=pv.data.slice(0,-a.length); }
+  if(nx&&nx.nodeType===3&&(m=nx.data.match(/^[、。，,）」：・)]+/))){ b=m[0]; nx.data=nx.data.slice(b.length); }
+  e.classList.add('nw'); e.innerHTML=a+T(e.dataset.t)+b;
+}
+
+const W=600,H=414,U=44,mL=70,TT=40;
+const XMIN=-5,XMAX=5,YMIN=-4,YMAX=4;
+function px(x){return mL+(x-XMIN)*U;}
+function py(y){return TT+(YMAX-y)*U;}
+const MINUS='\u2212';
+function num(v){return v<0?MINUS+(-v):String(v);}
+const vtCache={}; function VT(v){ const s=String(v); return vtCache[s]||(vtCache[s]=T(s)); }
+function setVal(id,v){ const el=document.getElementById(id), k=String(v); if(el.dataset.k!==k){ el.dataset.k=k; el.innerHTML=VT(v); } }
+function ease(p){return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;}
+const HALO=' paint-order="stroke" stroke="#fff" stroke-width="3"';
+
+// complex number a+bi in TeX with the degenerate cases folded
+function zTex(a,b){
+  if(b===0) return String(a);
+  const im=b===1?'i':b===-1?'-i':b+'i';
+  if(a===0) return im;
+  return a+(b>0?'+':'')+im;
+}
+function ptTex(a,b){return '('+a+',\\,'+b+')';}
+
+function gridAxes(){
+  let s='';
+  for(let k=XMIN;k<=XMAX;k++) s+='<line x1="'+px(k)+'" y1="'+py(YMAX)+'" x2="'+px(k)+'" y2="'+py(YMIN)+'" stroke="#eee" stroke-width="1"/>';
+  for(let k=YMIN;k<=YMAX;k++) s+='<line x1="'+px(XMIN)+'" y1="'+py(k)+'" x2="'+px(XMAX)+'" y2="'+py(k)+'" stroke="#eee" stroke-width="1"/>';
+  const ox=px(0),oy=py(0),xe=px(XMAX)+22,ye=py(YMAX)-20;
+  s+='<line x1="'+px(XMIN)+'" y1="'+oy+'" x2="'+(xe-8)+'" y2="'+oy+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<polygon points="'+xe+','+oy+' '+(xe-10)+','+(oy-5)+' '+(xe-10)+','+(oy+5)+'" fill="#999"/>';
+  s+='<line x1="'+ox+'" y1="'+py(YMIN)+'" x2="'+ox+'" y2="'+(ye+8)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<polygon points="'+ox+','+ye+' '+(ox-5)+','+(ye+10)+' '+(ox+5)+','+(ye+10)+'" fill="#999"/>';
+  s+='<text x="'+(xe+6)+'" y="'+(oy+5)+'" font-size="14" fill="#888" font-weight="600"'+HALO+'>実軸</text>';
+  s+='<text x="'+(ox+12)+'" y="'+(TT-10)+'" font-size="14" fill="#888" font-weight="600"'+HALO+'>虚軸</text>';
+  return s;
+}
+// tick numbers; upA/rightB move a number to the other side of its axis, farA/farB push it away from a point sitting on the axis
+function ticks(upA,rightB,farA,farB){
+  let s='';
+  const ox=px(0),oy=py(0);
+  for(let k=XMIN;k<=XMAX;k++){
+    if(k===0) continue;
+    const y=k===upA?oy-7:(k===farA?oy+23:oy+18);
+    s+='<text x="'+px(k)+'" y="'+y+'" text-anchor="middle" font-size="12" fill="#999"'+HALO+'>'+num(k)+'</text>';
+  }
+  for(let k=YMIN;k<=YMAX;k++){
+    if(k===0) continue;
+    const r=k===rightB;
+    const g=k===farB?13:7;
+    s+='<text x="'+(r?ox+g:ox-g)+'" y="'+(py(k)+4)+'" text-anchor="'+(r?'start':'end')+'" font-size="12" fill="#999"'+HALO+'>'+num(k)+'</text>';
+  }
+  s+='<text x="'+(ox-8)+'" y="'+(oy+19)+'" text-anchor="end" font-size="13" fill="#888"'+HALO+'>O</text>';
+  return s;
+}
+// arrow whose head shrinks with the remaining length
+function arrow(x1,y1,x2,y2,col,w,op){
+  const X1=px(x1),Y1=py(y1),X2=px(x2),Y2=py(y2);
+  const len=Math.hypot(X2-X1,Y2-Y1);
+  if(len<0.5) return '';
+  const ux=(X2-X1)/len,uy=(Y2-Y1)/len,hd=Math.min(12,len),hw=hd*0.45,bx=X2-ux*hd,by=Y2-uy*hd;
+  const o=op<1?' opacity="'+op+'"':'';
+  return '<line x1="'+X1+'" y1="'+Y1+'" x2="'+(X2-ux*hd*0.6).toFixed(2)+'" y2="'+(Y2-uy*hd*0.6).toFixed(2)+'" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round"'+o+'/>'+
+    '<polygon points="'+X2.toFixed(2)+','+Y2.toFixed(2)+' '+(bx-uy*hw).toFixed(2)+','+(by+ux*hw).toFixed(2)+' '+(bx+uy*hw).toFixed(2)+','+(by-ux*hw).toFixed(2)+'" fill="'+col+'"'+o+'/>';
+}
+function dot(x,y,r,col){return '<circle cx="'+px(x)+'" cy="'+py(y)+'" r="'+r+'" fill="'+col+'" stroke="#fff" stroke-width="2"/>';}
+function pen(x,y){return '<circle cx="'+px(x).toFixed(2)+'" cy="'+py(y).toFixed(2)+'" r="5.5" fill="#fff" stroke="#333" stroke-width="2.5"/>';}
+function ptLabel(x,y,name,dx,dy,anc,col){
+  return '<text x="'+(px(x)+dx)+'" y="'+(py(y)+dy)+'" text-anchor="'+anc+'" font-size="15" font-weight="700" fill="'+col+'" stroke="#fff" stroke-width="3.5" paint-order="stroke">'+name+'</text>';
+}
+const LG={
+  re:'<span><i style="background:var(--c-orange)"></i><span>実部の分（実軸の向きに進む）</span></span>',
+  im:'<span><i style="background:var(--c-green)"></i><span>虚部の分（虚軸の向きに進む）</span></span>',
+  pen:'<span><b class="pen"></b><span>進んでいる途中の位置</span></span>'
+};
+
+/* ---------- free point P(z) ---------- */
+let aV=3,bV=2,zAnim=null,zT0=0,zP=1,legKey='',calcKey='';
+
+function draw1(){
+  const a=aV,b=bV,anim=zAnim!==null;
+  const ea=anim?ease(Math.min(1,zP*2)):1, eb=anim?ease(Math.max(0,zP*2-1)):1;
+  let s=gridAxes();
+  const f={re:false,im:false,guide:false,pen:false,P:false};
+  const xr=a*ea;
+  if(a!==0&&Math.abs(xr)*U>0.5){ s+=arrow(0,0,xr,0,'var(--c-orange)',4,1); f.re=true; }
+  const yr=b*eb;
+  if(b!==0&&(!anim||zP>0.5)&&Math.abs(yr)*U>0.5){ s+=arrow(a,0,a,yr,'var(--c-green)',4,1); f.im=true; }
+  if(!anim&&a!==0&&b!==0){
+    s+='<line x1="'+px(a)+'" y1="'+py(b)+'" x2="'+px(0)+'" y2="'+py(b)+'" stroke="#888" stroke-width="1.5" stroke-dasharray="5 4"/>';
+    f.guide=true;
+  }
+  s+=ticks(b<0?a:null,a<0?b:null,b===0?a:null,a===0?b:null);
+  if(anim){ s+=pen(zP<=0.5?xr:a, zP<=0.5?0:yr); f.pen=true; }
+  else{
+    s+='<circle cx="'+px(a)+'" cy="'+py(b)+'" r="7" fill="none" stroke="var(--c-blue)" stroke-width="2.5"><animate attributeName="r" values="7;12;7" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0;0.9" dur="1.4s" repeatCount="indefinite"/></circle>';
+    s+=dot(a,b,7,'var(--c-blue)'); f.P=true;
+    const sx=a<0?-1:1;
+    if(b===0&&a!==0) s+=ptLabel(a,b,'P',0,-13,'middle','var(--c-blue)');
+    else s+=ptLabel(a,b,'P',sx*11,b<0?20:(b===0?-10:-9),sx>0?'start':'end','var(--c-blue)');
+  }
+  document.getElementById('graph').innerHTML=s;
+
+  const key=[f.re,f.im,f.guide,f.pen,f.P].join();
+  if(key!==legKey){
+    legKey=key;
+    let h=(f.re?LG.re:'')+(f.im?LG.im:'');
+    if(f.guide) h+='<span><i class="dash"></i><span>'+lab('$\\mathrm{P}$ から虚軸へ（虚部の目もりを読む）')+'</span></span>';
+    if(f.pen) h+=LG.pen;
+    if(f.P) h+='<span><b style="background:var(--c-blue)"></b><span>'+lab('点 $\\mathrm{P}(z)$')+'</span></span>';
+    document.getElementById('legend').innerHTML=h;
+  }
+  const ck=a+','+b;
+  if(ck!==calcKey){
+    calcKey=ck;
+    let h='<div>'+T('z='+zTex(a,b))+'</div>';
+    h+='<div>'+NW('実部 $'+a+'$、虚部 $'+b+'$ なので、$\\mathrm{P}(z)$ は座標 $'+ptTex(a,b)+'$ の点です。')+'</div>';
+    if(a===0&&b===0) h+='<div>'+NW('$z=0$ なので、$\\mathrm{P}$ は原点 $\\mathrm{O}$ と重なります。')+'</div>';
+    else if(b===0) h+='<div>'+NW('虚部が $0$ なので、$\\mathrm{P}$ は実軸上にあります（$z$ は実数）。')+'</div>';
+    else if(a===0) h+='<div>'+NW('実部が $0$ なので、$\\mathrm{P}$ は虚軸上にあります。')+'</div>';
+    document.getElementById('live-calc').innerHTML=h;
+  }
+  document.getElementById('anim-z').disabled=(a===0&&b===0);
+}
+function stopZ(){ if(zAnim){ cancelAnimationFrame(zAnim); zAnim=null; } zP=1; }
+function setZ(a,b){
+  stopZ();
+  aV=Math.max(-4,Math.min(4,a)); bV=Math.max(-3,Math.min(3,b));
+  document.getElementById('a-slider').value=aV; document.getElementById('b-slider').value=bV;
+  setVal('a-value',aV); setVal('b-value',bV);
+  draw1();
+}
+function runZ(){
+  stopZ(); zP=0; zT0=performance.now();
+  function frame(){
+    zP=Math.min(1,(performance.now()-zT0)/2600);
+    zAnim=zP<1?requestAnimationFrame(frame):null;
+    draw1();
+  }
+  zAnim=requestAnimationFrame(frame);
+  draw1();
+}
+function setupFree(){
+  const as=document.getElementById('a-slider'),bs=document.getElementById('b-slider');
+  as.addEventListener('input',()=>setZ(parseInt(as.value,10),bV));
+  bs.addEventListener('input',()=>setZ(aV,parseInt(bs.value,10)));
+  document.getElementById('anim-z').addEventListener('click',runZ);
+  const svg=document.getElementById('graph'),wrap=document.getElementById('svg-wrap');
+  let dragging=false,lastTouch=0;
+  function toXY(cx,cy){
+    const r=svg.getBoundingClientRect();
+    const sx=(cx-r.left)/r.width*W, sy=(cy-r.top)/r.height*H;
+    return [XMIN+(sx-mL)/U, YMAX-(sy-TT)/U];
+  }
+  // grab area: the grid and 0.3 of a cell around it (the same box is laid over the figure)
+  const GX0=XMIN-0.3,GX1=XMAX+0.3,GY0=YMIN-0.3,GY1=YMAX+0.3;
+  const zs=document.getElementById('drag-zone').style;
+  zs.left=(px(GX0)/W*100)+'%'; zs.width=((px(GX1)-px(GX0))/W*100)+'%'; zs.top=(py(GY1)/H*100)+'%'; zs.height=((py(GY0)-py(GY1))/H*100)+'%';
+  function startDrag(cx,cy){
+    const [x,y]=toXY(cx,cy);
+    if(x<GX0||x>GX1||y<GY0||y>GY1) return;
+    dragging=true; setZ(Math.round(x),Math.round(y));
+  }
+  function moveDrag(cx,cy){
+    if(!dragging) return;
+    const [x,y]=toXY(cx,cy), na=Math.max(-4,Math.min(4,Math.round(x))), nb=Math.max(-3,Math.min(3,Math.round(y)));
+    if(na!==aV||nb!==bV) setZ(na,nb);
+  }
+  const endDrag=()=>{ dragging=false; };
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); const t=e.touches[0]; startDrag(t.clientX,t.clientY); },{passive:true});
+  wrap.addEventListener('touchmove',e=>{ if(dragging){ e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',()=>{ lastTouch=Date.now(); endDrag(); });
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); endDrag(); });
+}
+
+/* ---------- the four points of the problem ---------- */
+const PTS=[{n:'A',a:-1,b:1,dx:-9,dy:-8,anc:'end'},{n:'B',a:2,b:3,dx:9,dy:-8,anc:'start'},
+  {n:'C',a:0,b:-2,dx:10,dy:5,anc:'start'},{n:'D',a:-1,b:0,dx:-9,dy:-8,anc:'end'}];
+let pk=4,cur=-1,run=null,t0=0,el=0,raf=null,leg2Key='',calc2Key='',tabKey='',oneKey='';
+function durs(i){const p=PTS[i];return [p.a?900:600,p.b?900:600,700];}
+function phase(i,e){
+  const d=durs(i);
+  if(e<d[0]) return [0,e/d[0]];
+  if(e<d[0]+d[1]) return [1,(e-d[0])/d[1]];
+  return [2,Math.min(1,(e-d[0]-d[1])/d[2])];
+}
+function nameTex(p){return '\\mathrm{'+p.n+'}('+zTex(p.a,p.b)+')';}
+
+function draw2(){
+  let s=gridAxes();
+  const f={re:false,im:false,pen:false,pt:false};
+  for(let i=0;i<pk;i++){
+    const p=PTS[i];
+    if(p.a){ s+=arrow(0,0,p.a,0,'var(--c-orange)',3,0.4); f.re=true; }
+    if(p.b){ s+=arrow(p.a,0,p.a,p.b,'var(--c-green)',3,0.4); f.im=true; }
+  }
+  let ph=null;
+  if(cur>=0){
+    const p=PTS[cur]; ph=phase(cur,el);
+    const ea=ph[0]===0?ease(ph[1]):1, eb=ph[0]===0?0:(ph[0]===1?ease(ph[1]):1);
+    if(p.a&&Math.abs(p.a*ea)*U>0.5){ s+=arrow(0,0,p.a*ea,0,'var(--c-orange)',4,1); f.re=true; }
+    if(p.b&&Math.abs(p.b*eb)*U>0.5){ s+=arrow(p.a,0,p.a,p.b*eb,'var(--c-green)',4,1); f.im=true; }
+    ph.push(p.a*ea,p.b*eb);
+  }
+  s+=ticks(null,null,-1,-2);
+  for(let i=0;i<pk;i++){ const p=PTS[i]; s+=dot(p.a,p.b,6,'var(--c-blue)')+ptLabel(p.a,p.b,p.n,p.dx,p.dy,p.anc,'var(--c-blue)'); f.pt=true; }
+  if(cur>=0){
+    const p=PTS[cur];
+    if(ph[0]<2){ s+=pen(ph[2],ph[3]); f.pen=true; }
+    else{
+      const q=ph[1];
+      s+='<circle cx="'+px(p.a)+'" cy="'+py(p.b)+'" r="'+(6+12*q).toFixed(2)+'" fill="none" stroke="var(--c-blue)" stroke-width="2.5" opacity="'+(1-q).toFixed(3)+'"/>';
+      s+=dot(p.a,p.b,6,'var(--c-blue)')+ptLabel(p.a,p.b,p.n,p.dx,p.dy,p.anc,'var(--c-blue)'); f.pt=true;
+    }
+  }
+  document.getElementById('graph2').innerHTML=s;
+
+  const key=[f.re,f.im,f.pen,f.pt].join();
+  if(key!==leg2Key){
+    leg2Key=key;
+    let h=(f.re?LG.re:'')+(f.im?LG.im:'')+(f.pen?LG.pen:'');
+    if(f.pt) h+='<span><b style="background:var(--c-blue)"></b><span>置いた点</span></span>';
+    document.getElementById('legend2').innerHTML=h;
+  }
+  updateCalc2(ph); updateTable(); updateOne();
+}
+function updateCalc2(ph){
+  const key=pk+'|'+cur+'|'+(ph?ph[0]:'-');
+  if(key===calc2Key) return; calc2Key=key; let h;
+  if(cur>=0){
+    const p=PTS[cur];
+    h='<div>'+T(nameTex(p))+'</div><div>';
+    if(ph[0]===0){
+      h+=NW(p.a===0?'実部は $0$：実軸の向きには進みません（$\\mathrm{O}$ にとどまる）。'
+        :'実部は $'+p.a+'$：$\\mathrm{O}$ から実軸の'+(p.a>0?'正の向き（右）':'負の向き（左）')+'に $'+Math.abs(p.a)+'$ 進みます。');
+    }else if(ph[0]===1){
+      h+=NW(p.b===0?'虚部は $0$：虚軸の向きには進みません。'
+        :'虚部は $'+p.b+'$：虚軸の'+(p.b>0?'正の向き（上）':'負の向き（下）')+'に $'+Math.abs(p.b)+'$ 進みます。');
+    }else{
+      h+=NW('座標 $'+ptTex(p.a,p.b)+'$ の位置に点 $\\mathrm{'+p.n+'}$ を置きます。');
+      if(p.a===0) h+=NW('実部が $0$ なので虚軸上の点です。');
+      if(p.b===0) h+=NW('虚部が $0$ なので実軸上の点です。');
+    }
+    h+='</div>';
+  }else if(pk===4){
+    h='<div>4 点とも置き終えました。下の表で、実部が横の位置、虚部が縦の位置になっていることを確かめましょう。</div>';
+  }else{
+    h='<div>'+NW('$\\mathrm{'+PTS[pk-1].n+'}$ まで置きました。「次の点 $\\mathrm{'+PTS[pk].n+'}$ を置く」で続きを置けます。')+'</div>';
+  }
+  document.getElementById('live-calc2').innerHTML=h;
+}
+function updateTable(){
+  const key=pk+'|'+cur;
+  if(key===tabKey) return; tabKey=key;
+  let h='<tr><th>点</th><th>複素数</th><th>実部</th><th>虚部</th><th>座標</th></tr>';
+  PTS.forEach((p,i)=>{
+    const c=i===cur?' class="mark"':(i>=pk?' class="pending"':'');
+    h+='<tr><td class="rowhead">'+T('\\mathrm{'+p.n+'}')+'</td><td'+c+'>'+T(zTex(p.a,p.b))+'</td><td'+c+'>'+T(String(p.a))+'</td><td'+c+'>'+T(String(p.b))+'</td><td'+c+'>'+T(ptTex(p.a,p.b))+'</td></tr>';
+  });
+  document.getElementById('pt-table').innerHTML=h;
+}
+// label of the step button: what the next tap does
+function updateOne(){
+  let t;
+  if(run) t=cur<3?'次の点 $\\mathrm{'+PTS[cur+1].n+'}$ を置く':'$\\mathrm{'+PTS[cur].n+'}$ をすぐ置く';
+  else t=pk<4?'次の点 $\\mathrm{'+PTS[pk].n+'}$ を置く':'$\\mathrm{A}$ から 1 点ずつ置く';
+  if(t!==oneKey){ oneKey=t; document.getElementById('anim-one').innerHTML=lab(t); }
+}
+function frame2(){
+  el=performance.now()-t0;
+  const tot=durs(cur).reduce((x,y)=>x+y,0);
+  if(el>=tot){
+    pk=cur+1;
+    if(run==='all'&&pk<4){ cur=pk; t0=performance.now(); el=0; }
+    else{ cur=-1; run=null; } }
+  raf=run?requestAnimationFrame(frame2):null;
+  draw2();
+}
+function start2(i,mode){
+  if(raf){ cancelAnimationFrame(raf); raf=null; }
+  cur=i; run=mode; t0=performance.now(); el=0;
+  raf=requestAnimationFrame(frame2); draw2();
+}
+function setupFour(){
+  document.getElementById('anim-all').addEventListener('click',()=>{ pk=0; start2(0,'all'); });
+  document.getElementById('anim-one').addEventListener('click',()=>{
+    if(run){
+      if(raf){ cancelAnimationFrame(raf); raf=null; }
+      pk=cur+1;
+      if(pk<4) start2(pk,'one'); else{ cur=-1; run=null; draw2(); }
+    }else{ if(pk===4) pk=0; start2(pk,'one'); }
+  });
+}
+
+function initWalkthrough(){
+  const steps=[
+    {label:'Step 1: 複素数と点の対応を確かめる', formula:'z=a+bi \\;\\longleftrightarrow\\; \\text{点 }(a,\\,b) \\qquad \\text{実部 } a \\text{ が横、虚部 } b \\text{ が縦}'},
+    {label:'Step 2: 点 $\\mathrm{A}(-1+i)$ の実部と虚部を読む', formula:'-1+i=-1+1\\cdot i \\quad \\text{実部 } {-1},\\ \\text{虚部 } 1 \\quad \\text{より 点 } (-1,\\,1)'},
+    {label:'Step 3: 点 $\\mathrm{B}(2+3i)$ の実部と虚部を読む', formula:'2+3i \\quad \\text{実部 } 2,\\ \\text{虚部 } 3 \\quad \\text{より 点 } (2,\\,3)'},
+    {label:'Step 4: 点 $\\mathrm{C}(-2i)$ は実部が $0$ の数', formula:'-2i=0+(-2)i \\quad \\text{実部 } 0,\\ \\text{虚部 } {-2} \\quad \\text{より 点 } (0,\\,-2)'},
+    {label:'Step 5: 点 $\\mathrm{D}(-1)$ は虚部が $0$ の数', formula:'-1=-1+0i \\quad \\text{実部 } {-1},\\ \\text{虚部 } 0 \\quad \\text{より 点 } (-1,\\,0)'},
+    {label:'Step 6: 4 点を図に打つ（下の「問の 4 点を置いてみよう」で順に置けます）', formula:'\\mathrm{A}(-1,\\,1),\\ \\ \\mathrm{B}(2,\\,3),\\ \\ \\mathrm{C}(0,\\,-2)\\ \\text{は虚軸上},\\ \\ \\mathrm{D}(-1,\\,0)\\ \\text{は実軸上}'}
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'),cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'),nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  // the box is as tall as its tallest state, so the buttons below never move
+  function fixHeight(){
+    const keep=c; let h=0; box.style.minHeight='';
+    for(c=0;c<steps.length;c++){ render(); h=Math.max(h,box.offsetHeight); }
+    c=keep; render(); box.style.minHeight=h+'px';
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  fixHeight();
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fixHeight);
+  let rw=window.innerWidth; window.addEventListener('resize',()=>{ if(window.innerWidth!==rw){ rw=window.innerWidth; fixHeight(); } });
+}
+
+function init(){
+  document.querySelectorAll('[data-t]').forEach(nwSpan);
+  tex('z=a+bi \\quad\\longleftrightarrow\\quad \\text{点 }(a,\\,b)',document.getElementById('f-rule'),true);
+  tex('\\begin{gathered}\\text{4 点 } \\mathrm{A}(-1+i),\\ \\mathrm{B}(2+3i),\\ \\mathrm{C}(-2i),\\ \\mathrm{D}(-1) \\text{ を}\\\\ \\text{それぞれ複素数平面上に図示せよ。}\\end{gathered}',document.getElementById('f-problem'),true);
+  tex('\\begin{aligned} &\\mathrm{A}(-1+i)\\ \\text{は点 } (-1,\\,1), &&\\mathrm{B}(2+3i)\\ \\text{は点 } (2,\\,3), \\\\ &\\mathrm{C}(-2i)\\ \\text{は点 } (0,\\,-2), &&\\mathrm{D}(-1)\\ \\text{は点 } (-1,\\,0) \\end{aligned}',document.getElementById('result-box'),true);
+  document.getElementById('note-box').innerHTML=NW('実部や虚部が $0$ の数は、$0$ を補って $a+bi$ の形に書き直してから読みます。'+
+    '$-2i=0+(-2)i$ なので、$\\mathrm{C}$ を座標 $(-2,\\,0)$ の点としないように注意しましょう。');
+  initWalkthrough();
+  setupFree();
+  setupFour();
+  setZ(3,2);
+  draw2();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init(); else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);} });
+</script>
+</body>
+</html>

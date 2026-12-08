@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>高速道路網の最短経路</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container.still { touch-action: auto; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* only the circles around the vertices take the finger; elsewhere the page scrolls */
+  .svg-container > .drag-zone { position: absolute; touch-action: none; border-radius: 50%; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .live-calc > .ok { color: var(--c-green); font-weight: 600; }
+  .live-calc > .ng { color: var(--c-red); font-weight: 600; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .7rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .compare-table tr.cur > td { background: #eaf1ff; }
+  .compare-table td.best { color: var(--c-green); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.band { height: 12px; opacity: .3; background: var(--c-green); }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; width: 14px; height: 14px; }
+  .legend > span > b.ring { border-radius: 50%; width: 16px; height: 16px; background: transparent; border: 3px solid; }
+  .legend > span > b.dring { border-radius: 50%; width: 16px; height: 16px; background: transparent; border: 2px dashed; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>高速道路網の最短経路</h1>
+  <p class="subtitle">高速道路の道路網を重み付きグラフに表し、始点から終点までの経路をしらみつぶしに調べて、重みの合計が最小になる経路を見つけましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>経路案内のサービスは、現在地から目的地までの移動距離や移動時間がより短い経路を提案してくれます。このことを重み付きグラフで考えます。道路が分かれたり合流したりする地点を<b>頂点</b>、地点どうしを結ぶ道路を<b>辺</b>とし、道路の通過に必要な時間を辺の<b>重み</b>とします。グラフでは道路の曲がり方や長さは問題にせず、どの地点とどの地点が結ばれているかと重みだけを考えます。</p>
+  <p>経路の重みは、通った辺の重みの合計です。始点と終点を結ぶ経路のうち、重みが最小となるものを<b>最短経路</b>といいます。</p>
+  <div class="formula-box" id="f-rule"></div>
+
+  <h2>解く問題</h2>
+  <p>次の図は、ある都市圏の高速道路の接続の様子を表しています。各道路の数値は、通過に必要な時間です。</p>
+  <div class="svg-container still">
+    <svg id="fig-map" viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">グラフに表す</button>
+    <button class="tab" id="tab2">しらみつぶしに調べる</button>
+    <button class="tab" id="tab3">自分でたどる</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="u-row">
+    <label>グラフへの変形</label>
+    <input type="range" id="u-slider" min="0" max="1" step="0.05" value="0">
+    <span class="slider-val" id="u-value">0</span>
+  </div>
+  <div class="slider-row" id="k-row">
+    <label>経路の番号</label>
+    <input type="range" id="k-slider" min="1" max="13" step="1" value="1">
+    <span class="slider-val" id="k-value">1</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="btn-u"></button>
+    <button class="btn primary" id="btn-enum"></button>
+    <button class="btn primary" id="btn-drive"></button>
+    <button class="btn" id="btn-undo">1 本もどす</button>
+    <button class="btn" id="btn-reset">やり直す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="tbl"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+  <div class="svg-container still">
+    <svg id="fig-ans" viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="ans-legend"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// keep each formula together with the bracket before it and the punctuation after it
+function lab(s){return s.replace(/([（「(]*)\$([^$]+)\$([、。，,）」：・)]*)/g,(m,a,t,b)=>'<span style="white-space:nowrap">'+a+T(t)+b+'</span>');}
+
+const W=600,H=400,SEG=260,HOLD=650,DRV=700,DHOLD=300,HIT=42;
+const VP={1:[90,200],2:[205,85],3:[205,315],4:[395,85],5:[395,315],6:[510,200]};
+// where each vertex name sits, measured from the vertex
+const VL={1:[-50,0],2:[0,-36],3:[0,36],4:[0,-36],5:[0,36],6:[50,0]};
+// a, b, weight (time), curve control point of the road on the map (null = straight road), side of the weight number
+const ED=[[1,2,2,[95,95],[-1,-1]],[1,3,1,[95,305],[-1,1]],[2,3,4,null,[-1,0]],[2,4,8,null,[0,-1]],
+  [2,5,5,null,[-0.771,0.637]],[3,5,7,null,[0,1]],[4,5,2,null,[1,0]],[4,6,3,[505,95],[1,-1]],[5,6,6,[505,305],[1,1]]];
+const eid=(a,b)=>ED.findIndex(e=>(e[0]===a&&e[1]===b)||(e[0]===b&&e[1]===a));
+const nb=v=>ED.filter(e=>e[0]===v||e[1]===v).map(e=>e[0]===v?e[1]:e[0]).sort((x,y)=>x-y);
+const vn=v=>'v_{'+v+'}';
+const ename=k=>'v_{'+ED[k][0]+'}v_{'+ED[k][1]+'}';
+const ws=vs=>vs.slice(1).map((v,i)=>ED[eid(vs[i],v)][2]);
+const wsum=vs=>ws(vs).reduce((s,x)=>s+x,0);
+const pathTex=vs=>vs.map(vn).join('\\to ');
+function sumTex(vs){ const w=ws(vs); if(!w.length) return '0'; if(w.length===1) return String(w[0]); return w.join('+')+'='+wsum(vs); }
+
+// every path from v1 to v6 that never visits a vertex twice, in depth-first order (smaller vertex first)
+const PATHS=[];
+(function rec(p){ const v=p[p.length-1]; if(v===6){ PATHS.push(p); return; } nb(v).forEach(u=>{ if(!p.includes(u)) rec(p.concat(u)); }); })([1]);
+const MINW=Math.min(...PATHS.map(wsum)), SP=PATHS.find(p=>wsum(p)===MINW);
+
+let mode=1, uVal=0, kVal=1, bProg=null, cpath=[1], cPart=null, cMsg=null, anim=null, raf=null, calcKey=null, legKey=null, tblKey=null;
+
+const lerp=(a,b,t)=>a+(b-a)*t;
+const f2=v=>v.toFixed(2);
+function mixC(c0,c1,t){ return 'rgb('+c0.map((c,i)=>Math.round(lerp(c,c1[i],t))).join(',')+')'; }
+function geo(k,u){
+  const e=ED[k], A=VP[e[0]], B=VP[e[1]], M=[(A[0]+B[0])/2,(A[1]+B[1])/2];
+  const C=e[3]?[lerp(e[3][0],M[0],u),lerp(e[3][1],M[1],u)]:M;
+  return {A,B,C};
+}
+function qpt(g,t){ const s=1-t; return [s*s*g.A[0]+2*s*t*g.C[0]+t*t*g.B[0], s*s*g.A[1]+2*s*t*g.C[1]+t*t*g.B[1]]; }
+function arrow(P,Q){
+  const m=[(P[0]+Q[0])/2,(P[1]+Q[1])/2], L=Math.hypot(Q[0]-P[0],Q[1]-P[1])||1, ux=(Q[0]-P[0])/L, uy=(Q[1]-P[1])/L;
+  const p=(a,b)=>f2(m[0]+a*ux-b*uy)+','+f2(m[1]+a*uy+b*ux);
+  return '<polygon points="'+p(9,0)+' '+p(-6,7)+' '+p(-6,-7)+'" fill="#b85c10"/>';
+}
+function bld(x,y,o){
+  return '<g opacity="'+o+'"><rect x="'+x+'" y="'+(y+12)+'" width="16" height="34" fill="#d5dcea"/><rect x="'+(x+18)+'" y="'+y+'" width="14" height="46" fill="#c4cde0"/>'+
+    '<rect x="'+(x+34)+'" y="'+(y+20)+'" width="12" height="26" fill="#e2c9c9"/></g>';
+}
+function vLabel(v){
+  const x=VP[v][0]+VL[v][0], y=VP[v][1]+VL[v][1];
+  return '<foreignObject x="'+(x-17)+'" y="'+(y-14)+'" width="34" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:16px;color:#333;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff">'+T(vn(v))+'</div></foreignObject>';
+}
+
+// o: u (0 road map .. 1 graph), light (pale edges), band (vertex list), hl {vs,prog,part}, cur, cand, dot
+function scene(o){
+  const u=o.u, used=new Set();
+  let s='', dotS='';
+  if(u<1){ const op=(1-u).toFixed(3); s+=bld(232,240,op)+bld(318,108,op)+bld(450,22,op); }
+  if(o.band) o.band.slice(1).forEach((v,i)=>{ const A=VP[o.band[i]],B=VP[v];
+    s+='<line x1="'+A[0]+'" y1="'+A[1]+'" x2="'+B[0]+'" y2="'+B[1]+'" stroke="var(--c-green)" stroke-width="16" stroke-linecap="round" opacity="0.3"/>'; });
+  const rw=lerp(22,o.light?4:3.5,u), rc=o.light?mixC([167,175,185],[196,200,208],u):mixC([167,175,185],[102,102,102],u);
+  ED.forEach((e,k)=>{ const g=geo(k,u), d='M '+g.A.join(' ')+' Q '+g.C.map(f2).join(' ')+' '+g.B.join(' ');
+    if(u<1) s+='<path d="'+d+'" fill="none" stroke="#7d8794" stroke-width="'+f2(rw+4)+'" opacity="'+f2(1-u)+'"/>';
+    s+='<path d="'+d+'" fill="none" stroke="'+rc+'" stroke-width="'+f2(rw)+'" stroke-linecap="round"/>';
+    if(u<1) s+='<path d="'+d+'" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="9 8" opacity="'+f2(1-u)+'"/>'; });
+  if(o.hl){ const vs=o.hl.vs, n=Math.min(vs.length-1,Math.floor(o.hl.prog+1e-9));
+    for(let i=0;i<n;i++){ const P=VP[vs[i]],Q=VP[vs[i+1]]; used.add(eid(vs[i],vs[i+1]));
+      s+='<line x1="'+P[0]+'" y1="'+P[1]+'" x2="'+Q[0]+'" y2="'+Q[1]+'" stroke="var(--c-orange)" stroke-width="6" stroke-linecap="round"/>'+arrow(P,Q); }
+    const pt=o.hl.part;
+    if(pt){ const P=VP[pt.a],Q=VP[pt.b], X=[lerp(P[0],Q[0],pt.f),lerp(P[1],Q[1],pt.f)];
+      s+='<line x1="'+P[0]+'" y1="'+P[1]+'" x2="'+f2(X[0])+'" y2="'+f2(X[1])+'" stroke="var(--c-orange)" stroke-width="6" stroke-linecap="round"/>';
+      if(o.dot) dotS='<circle cx="'+f2(X[0])+'" cy="'+f2(X[1])+'" r="10" fill="var(--c-purple)" stroke="#fff" stroke-width="2.5"/>'; } }
+  [1,2,3,4,5,6].forEach(v=>{ const P=VP[v], bw=lerp(48,16,u), bh=lerp(28,16,u);
+    s+='<rect x="'+f2(P[0]-bw/2)+'" y="'+f2(P[1]-bh/2)+'" width="'+f2(bw)+'" height="'+f2(bh)+'" rx="'+f2(lerp(5,8,u))+'" fill="'+mixC([47,158,143],[51,51,51],u)+'" stroke="#fff" stroke-width="2"/>';
+    if(u<1) s+='<rect x="'+f2(P[0]-bw/2+6)+'" y="'+f2(P[1]-bh/2+4)+'" width="'+f2(bw-12)+'" height="6" fill="#1d3b38" opacity="'+f2(1-u)+'"/>'; });
+  if(o.cand) o.cand.forEach(v=>{ s+='<circle cx="'+VP[v][0]+'" cy="'+VP[v][1]+'" r="17" fill="none" stroke="var(--c-blue)" stroke-width="2.5" stroke-dasharray="5 4"/>'; });
+  s+=dotS;
+  if(o.cur) s+='<circle cx="'+VP[o.cur][0]+'" cy="'+VP[o.cur][1]+'" r="17" fill="none" stroke="var(--c-purple)" stroke-width="3.5"/>';
+  ED.forEach((e,k)=>{ const g=geo(k,u), m=qpt(g,0.5), d=lerp(26,o.light?25:18,u), n=e[4], L=Math.hypot(n[0],n[1]);
+    const on=used.has(k);
+    s+='<text x="'+f2(m[0]+n[0]/L*d)+'" y="'+f2(m[1]+n[1]/L*d+5.5)+'" text-anchor="middle" font-size="'+(on?17:15)+'" font-weight="700" fill="'+(on?'#b85c10':'#555')+'" paint-order="stroke" stroke="#fff" stroke-width="3.5">'+e[2]+'</text>'; });
+  [1,2,3,4,5,6].forEach(v=>{ s+=vLabel(v); });
+  return {s,used};
+}
+
+function legendHTML(items){ return items.map(x=>'<span>'+x[0]+'<span>'+x[1]+'</span></span>').join(''); }
+
+function draw(){
+  let sc, leg=[], calc='';
+  if(mode===1){
+    sc=scene({u:uVal});
+    if(uVal<1) leg.push(['<i style="background:#a7afb9;height:8px"></i>','道路（白い破線は中央線）'],['<b style="background:rgb(47,158,143)"></b>','道路の接続点']);
+    if(uVal>0) leg.push(['<i style="background:#666"></i>','辺'],['<b class="dot" style="background:#333"></b>','頂点']);
+    if(uVal===0) calc='<div>'+lab('いまは道路網の図です。接続点が $6$ か所、道路が $9$ 本あります。')+'</div>';
+    else if(uVal<1) calc='<div>'+lab('接続点を頂点に、道路を辺に置きかえています。道路の数値は辺の重みとして残ります。')+'</div>';
+    else calc='<div class="ok">'+lab('頂点 $6$ 個、辺 $9$ 本の重み付きグラフになりました。')+'</div><div>'+lab('頂点：$v_1,\\ v_2,\\ \\ldots,\\ v_6$　辺の重み：下の表')+'</div>';
+  }else if(mode===2){
+    const p=PATHS[kVal-1], len=p.length-1, prog=bProg===null?len:bProg, done=Math.floor(prog+1e-9);
+    const part=done<len&&prog>done?{a:p[done],b:p[done+1],f:prog-done}:null;
+    // only paths whose total is already known count toward the minimum
+    const fin=finCount(), seen=PATHS.slice(0,fin), mn=fin?Math.min(...seen.map(wsum)):null, bi=fin?seen.findIndex(q=>wsum(q)===mn):-1;
+    sc=scene({u:1,light:true,band:fin?seen[bi]:null,hl:{vs:p,prog,part}});
+    if(fin) leg.push(['<i class="band"></i>',fin===1?'いまの最小の経路（合計が出た 1 本目）':'1 本目から '+fin+' 本目までで重みが最小の経路']);
+    leg.push(['<i style="background:var(--c-orange)"></i>',kVal+' 本目の経路（三角は進む向き）'],['<i style="background:#c4c8d0"></i>','そのほかの辺']);
+    calc+='<div>'+lab(kVal+' 本目の経路：$'+pathTex(p)+'$')+'</div>';
+    calc+=done<len?'<div>'+lab('たどった辺の重み：$'+sumTex(p.slice(0,done+1))+'$')+'</div>':'<div>'+lab('重みの合計：$'+sumTex(p)+'$')+'</div>';
+    if(fin===1) calc+='<div>'+lab('合計が出たのはまだ $1$ 本目だけなので、いまの最小は $'+mn+'$ です。')+'</div>';
+    else if(fin>1) calc+='<div'+(fin===PATHS.length?' class="ok"':'')+'>'+lab((fin===PATHS.length?'$13$ 本すべてを調べると':'1 本目から '+fin+' 本目までで')+'、重みの合計の最小値は $'+mn+'$（'+(bi+1)+' 本目）')+'</div>';
+  }else{
+    const last=cpath[cpath.length-1], cand=last===6||anim?[]:nb(last).filter(v=>!cpath.includes(v));
+    sc=scene({u:1,light:true,hl:{vs:cpath,prog:cpath.length-1,part:cPart},cur:cPart?null:last,cand,dot:true});
+    if(cpath.length>1||cPart) leg.push(['<i style="background:var(--c-orange)"></i>','たどった辺（三角は進んだ向き）']);
+    leg.push(['<i style="background:#c4c8d0"></i>','まだ通っていない辺']);
+    if(cPart) leg.push(['<b class="dot" style="background:var(--c-purple)"></b>','いま走っている位置']);
+    else leg.push(['<b class="ring" style="border-color:var(--c-purple)"></b>','いまいる頂点']);
+    if(cand.length) leg.push(['<b class="dring" style="border-color:var(--c-blue)"></b>','次に進める頂点']);
+    calc+='<div>'+lab('いまの経路：$'+pathTex(cpath)+'$')+'</div><div>'+lab('重みの合計：$'+sumTex(cpath)+'$')+'</div>';
+    if(cPart) calc+='<div>'+lab('重みの合計が最小の経路を、点が $'+vn(cPart.a)+'$ から $'+vn(cPart.b)+'$ へ走っています。')+'</div>';
+    else if(last===6){ const w=wsum(cpath);
+      calc+=w===MINW?'<div class="ok">'+lab('$v_6$ に着きました。重みの合計 $'+w+'$ は最小です（最短経路）。')+'</div>'
+        :'<div class="ng">'+lab('$v_6$ に着きました。重みの合計 $'+w+'$ は、最小の $'+MINW+'$ より $'+(w-MINW)+'$ 大きくなっています。')+'</div>'; }
+    else if(!cand.length) calc+='<div class="ng">'+lab('$'+vn(last)+'$ からは、まだ通っていない頂点へ進めません。「1 本もどす」で経路を変えましょう。')+'</div>';
+    else calc+='<div>'+lab('次に進める頂点：$'+cand.map(vn).join(',\\ ')+'$')+'</div>';
+    if(cMsg) calc+='<div class="ng">'+lab(cMsg)+'</div>';
+  }
+  document.getElementById('graph').innerHTML=sc.s;
+  const lk=legendHTML(leg); if(lk!==legKey){ legKey=lk; document.getElementById('legend').innerHTML=lk; }
+  if(calc!==calcKey){ calcKey=calc; document.getElementById('live-calc').innerHTML=calc; }
+  updateTable(sc.used);
+  syncButtons();
+}
+
+// number of paths drawn to the end (the k-th one counts only after it is fully traced)
+function finCount(){ return bProg===null||bProg>=PATHS[kVal-1].length-1?kVal:kVal-1; }
+
+function updateTable(used){
+  let h='';
+  if(mode===2){
+    const fin=finCount(), mn=fin?Math.min(...PATHS.slice(0,fin).map(wsum)):null, key='2|'+kVal+'|'+fin;
+    if(key===tblKey) return; tblKey=key;
+    h='<tr><th class="rowhead">番号</th><th class="rowhead">経路</th><th class="rowhead">重みの合計</th></tr>';
+    PATHS.forEach((p,i)=>{ const shown=i<fin;
+      h+='<tr'+(i===kVal-1?' class="cur"':'')+'><td>'+(i+1)+'</td><td>'+T(pathTex(p))+'</td><td'+(shown&&wsum(p)===mn?' class="best"':'')+'>'+(shown?T(ws(p).join('+')+'='+wsum(p)):'')+'</td></tr>'; });
+  }else{
+    const key=mode+'|'+[...used].join();
+    if(key===tblKey) return; tblKey=key;
+    h='<tr><th class="rowhead">辺</th>'+ED.map((e,k)=>'<td'+(used.has(k)?' class="mark"':'')+'>'+T(ename(k))+'</td>').join('')+'</tr>'+
+      '<tr><th class="rowhead">重み</th>'+ED.map((e,k)=>'<td'+(used.has(k)?' class="mark"':'')+'>'+e[2]+'</td>').join('')+'</tr>';
+  }
+  document.getElementById('tbl').innerHTML=h;
+}
+
+function syncButtons(){
+  const set=(id,t)=>{ const b=document.getElementById(id); if(b.textContent!==t) b.textContent=t; };
+  // the label tells what a tap does: reverse while animating, otherwise go to the far end
+  const goingTo=anim&&anim.type==='u'?1-anim.to:(uVal>=1?0:1);
+  set('btn-u',goingTo===1?'グラフに表す':'道路網にもどす');
+  set('btn-enum',anim&&anim.type==='enum'?'止める':'1 本目から順に調べる');
+  set('btn-drive',anim&&anim.type==='drive'?'止める':'最短経路をたどる');
+  document.getElementById('btn-undo').disabled=cpath.length<2&&!cPart;
+  document.getElementById('btn-reset').disabled=cpath.length<2&&!cPart;
+}
+
+function setU(v){ uVal=Math.round(Math.max(0,Math.min(1,v))*1000)/1000; const sv=Math.round(uVal*20)/20;
+  document.getElementById('u-slider').value=sv; document.getElementById('u-value').textContent=sv.toFixed(2).replace(/\.?0+$/,'')||'0'; }
+function setK(k){ kVal=Math.max(1,Math.min(PATHS.length,Math.round(k))); document.getElementById('k-slider').value=kVal; document.getElementById('k-value').textContent=kVal; }
+
+function stopAll(){
+  if(raf){ cancelAnimationFrame(raf); raf=null; }
+  if(anim&&anim.type==='enum') bProg=null;
+  if(anim&&anim.type==='u') setU(Math.round(uVal*20)/20);
+  cPart=null; anim=null;
+}
+function frame(){
+  const now=performance.now(), el=now-anim.t0;
+  if(anim.type==='u'){
+    const pr=Math.min(el/anim.dur,1), e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    setU(anim.from+(anim.to-anim.from)*e);
+    if(pr>=1) anim=null;
+  }else if(anim.type==='enum'){
+    const len=PATHS[kVal-1].length-1;
+    if(anim.phase==='draw'){ bProg=Math.min(el/SEG,len); if(bProg>=len){ anim.phase='hold'; anim.t0=now; } }
+    else if(el>=HOLD){ if(kVal<PATHS.length){ setK(kVal+1); bProg=0; anim.phase='draw'; anim.t0=now; } else { bProg=null; anim=null; } }
+  }else{
+    if(anim.phase==='move'){ const f=Math.min(el/DRV,1), e=f<0.5?2*f*f:1-Math.pow(-2*f+2,2)/2;
+      cPart={a:SP[anim.i],b:SP[anim.i+1],f:e};
+      if(f>=1){ cpath.push(SP[anim.i+1]); cPart=null; anim.phase='hold'; anim.t0=now; } }
+    else if(el>=DHOLD){ anim.i++; if(anim.i>=SP.length-1) anim=null; else { anim.phase='move'; anim.t0=now; } }
+  }
+  raf=anim?requestAnimationFrame(frame):null;
+  draw();
+}
+function startAnim(a){ a.t0=performance.now(); anim=a; raf=requestAnimationFrame(frame); draw(); }
+
+const DESC={
+  1:'ボタンかスライダーで、上の道路網の図を重み付きグラフに変えていきます。道路の接続点が頂点 $v_1, \\ldots, v_6$ に、道路が辺に、道路の数値（通過に必要な時間）が辺の重みになります。グラフでは道路の曲がり方や長さは問題にしないので、辺はまっすぐな線分でかいています。',
+  2:'$v_1$ から $v_6$ まで、同じ頂点を 2 回通らない経路は全部で $13$ 本あります。$v_1$ の次に $v_2$ へ進むもの（1〜6 本目）、$v_3$ へ進むもの（7〜13 本目）の順に番号を付けました。スライダーで番号を選ぶか「1 本目から順に調べる」をタップすると、経路をたどって重みの合計を表に書き入れます。',
+  3:'$v_1$ を出発して、自分で $v_6$ までの経路を作ってみましょう。たどった辺の重みが足されていきます。「最短経路をたどる」をタップすると、重みの合計が最小の経路を点が走ります。'
+};
+function applyMode(){
+  stopAll(); calcKey=legKey=tblKey=null; cMsg=null;
+  [1,2,3].forEach(i=>document.getElementById('tab'+i).classList.toggle('active',i===mode));
+  document.getElementById('mode-desc').innerHTML=lab(DESC[mode]);
+  document.getElementById('u-row').style.display=mode===1?'':'none';
+  document.getElementById('k-row').style.display=mode===2?'':'none';
+  document.getElementById('btn-u').style.display=mode===1?'':'none';
+  document.getElementById('btn-enum').style.display=mode===2?'':'none';
+  ['btn-drive','btn-undo','btn-reset'].forEach(id=>document.getElementById(id).style.display=mode===3?'':'none');
+  const hint=document.getElementById('drag-hint');
+  hint.style.display=mode===3?'':'none';
+  hint.innerHTML=mode===3?lab('いまいる頂点と辺で結ばれた頂点をタップするか、頂点から頂点へ指でなぞると経路がのびます。経路の途中の頂点をタップすると、そこまでもどります。頂点のまわり以外に指を置けば、図の上でも画面を縦にスクロールできます。'):'';
+  document.querySelectorAll('#svg-wrap > .drag-zone').forEach(z=>{ z.style.display=mode===3?'':'none'; });
+  if(mode===1) setU(0);
+  if(mode===2){ setK(1); bProg=null; }
+  if(mode===3) cpath=[1];
+  draw();
+}
+
+function tapVertex(v){
+  if(anim) stopAll();
+  const last=cpath[cpath.length-1], idx=cpath.indexOf(v);
+  cMsg=null;
+  if(v===last) cMsg='$'+vn(v)+'$ はいまいる頂点です。'+(v===6?'ほかの経路を試すときは、経路の途中の頂点をタップしてもどりましょう。':'辺で結ばれたとなりの頂点をタップしましょう。');
+  else if(idx>=0) cpath=cpath.slice(0,idx+1);
+  else if(last===6) cMsg='$v_6$ に着いています。経路を変えるときは、経路の途中の頂点をタップしてもどりましょう。';
+  else if(eid(last,v)>=0) cpath.push(v);
+  else cMsg='$'+vn(last)+'$ と $'+vn(v)+'$ は辺で結ばれていません。';
+  draw();
+}
+
+function setupControls(){
+  [1,2,3].forEach(i=>document.getElementById('tab'+i).addEventListener('click',()=>{ mode=i; applyMode(); }));
+  const us=document.getElementById('u-slider'), ks=document.getElementById('k-slider');
+  us.addEventListener('input',()=>{ const v=parseFloat(us.value); stopAll(); setU(v); draw(); });
+  ks.addEventListener('input',()=>{ const v=parseInt(ks.value,10); stopAll(); setK(v); bProg=null; draw(); });
+  document.getElementById('btn-u').addEventListener('click',()=>{
+    const to=anim&&anim.type==='u'?1-anim.to:(uVal>=1?0:1);
+    if(raf){ cancelAnimationFrame(raf); raf=null; } anim=null;
+    startAnim({type:'u',from:uVal,to,dur:Math.max(900,2600*Math.abs(to-uVal))});
+  });
+  document.getElementById('btn-enum').addEventListener('click',()=>{
+    if(anim){ stopAll(); draw(); return; }
+    setK(1); bProg=0; startAnim({type:'enum',phase:'draw'});
+  });
+  document.getElementById('btn-drive').addEventListener('click',()=>{
+    if(anim){ stopAll(); draw(); return; }
+    cpath=[1]; cMsg=null; startAnim({type:'drive',phase:'move',i:0});
+  });
+  document.getElementById('btn-undo').addEventListener('click',()=>{ stopAll(); cMsg=null; if(cpath.length>1) cpath.pop(); draw(); });
+  document.getElementById('btn-reset').addEventListener('click',()=>{ stopAll(); cMsg=null; cpath=[1]; draw(); });
+}
+
+function setupTap(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let lastTouch=0, dragging=false;
+  // a circle of radius HIT around each vertex, the same reach as the tap test below
+  [1,2,3,4,5,6].forEach(v=>{ const z=document.createElement('div'); z.className='drag-zone'; z.setAttribute('aria-hidden','true');
+    z.style.left=((VP[v][0]-HIT)/W*100)+'%'; z.style.top=((VP[v][1]-HIT)/H*100)+'%'; z.style.width=(2*HIT/W*100)+'%'; z.style.height=(2*HIT/H*100)+'%';
+    wrap.appendChild(z); });
+  function near(cx,cy,lim){
+    const r=svg.getBoundingClientRect(), x=(cx-r.left)/r.width*W, y=(cy-r.top)/r.height*H;
+    let best=-1, bd=lim;
+    [1,2,3,4,5,6].forEach(v=>{ const d=Math.hypot(VP[v][0]-x,VP[v][1]-y); if(d<bd){ bd=d; best=v; } });
+    return best;
+  }
+  function tapAt(cx,cy){ if(mode!==3) return; const v=near(cx,cy,HIT); if(v>0){ dragging=true; tapVertex(v); } }
+  // sliding the finger onto a neighbouring vertex extends the path
+  function moveAt(cx,cy){
+    if(!dragging||mode!==3) return;
+    const v=near(cx,cy,30), last=cpath[cpath.length-1];
+    if(v>0&&last!==6&&!cpath.includes(v)&&eid(last,v)>=0){ cpath.push(v); cMsg=null; draw(); }
+  }
+  const endDrag=()=>{ dragging=false; };
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; tapAt(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveAt(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); const t=e.touches[0]; tapAt(t.clientX,t.clientY); },{passive:true});
+  wrap.addEventListener('touchmove',e=>{ if(dragging){ e.preventDefault(); const t=e.touches[0]; moveAt(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',()=>{ lastTouch=Date.now(); endDrag(); });
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); endDrag(); });
+}
+
+function initWalkthrough(){
+  const rows=list=>'\\begin{aligned}'+list.map(p=>'&'+pathTex(p)+'&&'+sumTex(p)).join('\\\\ ')+'\\end{aligned}';
+  const tbl='\\begin{array}{c|ccccccccc}\\text{辺}&'+ED.map((e,k)=>ename(k)).join('&')+'\\\\ \\hline \\text{重み}&'+ED.map(e=>e[2]).join('&')+'\\end{array}';
+  const steps=[
+    {label:'Step 1: (1) 道路の接続点を頂点に、道路を辺にする',
+     formula:'\\text{頂点は }v_1,\\ v_2,\\ \\ldots,\\ v_6\\text{ の }6\\text{ 個、辺は道路の }9\\text{ 本}'},
+    {label:'Step 2: (1) 通過に必要な時間を辺の重みにする',
+     formula:tbl},
+    {label:'Step 3: (2) 同じ頂点を 2 回通る経路は調べなくてよい',
+     formula:'\\begin{aligned}&v_1\\to v_2\\to v_3\\to v_2\\to v_5\\to v_4\\to v_6\\quad 2+4+4+5+2+3=20\\\\ &\\text{回り道 }v_2\\to v_3\\to v_2\\ (4+4=8)\\text{ を省くと重みは小さくなる}\\end{aligned}'},
+    {label:'Step 4: (2) $v_1 \\to v_2$ で始まる経路（6 本）の重みの合計',
+     formula:rows(PATHS.filter(p=>p[1]===2))},
+    {label:'Step 5: (2) $v_1 \\to v_3$ で始まる経路（7 本）の重みの合計',
+     formula:rows(PATHS.filter(p=>p[1]===3))},
+    {label:'Step 6: (2) 13 本の重みの合計をくらべる',
+     formula:'\\begin{aligned}&\\text{最小は }'+MINW+'\\text{ で、経路 }'+pathTex(SP)+'\\text{ だけ}\\\\ &\\text{その次に小さいのは }13\\ (3\\text{ 本})\\end{aligned}'},
+    {label:'Step 7: 図で確かめる（「しらみつぶしに調べる」「自分でたどる」のタブ）',
+     formula:'\\text{重みの合計が最小となる経路は }'+pathTex(SP)+',\\quad '+sumTex(SP)}
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter'), pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+'</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html; cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function init(){
+  tex('\\begin{gathered}\\text{経路の重み}=\\text{通った辺の重みの合計}\\\\[4pt] \\text{例：経路 }v_1\\to v_3\\to v_5\\text{ の重みは }1+7=8\\end{gathered}',document.getElementById('f-rule'),true);
+  tex('\\begin{aligned}&(1)\\ \\text{上の高速道路の様子を、グラフに表せ。}\\\\[4pt] &(2)\\ \\text{始点 }v_1\\text{ と終点 }v_6\\text{ を結ぶ経路のうち、通る辺の重みの合計が}\\\\ &\\quad\\ \\ \\text{最小となるものを考え、その重みの合計を求めよ。}\\end{aligned}',document.getElementById('f-problem'),true);
+  tex('\\begin{gathered}(1)\\ \\text{接続点を頂点 }v_1,\\ \\ldots,\\ v_6\\text{、道路を辺とし、時間を重みとした下の図のグラフ}\\\\[8pt] (2)\\ \\text{経路 }'+pathTex(SP)+'\\text{ のとき最小で、重みの合計は }'+sumTex(SP)+'\\end{gathered}',document.getElementById('result-box'),true);
+  document.getElementById('fig-map').innerHTML=scene({u:0}).s;
+  document.getElementById('fig-ans').innerHTML=scene({u:1,band:SP}).s;
+  document.getElementById('ans-legend').innerHTML=legendHTML([['<b class="dot" style="background:#333"></b>','頂点'],['<i style="background:#666"></i>','辺（数値は重み）'],['<i class="band"></i>','重みの合計が最小の経路']]);
+  document.getElementById('note-box').innerHTML=lab('この道路網では、同じ頂点を 2 回通らない経路が $13$ 本しかないので、すべてを調べて最小を見つけられました。頂点や辺の数が多くなると経路の本数は急に増え、しらみつぶしに調べるのは大変になります。そのため、最短経路を手際よく見つける手順（アルゴリズム）が考えられています。');
+  initWalkthrough(); setupControls(); setupTap();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

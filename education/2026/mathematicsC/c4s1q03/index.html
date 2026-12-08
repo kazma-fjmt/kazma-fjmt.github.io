@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>路線図をグラフに表す</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* figures without dragging keep normal page scrolling */
+  .svg-container.still { touch-action: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .live-calc > .ok { color: var(--c-green); font-weight: 600; }
+  .live-calc > .ng { color: var(--c-red); font-weight: 600; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .6rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  /* the figure scrolls vertically; only the circles around the vertices take the drag */
+  #svg-wrap { touch-action: pan-y; }
+  #svg-wrap > .grab { position: absolute; touch-action: none; border-radius: 50%; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.hl { height: 12px; opacity: .35; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; background: #333; }
+  .legend > span > b.box { width: 16px; height: 16px; border: 2px solid #555; background: #fff; border-radius: 4px; }
+  .legend > span > b.ring { border-radius: 50%; width: 14px; height: 14px; border: 2.5px solid var(--c-red); background: transparent; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>路線図をグラフに表す</h1>
+  <p class="subtitle">地下鉄の駅を頂点、となり合う駅を結ぶ区間を辺とするグラフを作り、頂点の位置を動かして、辺が交差しないようにかき直しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>グラフは、頂点と、頂点どうしを結ぶ辺でできています。辺は両端の頂点が結ばれていることだけを表すので、辺の形や長さ、頂点の位置は問題としません。どの頂点とどの頂点が辺で結ばれているかが同じなら、頂点を動かしてかき直しても同じグラフです。</p>
+  <p>路線図をグラフに表すには、次のように置きかえます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>路線図では、駅でない所で線路が交わっていても、そこで乗りかえることはできません。グラフで辺が頂点でない所で交差していると、そこに頂点があるように見えてまぎらわしいので、頂点の位置を工夫して交差しないようにかきます。</p>
+
+  <h2>解く問題</h2>
+  <p>ある市の地下鉄の路線図は、次のようになっています（緑・橙・青の 3 つの路線があります）。</p>
+  <div class="svg-container still">
+    <svg id="map" viewBox="0 0 600 380" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc"></p>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="btn-graph"></button>
+    <button class="btn" id="btn-untangle"></button>
+    <button class="btn" id="btn-count">辺を順に数える</button>
+  </div>
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 380" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="grab"></div><div class="grab"></div><div class="grab"></div><div class="grab"></div><div class="grab"></div><div class="grab"></div><div class="grab"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="deg-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+  <p id="ans-desc"></p>
+  <div class="svg-container still">
+    <svg id="answer" viewBox="0 0 600 380" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NW(h){return '<span style="white-space:nowrap">'+h+'</span>';}
+// $...$ to KaTeX, kept on one line with the bracket before it and the punctuation after it
+function lab(s){
+  const a=s.split('$'); let out='';
+  for(let i=0;i<a.length;i++){
+    if(i%2===0){ out+=a[i]; continue; }
+    const m=out.match(/[（「]+$/), pre=m?m[0]:''; if(pre) out=out.slice(0,-pre.length);
+    const n=(a[i+1]||'').match(/^[、。，．）」：,.]+/), post=n?n[0]:''; if(post) a[i+1]=a[i+1].slice(post.length);
+    out+=NW(pre+T(a[i])+post); }
+  return out; }
+
+const W=600,H=380,K=40,STEP=600,GRAB=34;
+const NAMES=['M','N','O','P','Q','R','S'];
+const COL={g:'var(--c-green)',o:'var(--c-orange)',b:'var(--c-blue)'};
+// station positions on the route map, and an arrangement with no crossing edges
+const MAP={M:[100,150],N:[100,250],O:[310,250],P:[500,250],Q:[430,80],R:[245,150],S:[380,315]};
+const LAY={M:[100,130],N:[100,310],O:[310,330],P:[510,300],Q:[470,80],R:[250,130],S:[390,215]};
+// each edge: endpoints, route colour, the track it follows on the map, and its side bulge (two edges join R and S)
+const EDGES=[
+  {a:'M',b:'N',c:'g',name:'MN',track:[[100,150],[100,250]],bend:0},
+  {a:'N',b:'O',c:'g',name:'NO',track:[[100,250],[310,250]],bend:0},
+  {a:'O',b:'P',c:'g',name:'OP',track:[[310,250],[500,250]],bend:0},
+  {a:'M',b:'R',c:'o',name:'MR',track:[[100,150],[245,150]],bend:0},
+  {a:'R',b:'S',c:'o',name:'RS',tag:'橙',track:[[245,150],[380,150],[380,315]],bend:-1},
+  {a:'R',b:'Q',c:'b',name:'RQ',track:[[245,150],[245,80],[430,80]],bend:0},
+  {a:'Q',b:'P',c:'b',name:'QP',track:[[430,80],[500,80],[500,250]],bend:0},
+  {a:'P',b:'S',c:'b',name:'PS',track:[[500,250],[500,315],[380,315]],bend:0},
+  {a:'R',b:'S',c:'b',name:'RS',tag:'青',track:[[245,150],[245,315],[380,315]],bend:1}
+];
+// faded line ends that continue off the map
+const STUBS=[['g',[100,150],[100,95]],['o',[100,150],[40,150]],['g',[500,250],[560,250]],['o',[380,315],[380,362]]];
+
+let uVal=0, pos=copyPos(MAP), geo=null, dragV=null, cnt=null, cntK=0, legKey='', calcKey='', btnKey='';
+
+function copyPos(p){ const o={}; NAMES.forEach(n=>{ o[n]=[p[n][0],p[n][1]]; }); return o; }
+const f2=v=>v.toFixed(2);
+const ease=p=>p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+
+function sampleTrack(tr){
+  const L=[0]; for(let i=1;i<tr.length;i++) L.push(L[i-1]+Math.hypot(tr[i][0]-tr[i-1][0],tr[i][1]-tr[i-1][1]));
+  const out=[]; let j=1;
+  for(let k=0;k<K;k++){ const s=L[L.length-1]*k/(K-1);
+    while(j<tr.length-1&&L[j]<s) j++;
+    const seg=L[j]-L[j-1], t=seg>0?(s-L[j-1])/seg:0; out.push(lerp(tr[j-1],tr[j],Math.min(1,Math.max(0,t)))); }
+  return out; }
+// control point of the edge drawn as a graph (straight, or bowed to one side)
+function ctrl(e,P){ const A=P[e.a],B=P[e.b],m=lerp(A,B,0.5);
+  if(!e.bend) return m;
+  const dx=B[0]-A[0],dy=B[1]-A[1],len=Math.hypot(dx,dy); if(len<1) return m;
+  const b=0.5*len*e.bend; return [m[0]-dy/len*b,m[1]+dx/len*b]; }
+function sampleCurve(e,P){ const A=P[e.a],B=P[e.b],C=ctrl(e,P),out=[];
+  for(let k=0;k<K;k++){ const t=k/(K-1),s=1-t; out.push([s*s*A[0]+2*s*t*C[0]+t*t*B[0], s*s*A[1]+2*s*t*C[1]+t*t*B[1]]); }
+  return out; }
+EDGES.forEach(e=>{ e.mapPts=sampleTrack(e.track); });
+
+// vertex positions and edge polylines for morph amount u (0: route map, 1: graph) and graph positions P
+function shape(u,P){
+  const V={}; NAMES.forEach(n=>{ V[n]=lerp(MAP[n],P[n],u); });
+  const S=EDGES.map(e=>{ const g=sampleCurve(e,P); return e.mapPts.map((m,k)=>lerp(m,g[k],u)); });
+  return {V,S}; }
+
+function segX(p,q,r,s){
+  const d=(q[0]-p[0])*(s[1]-r[1])-(q[1]-p[1])*(s[0]-r[0]); if(Math.abs(d)<1e-9) return null;
+  const t=((r[0]-p[0])*(s[1]-r[1])-(r[1]-p[1])*(s[0]-r[0]))/d, w=((r[0]-p[0])*(q[1]-p[1])-(r[1]-p[1])*(q[0]-p[0]))/d;
+  return (t>=0&&t<=1&&w>=0&&w<=1)?[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]:null; }
+// points where two edges meet away from the stations (vertices)
+function crossings(sh){
+  const out=[];
+  for(let i=0;i<EDGES.length;i++) for(let j=i+1;j<EDGES.length;j++){
+    const A=sh.S[i],B=sh.S[j],ends=[EDGES[i].a,EDGES[i].b].filter(v=>v===EDGES[j].a||v===EDGES[j].b).map(v=>sh.V[v]);
+    for(let k=0;k<K-1;k++) for(let l=0;l<K-1;l++){
+      const x=segX(A[k],A[k+1],B[l],B[l+1]); if(!x) continue;
+      if(ends.some(v=>Math.hypot(v[0]-x[0],v[1]-x[1])<10)) continue;
+      if(out.some(o=>Math.hypot(o[0]-x[0],o[1]-x[1])<4)) continue;
+      out.push(x); } }
+  return out; }
+
+// direction for a vertex name: away from the edges that leave it, then away from other lines
+function labelDir(n,sh,P){
+  const v=sh.V[n],dirs=[];
+  EDGES.forEach(e=>{ if(e.a!==n&&e.b!==n) return; const o=e.a===n?P[e.b]:P[e.a],c=e.bend?ctrl(e,P):o;
+    const pa=e.a===n?P[e.a]:P[e.b]; dirs.push(Math.atan2(c[1]-pa[1],c[0]-pa[0])); });
+  let best=-Math.PI/2,bs=-1e9;
+  for(let k=0;k<24;k++){ const a=-Math.PI/2+k*Math.PI/12;
+    let g=Math.PI; dirs.forEach(d=>{ let df=Math.abs(a-d)%(2*Math.PI); if(df>Math.PI) df=2*Math.PI-df; g=Math.min(g,df); });
+    const L=[v[0]+21*Math.cos(a),v[1]+21*Math.sin(a)];
+    let dm=40; sh.S.forEach((pts,i)=>{ const e=EDGES[i]; if(e.a===n||e.b===n) return; pts.forEach(p=>{ dm=Math.min(dm,Math.hypot(p[0]-L[0],p[1]-L[1])); }); });
+    NAMES.forEach(m=>{ if(m!==n) dm=Math.min(dm,Math.hypot(sh.V[m][0]-L[0],sh.V[m][1]-L[1])-6); });
+    const out=(L[0]<14||L[0]>W-14||L[1]<14||L[1]>H-14)?40:0;
+    const sc=Math.min(g,1.2)*40+Math.min(dm,30)-out;
+    if(sc>bs+1e-6){ bs=sc; best=a; } }
+  return best; }
+
+function polyD(pts){ return pts.map((p,k)=>(k?'L':'M')+f2(p[0])+' '+f2(p[1])).join(' '); }
+function svgOf(u,P,opt){
+  opt=opt||{}; const sh=shape(u,P), cr=opt.cross?crossings(sh):[];
+  let s='';
+  if(u<1) STUBS.forEach(t=>{ s+='<line x1="'+t[1][0]+'" y1="'+t[1][1]+'" x2="'+t[2][0]+'" y2="'+t[2][1]+'" stroke="'+COL[t[0]]+'" stroke-width="9" stroke-linecap="round" opacity="'+f2(0.3*(1-u))+'"/>'; });
+  const sw=9-5.5*u, hl=opt.hl||new Set();
+  sh.S.forEach((pts,i)=>{ if(hl.has(i)) s+='<path d="'+polyD(pts)+'" fill="none" stroke="var(--c-purple)" stroke-width="'+f2(sw+14)+'" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>'; });
+  sh.S.forEach((pts,i)=>{ s+='<path d="'+polyD(pts)+'" fill="none" stroke="'+COL[EDGES[i].c]+'" stroke-width="'+f2(sw)+'" stroke-linecap="round" stroke-linejoin="round"/>'; });
+  cr.forEach(c=>{ s+='<circle cx="'+f2(c[0])+'" cy="'+f2(c[1])+'" r="11" fill="none" stroke="var(--c-red)" stroke-width="3"/>'+
+    '<circle cx="'+f2(c[0])+'" cy="'+f2(c[1])+'" r="11" fill="none" stroke="var(--c-red)" stroke-width="2"><animate attributeName="r" values="11;19;11" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.8;0;0.8" dur="1.4s" repeatCount="indefinite"/></circle>'; });
+  const bx=30-16*u;
+  NAMES.forEach(n=>{ const v=sh.V[n];
+    if(u<1) s+='<rect x="'+f2(v[0]-bx/2)+'" y="'+f2(v[1]-bx/2)+'" width="'+f2(bx)+'" height="'+f2(bx)+'" rx="7" fill="#fff" stroke="#555" stroke-width="2.5" opacity="'+f2(1-u)+'"/>';
+    if(u>0) s+='<circle cx="'+f2(v[0])+'" cy="'+f2(v[1])+'" r="7" fill="#333" opacity="'+f2(u)+'"/>';
+    if(dragV===n) s+='<circle cx="'+f2(v[0])+'" cy="'+f2(v[1])+'" r="16" fill="none" stroke="var(--c-purple)" stroke-width="2.5"/>'; });
+  NAMES.forEach(n=>{ const v=sh.V[n], a=labelDir(n,sh,P), d=21*u;
+    let x=v[0]+d*Math.cos(a), y=v[1]+d*Math.sin(a); x=Math.max(13,Math.min(W-13,x)); y=Math.max(13,Math.min(H-13,y));
+    s+='<foreignObject x="'+f2(x-13)+'" y="'+f2(y-13)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:#333;text-shadow:0 0 3px #fff,0 0 3px #fff">'+T('\\mathrm{'+n+'}')+'</div></foreignObject>'; });
+  return {svg:s,cr}; }
+
+function atPos(Q){ return NAMES.every(n=>Math.hypot(pos[n][0]-Q[n][0],pos[n][1]-Q[n][1])<0.5); }
+
+// ---------- animations ----------
+function stopGeo(){ if(geo){ cancelAnimationFrame(geo.id); geo=null; } }
+function runGeo(kind,u1,P1){
+  const g={kind,u0:uVal,u1,p0:copyPos(pos),p1:copyPos(P1),t0:null,to:kind==='G'?u1:(P1===LAY?'lay':'map')};
+  stopGeo(); geo=g;
+  const du=Math.abs(u1-uVal)>1e-9?1600*Math.abs(u1-uVal)+200:0;
+  const moving=!atPos(P1), dp=moving?2600:0;
+  function frame(ts){
+    if(geo!==g) return;
+    if(g.t0===null) g.t0=ts;
+    const t=ts-g.t0;
+    const a=du?Math.min(1,t/du):1, b=dp?Math.min(1,Math.max(0,(t-du)/dp)):1;
+    uVal=g.u0+(g.u1-g.u0)*ease(a);
+    NAMES.forEach(n=>{ pos[n]=lerp(g.p0[n],g.p1[n],ease(b)); });
+    if(a>=1&&b>=1){ uVal=g.u1; pos=copyPos(g.p1); geo=null; } else g.id=requestAnimationFrame(frame);
+    draw(); }
+  g.id=requestAnimationFrame(frame); draw(); }
+function tapGraph(){
+  const to=(geo&&geo.kind==='G')?1-geo.to:(uVal>=0.5?0:1);
+  runGeo('G',to,pos); }
+function tapUntangle(){
+  let toLay=!(uVal===1&&atPos(LAY));
+  if(geo&&geo.kind==='U') toLay=geo.to!=='lay';
+  runGeo('U',1,toLay?LAY:MAP); }
+function stopCount(){ if(cnt){ cancelAnimationFrame(cnt.id); cnt=null; } }
+function tapCount(){
+  stopCount(); cntK=1; const c={last:performance.now()}; cnt=c;
+  function frame(){ if(cnt!==c) return;
+    const now=performance.now();
+    if(now-c.last>=STEP){ c.last=now; cntK++; if(cntK>EDGES.length){ cnt=null; draw(); return; } draw(); }
+    c.id=requestAnimationFrame(frame); }
+  c.id=requestAnimationFrame(frame); draw(); }
+
+// ---------- drawing ----------
+function draw(){
+  const r=svgOf(uVal,pos,{cross:true,hl:cnt?new Set([cntK-1]):new Set()});
+  document.getElementById('graph').innerHTML=r.svg;
+  // touch areas that take the drag, placed on the vertices with the same radius as startDrag
+  const Vn=shape(uVal,pos).V;
+  document.querySelectorAll('#svg-wrap > .grab').forEach((d,i)=>{ const v=Vn[NAMES[i]];
+    d.style.left=f2((v[0]-GRAB)/W*100)+'%'; d.style.top=f2((v[1]-GRAB)/H*100)+'%';
+    d.style.width=f2(2*GRAB/W*100)+'%'; d.style.height=f2(2*GRAB/H*100)+'%'; });
+  const nc=r.cr.length;
+  // buttons: name says what the next tap does
+  const gTo=(geo&&geo.kind==='G')?1-geo.to:(uVal>=0.5?0:1);
+  let toLay=!(uVal===1&&atPos(LAY)); if(geo&&geo.kind==='U') toLay=geo.to!=='lay';
+  const bk=gTo+'|'+toLay;
+  if(bk!==btnKey){ btnKey=bk;
+    document.getElementById('btn-graph').textContent=gTo===1?'グラフにする':'路線図にもどす';
+    document.getElementById('btn-untangle').textContent=toLay?'交差をなくす':'駅の位置にもどす'; }
+  // legend from what is drawn now
+  const lk=(uVal<1?'b':'')+(uVal>0?'d':'')+(nc>0?'r':'')+(cnt?'h':'');
+  if(lk!==legKey){ legKey=lk; let h='';
+    h+='<span><i style="background:var(--c-green)"></i><span>緑の路線の区間</span></span>';
+    h+='<span><i style="background:var(--c-orange)"></i><span>橙の路線の区間</span></span>';
+    h+='<span><i style="background:var(--c-blue)"></i><span>青の路線の区間</span></span>';
+    if(uVal<1) h+='<span><b class="box"></b><span>駅</span></span>';
+    if(uVal>0) h+='<span><b class="dot"></b><span>頂点（駅）</span></span>';
+    if(nc>0) h+='<span><b class="ring"></b><span>駅（頂点）でない所での交わり</span></span>';
+    if(cnt) h+='<span><i class="hl" style="background:var(--c-purple)"></i><span>いま数えている辺（太い帯）</span></span>';
+    document.getElementById('legend').innerHTML=h; }
+  // live calculation
+  let st;
+  if(geo){
+    if(geo.kind==='G') st=geo.to===1?'路線の区間を、駅と駅を結ぶ辺に変えています。':'路線図の形にもどしています。';
+    else st=uVal<1?'まず路線の区間を辺に変えています。':(geo.to==='lay'?'頂点を動かして、交差をなくしています。':'頂点を駅の位置にもどしています。');
+  }else if(uVal===0) st='路線図です。駅を表す四角と、駅と駅の間の線路があります。';
+  else if(dragV) st='頂点 $\\mathrm{'+dragV+'}$ を動かしています。辺は両端の頂点についてきます。';
+  else st=nc===0?'辺が交差しないグラフです。':(atPos(MAP)?'グラフです。頂点の位置は路線図の駅と同じです。':'グラフです。頂点でない所で交差している辺があります。');
+  const crossLine=nc===0?'<div class="ok">'+lab((uVal===0?'駅でない所での線路の交わり':'頂点でない所での辺の交差')+'：$0$ か所')+'</div>'
+    :'<div class="ng">'+lab((uVal===0?'駅でない所での線路の交わり':'頂点でない所での辺の交差')+'：$'+nc+'$ か所')+'</div>';
+  let cl='';
+  if(cnt) cl='<div>'+lab('数えた辺（$'+cntK+'$ 本）：'+EDGES.slice(0,cntK).map(e=>'$\\mathrm{'+e.name+'}$'+(e.tag?'（'+e.tag+'）':'')).join(', '))+'</div>';
+  else if(cntK>EDGES.length) cl='<div>'+lab('辺は全部で $9$ 本です（$\\mathrm{R}$ と $\\mathrm{S}$ の間は橙と青の $2$ 本）。')+'</div>';
+  const ck=st+'|'+nc+'|'+uVal+'|'+cl;
+  if(ck!==calcKey){ calcKey=ck;
+    document.getElementById('live-calc').innerHTML='<div>'+lab('頂点 ')+NW(lab('$7$ 個（$\\mathrm{M},\\mathrm{N},\\mathrm{O},\\mathrm{P},\\mathrm{Q},\\mathrm{R},\\mathrm{S}$）、'))+lab('辺 $9$ 本')+'</div><div>'+lab(st)+'</div>'+crossLine+cl; }
+  document.getElementById('drag-hint').innerHTML=uVal===1
+    ?'頂点（黒い点）をドラッグして動かせます。辺は両端の頂点についてきます。頂点の近く以外では、図の上でも画面を縦にスクロールできます。'
+    :'駅をドラッグすると、その場で図がグラフに変わり、頂点を動かせます。駅の近く以外では、図の上でも画面を縦にスクロールできます。';
+}
+
+function initWalkthrough(){
+  const steps=[
+    {label:'Step 1: 駅を頂点にする', formula:'\\text{頂点は }\\mathrm{M},\\ \\mathrm{N},\\ \\mathrm{O},\\ \\mathrm{P},\\ \\mathrm{Q},\\ \\mathrm{R},\\ \\mathrm{S}\\text{ の }7\\text{ 個}'},
+    {label:'Step 2: 緑の路線をたどり、となり合う駅を辺で結ぶ', formula:'\\mathrm{M}\\text{ -- }\\mathrm{N}\\text{ -- }\\mathrm{O}\\text{ -- }\\mathrm{P}\\quad\\text{より 辺 }\\mathrm{MN},\\ \\mathrm{NO},\\ \\mathrm{OP}'},
+    {label:'Step 3: 橙の路線をたどる', formula:'\\mathrm{M}\\text{ -- }\\mathrm{R}\\text{ -- }\\mathrm{S}\\quad\\text{より 辺 }\\mathrm{MR},\\ \\mathrm{RS}\\text{（橙）}'},
+    {label:'Step 4: 青の路線をたどる（ひと回りして $\\mathrm{R}$ にもどる線）', formula:'\\mathrm{R}\\text{ -- }\\mathrm{Q}\\text{ -- }\\mathrm{P}\\text{ -- }\\mathrm{S}\\text{ -- }\\mathrm{R}\\quad\\text{より 辺 }\\mathrm{RQ},\\ \\mathrm{QP},\\ \\mathrm{PS},\\ \\mathrm{RS}\\text{（青）}'},
+    {label:'Step 5: 辺を数え、各頂点の次数を確かめる', formula:'\\begin{aligned}&\\text{辺は全部で }3+2+4=9\\text{ 本（}\\mathrm{R}\\text{ と }\\mathrm{S}\\text{ の間は橙と青の }2\\text{ 本）}\\\\ &\\text{次数は }\\mathrm{M}:2,\\ \\mathrm{N}:2,\\ \\mathrm{O}:2,\\ \\mathrm{P}:3,\\ \\mathrm{Q}:2,\\ \\mathrm{R}:4,\\ \\mathrm{S}:3\\end{aligned}'},
+    {label:'Step 6: 駅の位置のままかくと、辺が 2 か所で交差する', formula:'\\begin{aligned}&\\text{青の辺 }\\mathrm{RS}\\text{ と緑の辺 }\\mathrm{NO}\\\\ &\\text{橙の辺 }\\mathrm{RS}\\text{ と緑の辺 }\\mathrm{OP}\\end{aligned}'},
+    {label:'Step 7: 頂点の位置は自由なので、$\\mathrm{S}$ を緑の辺の上側へ移す', formula:'\\begin{aligned}&\\mathrm{M}\\text{ -- }\\mathrm{R}\\text{ -- }\\mathrm{Q}\\text{ -- }\\mathrm{P}\\text{ -- }\\mathrm{O}\\text{ -- }\\mathrm{N}\\text{ -- }\\mathrm{M}\\text{ と一周してできる輪の内側に }\\mathrm{S}\\text{ を置き、}\\\\ &\\mathrm{S}\\text{ から }\\mathrm{R}\\text{ へ }2\\text{ 本、}\\mathrm{P}\\text{ へ }1\\text{ 本の辺を内側に引く}\\end{aligned}'},
+    {label:'Step 8: 図で確かめる（「交差をなくす」をタップする）', formula:'\\text{頂点でない所での辺の交差は }0\\text{ か所。結ばれている頂点の組は路線図と同じ}'}
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'),cn=document.getElementById('counter');
+  const pv=document.getElementById('prev'),nx=document.getElementById('next');
+  function render(){ let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+'</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html; cn.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1; }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render(); }
+
+function setupDrag(){
+  const svg=document.getElementById('graph'),wrap=document.getElementById('svg-wrap');
+  function pt(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  function startDrag(cx,cy){
+    const p=pt(cx,cy), V=shape(uVal,pos).V; let best=null,bd=GRAB;
+    NAMES.forEach(n=>{ const d=Math.hypot(V[n][0]-p[0],V[n][1]-p[1]); if(d<bd){ bd=d; best=n; } });
+    if(!best) return;
+    // grabbing a station on the route map turns the figure into a graph where it stands
+    stopGeo(); if(uVal!==1){ pos=copyPos(V); uVal=1; }
+    dragV=best; moveDrag(cx,cy); }
+  function moveDrag(cx,cy){ if(!dragV) return; const p=pt(cx,cy);
+    pos[dragV]=[Math.max(20,Math.min(W-20,p[0])),Math.max(20,Math.min(H-20,p[1]))]; draw(); }
+  function endDrag(){ if(dragV){ dragV=null; draw(); } }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragV){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  wrap.addEventListener('touchstart',e=>{ const t=e.touches[0]; startDrag(t.clientX,t.clientY); },{passive:true});
+  wrap.addEventListener('touchmove',e=>{ if(dragV){ e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',endDrag);
+  wrap.addEventListener('touchcancel',endDrag); }
+
+function init(){
+  tex('\\begin{aligned}&\\text{駅} &&\\longrightarrow\\quad\\text{頂点}\\\\ &\\text{となり合う駅を直接結ぶ線路の区間} &&\\longrightarrow\\quad\\text{辺}\\end{aligned}',document.getElementById('f-rule'),true);
+  tex('\\begin{gathered}\\mathrm{M}\\text{〜}\\mathrm{S}\\text{ の各駅をつなぐ路線図を、}\\\\ \\text{辺が交差しないようにグラフに表せ。}\\end{gathered}',document.getElementById('f-problem'),true);
+  tex('\\begin{gathered}\\text{頂点 }\\mathrm{M},\\ \\mathrm{N},\\ \\mathrm{O},\\ \\mathrm{P},\\ \\mathrm{Q},\\ \\mathrm{R},\\ \\mathrm{S}\\ (7\\text{ 個})\\\\ \\text{辺 }\\mathrm{MN},\\ \\mathrm{NO},\\ \\mathrm{OP},\\ \\mathrm{MR},\\ \\mathrm{RQ},\\ \\mathrm{QP},\\ \\mathrm{PS}\\ (7\\text{ 本})\\\\ \\text{と、}\\mathrm{R}\\text{ と }\\mathrm{S}\\text{ を結ぶ辺 }\\mathrm{RS}\\text{（橙）},\\ \\mathrm{RS}\\text{（青）}\\ (2\\text{ 本})\\text{ の全部で }9\\text{ 本}\\end{gathered}',document.getElementById('result-box'),true);
+  document.getElementById('ans-desc').innerHTML=lab('たとえば次の図のようにかけば、辺は交差しません。辺 $\\mathrm{MR}$, $\\mathrm{RQ}$, $\\mathrm{QP}$, $\\mathrm{PO}$, $\\mathrm{ON}$, $\\mathrm{NM}$ が $\\mathrm{M}$, $\\mathrm{R}$, $\\mathrm{Q}$, $\\mathrm{P}$, $\\mathrm{O}$, $\\mathrm{N}$, $\\mathrm{M}$ の順に一周してできる輪の内側に $\\mathrm{S}$ を置いています。頂点の位置や辺の形は自由なので、かき方は一通りではありません。');
+  document.getElementById('mode-desc').innerHTML=lab('「グラフにする」をタップすると、駅の四角が頂点（点）に、線路の区間が辺に変わります。「交差をなくす」をタップすると、頂点 $\\mathrm{S}$ が上へ、緑の路線の頂点 $\\mathrm{N}$, $\\mathrm{O}$, $\\mathrm{P}$ が下へ動いて、赤い輪で示した交差が消えていきます。頂点を自分でドラッグして、交差しないかき方を探すこともできます（路線図のときに駅をドラッグすると、その場でグラフに変わります）。');
+  document.getElementById('note-box').innerHTML=lab('$\\mathrm{R}$ と $\\mathrm{S}$ の間は、橙の路線と青の路線の両方が直接結んでいるので、辺を $2$ 本かいています。ケーニヒスベルクの橋のグラフと同じように、$2$ つの頂点の間に辺が $2$ 本あってもかまいません。すべての駅を $1$ 回ずつ通る道すじを考えるときには、$\\mathrm{R}$ と $\\mathrm{S}$ が直接つながっていることだけが大事なので、$2$ 本を $1$ 本にまとめたグラフで考えてもかまいません。');
+  const nb={M:'N, R',N:'M, O',O:'N, P',P:'O, Q, S',Q:'R, P',R:'M, Q, S, S',S:'R, R, P'};
+  let th='<tr><th class="rowhead">頂点</th>'+NAMES.map(n=>'<th>'+T('\\mathrm{'+n+'}')+'</th>').join('')+'</tr>';
+  th+='<tr><td class="rowhead">辺で結ばれている頂点</td>'+NAMES.map(n=>'<td>'+T(nb[n].split(', ').map(x=>'\\mathrm{'+x+'}').join(',\\,'))+'</td>').join('')+'</tr>';
+  th+='<tr><td class="rowhead">次数</td>'+NAMES.map(n=>'<td'+(n==='R'||n==='S'?' class="mark"':'')+'>'+T(String(nb[n].split(', ').length))+'</td>').join('')+'</tr>';
+  document.getElementById('deg-table').innerHTML=th;
+  document.getElementById('map').innerHTML=svgOf(0,MAP,{}).svg;
+  document.getElementById('answer').innerHTML=svgOf(1,LAY,{}).svg;
+  document.getElementById('btn-graph').addEventListener('click',tapGraph);
+  document.getElementById('btn-untangle').addEventListener('click',tapUntangle);
+  document.getElementById('btn-count').addEventListener('click',tapCount);
+  initWalkthrough();
+  setupDrag();
+  draw();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

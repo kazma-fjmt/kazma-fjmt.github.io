@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>y軸上に焦点をもつ放物線</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn { appearance: none; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: 1rem; font-weight: 600; padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer; min-height: 48px; min-width: 110px; font-family: inherit; user-select: none; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, var(--dc) 0 6px, transparent 6px 10px); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1><span id="h1-y"></span>軸上に焦点をもつ放物線</h1>
+  <p class="subtitle">式を <span data-t="x^2=4py"></span> の形に書き直して <span data-t="p"></span> を読み取り、焦点と準線を求めましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>平面上で、定点 <span data-t="\mathrm{F}"></span> からの距離と、<span data-t="\mathrm{F}"></span> を通らない定直線 <span data-t="l"></span> からの距離が等しい点 <span data-t="\mathrm{P}"></span> の軌跡が放物線です。<span data-t="\mathrm{F}"></span> を焦点、<span data-t="l"></span> を準線といいます。</p>
+  <p>放物線 <span data-t="y^2=4px"></span> の <span data-t="x"></span> と <span data-t="y"></span> を入れかえると、焦点が <span data-t="y"></span> 軸上にある放物線になります。<span data-t="p \neq 0"></span> として焦点を <span style="white-space:nowrap"><span data-t="\mathrm{F}(0,\,p)"></span>、</span>準線を直線 <span data-t="y=-p"></span> とし、放物線上の点 <span data-t="\mathrm{P}(x,\,y)"></span> から準線に下ろした垂線を <span data-t="\mathrm{PH}"></span> とすると、<span data-t="\mathrm{PF}=\mathrm{PH}"></span> より</p>
+  <div class="formula-box" id="f-derive"></div>
+  <div class="formula-box" id="f-prop"></div>
+  <p>ですから、式を <span data-t="x^2=(\text{数})\,y"></span> の形にして、その数を <span data-t="4p"></span> と見れば <span data-t="p"></span> が決まり、焦点と準線がわかります。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+    <button class="tab" id="tab4"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label><span data-t="\mathrm{P}"></span> の <span data-t="x"></span> 座標</label>
+    <input type="range" id="t-slider" min="-6.5" max="6.5" step="0.1" value="4">
+    <span class="slider-val" id="t-value"></span>
+  </div>
+  <div class="slider-row" id="p-row">
+    <label><span data-t="p"></span></label>
+    <input type="range" id="p-slider" min="-3" max="3" step="0.5" value="1">
+    <span class="slider-val" id="p-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-t"></button>
+    <button class="btn" id="anim-p"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 602 412" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグするかタップすると、点 <span data-t="\mathrm{P}"></span> が放物線に沿って動きます（縦になぞると画面がスクロールします）。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=602,H=412,mL=42,mR=20,PW=W-mL-mR,TT=24,TH=360;
+const WIN={
+  A:{x0:-9,x1:9,y0:-6,y1:6,xs:1,ys:1},
+  B:{x0:-2.4,x1:2.4,y0:-0.8,y1:2.4,xs:0.5,ys:0.25}
+};
+const CASES={
+  1:{m:8,p:2,pTex:'2',npTex:'-2',eqTex:'x^2=8y',midTex:'',stdTex:'x^2=4\\cdot 2\\,y',win:'A',step:0.1,tMax:6.5,t0:4},
+  2:{m:-12,p:-3,pTex:'-3',npTex:'3',eqTex:'x^2=-12y',midTex:'',stdTex:'x^2=4\\cdot(-3)\\,y',win:'A',step:0.1,tMax:8,t0:6},
+  3:{m:1,p:0.25,pTex:'\\dfrac{1}{4}',npTex:'-\\dfrac{1}{4}',eqTex:'y=x^2',midTex:'x^2=y',stdTex:'x^2=4\\cdot\\dfrac{1}{4}\\,y',win:'B',step:0.05,tMax:1.5,t0:1}
+};
+const PV=[-3,-2.5,-2,-1.5,-1,-0.5,0.5,1,1.5,2,2.5,3];
+let mode=1, tVal=4, pFree=1, lastPRaw=1;
+let tAnim=null, tTo=-6.5, pAnim=null, pTo=3, pLast=0, legendKey=null;
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0; let s=v.toFixed(6); if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0'; return s;
+}
+const vtC={}, VT=v=>vtC[v]||(vtC[v]=T(fmt(v))); // slider value in KaTeX, built once per value and reused
+function setVal(id,v){ const el=document.getElementById(id), k=String(v); if(el.dataset.n!==k){ el.dataset.n=k; el.innerHTML=VT(v); } }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+function gcd(a,b){ a=Math.abs(a); b=Math.abs(b); while(b){ const r=a%b; a=b; b=r; } return a; }
+// exact value num/den: "= decimal" when it is a finite decimal, otherwise "\fallingdotseq approx"
+function relv(num,den){
+  if(den<0){ num=-num; den=-den; }
+  const g=gcd(num,den)||1; num/=g; den/=g; let d=den, a=0, b=0; while(d%2===0){ d/=2; a++; }
+  while(d%5===0){ d/=5; b++; }
+  const v=num/den; if(d===1){
+    let s=v.toFixed(Math.max(a,b)); if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,''); if(s==='-0') s='0';
+    return '= '+s;
+  }
+  return '\\fallingdotseq '+apx(v);
+}
+function md(l,b,a){ return '<span style="white-space:nowrap">'+(b||'')+T(l)+(a||'')+'</span>'; } // formula and its punctuation on one line
+// $...$ in a label; an opening bracket before it and punctuation after it stay on its line
+function lab(s){ return s.replace(/([（「]?)\$([^$]+)\$([、。，,）」：]*)/g,(z,b,l,a)=>(b||a) ? md(l,b,a) : T(l)); }
+
+function cur(){
+  if(mode!==4) return CASES[mode]; const p=pFree, m=Math.round(4*p); const pt=fmt(p), np=fmt(-p);
+  return {m:m,p:p,pTex:pt,npTex:np,eqTex:'x^2='+(m===1?'':m===-1?'-':m)+'y',midTex:'',
+    stdTex:'x^2=4\\cdot'+(p<0?'('+pt+')':' '+pt)+'\\,y',win:'A',step:0.1,
+    tMax:Math.min(8.5,Math.floor(Math.sqrt(4*Math.abs(p)*5.6)*10)/10),t0:2};
+}
+function px(x){ const w=WIN[cur().win]; return mL+(x-w.x0)/(w.x1-w.x0)*PW; }
+function py(y){ const w=WIN[cur().win]; return TT+TH-(y-w.y0)/(w.y1-w.y0)*TH; }
+
+function init(){
+  document.querySelectorAll('[data-t]').forEach(el=>{ el.innerHTML=T(el.dataset.t); });
+  document.getElementById('h1-y').innerHTML=T('y');
+  tex('\\begin{gathered}\\sqrt{x^2+(y-p)^2}=|y-(-p)|\\\\ \\text{両辺を 2 乗して}\\quad x^2+(y-p)^2=(y+p)^2\\\\ \\text{整理すると}\\quad x^2=4py\\end{gathered}', document.getElementById('f-derive'), true);
+  tex('\\begin{gathered}\\text{放物線 } x^2=4py \\text{ について}\\\\ \\text{焦点は } (0,\\,p),\\qquad \\text{準線は直線 } y=-p\\\\ \\text{頂点は原点},\\qquad \\text{軸は } y \\text{ 軸}\\end{gathered}', document.getElementById('f-prop'), true);
+  tex('\\begin{gathered}\\text{次の放物線の焦点と準線を求めよ。}\\\\ (1)\\ x^2=8y \\qquad (2)\\ x^2=-12y \\qquad (3)\\ y=x^2\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('\\begin{aligned}&(1)\\ \\text{焦点 } (0,\\,2),\\qquad \\text{準線 } y=-2\\\\[6pt] &(2)\\ \\text{焦点 } (0,\\,{-3}),\\qquad \\text{準線 } y=3\\\\[6pt] &(3)\\ \\text{焦点 } \\left(0,\\,\\dfrac{1}{4}\\right),\\qquad \\text{準線 } y=-\\dfrac{1}{4}\\end{aligned}', document.getElementById('result-box'), true);
+  document.getElementById('tab1').innerHTML='(1) '+T('x^2=8y');
+  document.getElementById('tab2').innerHTML='(2) '+T('x^2=-12y');
+  document.getElementById('tab3').innerHTML='(3) '+T('y=x^2'); document.getElementById('tab4').innerHTML=T('p')+' を変える';
+  document.getElementById('anim-t').innerHTML=T('\\mathrm{P}')+' を動かす';
+  document.getElementById('anim-p').innerHTML=T('p')+' を順に変える'; document.getElementById('note-box').innerHTML=
+    '焦点 '+T('(0,\\,p)')+' と準線 '+T('y=-p')+' は、頂点（原点）をはさんで反対側にあり、どちらも頂点から '+T('|p|')+' だけ離れています。'+
+    T('p>0')+' なら焦点は '+T('x')+' 軸より上で放物線は上に開き、'+T('p<0')+' なら焦点は下で放物線は下に開きます。'+
+    T('y=x^2')+' のように '+T('y')+' について解いた形は、まず '+T('x^2=y')+' と書き直してから '+T('y')+' の係数を '+T('4p')+' と見ます。';
+  initWalkthrough(); setupControls(); setupDrag(); setVal('p-value',pFree); applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 標準形 $x^2=4py$ の焦点と準線',
+      formula:'x^2=4py \\ \\text{の焦点は } (0,\\,p),\\qquad \\text{準線は直線 } y=-p' },
+    { label:'Step 2: (1) $y$ の係数を $4p$ と見る',
+      formula:'x^2=8y \\text{ は } x^2=4\\cdot 2\\,y \\text{ と書けるから}\\quad p=2' },
+    { label:'Step 3: (1) の焦点と準線',
+      formula:'\\text{焦点 } (0,\\,2),\\qquad \\text{準線 } y=-2' },
+    { label:'Step 4: (2) 負の係数も $4p$ と見る',
+      formula:'x^2=-12y \\text{ は } x^2=4\\cdot(-3)\\,y \\text{ と書けるから}\\quad p=-3' },
+    { label:'Step 5: (2) の焦点と準線（$p<0$ なので放物線は下に開く）',
+      formula:'\\text{焦点 } (0,\\,{-3}),\\qquad \\text{準線 } y=-(-3)\\text{ すなわち } y=3' },
+    { label:'Step 6: (3) $x^2=4py$ の形に書き直す',
+      formula:'\\begin{aligned}&y=x^2 \\text{ は } x^2=y,\\ \\text{すなわち } x^2=4\\cdot\\dfrac{1}{4}\\,y\\\\[4pt] &\\text{と書けるから}\\quad p=\\dfrac{1}{4}\\end{aligned}' },
+    { label:'Step 7: (3) の焦点と準線',
+      formula:'\\text{焦点 } \\left(0,\\,\\dfrac{1}{4}\\right),\\qquad \\text{準線 } y=-\\dfrac{1}{4}' },
+    { label:'Step 8: 図で確かめる（タブ (1) で $\\mathrm{P}$ の $x$ 座標が 4 のとき）',
+      formula:'\\begin{aligned}&\\mathrm{P}(4,\\,2)\\ \\text{は } 4^2=8\\cdot 2 \\text{ を満たす}\\\\[4pt] &\\mathrm{PF}=\\sqrt{(4-0)^2+(2-2)^2}=4,\\qquad \\mathrm{PH}=2-(-2)=4\\end{aligned}' }
+  ]; let c=0; const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next'); function render(){
+    let html=''; for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html; cnt.textContent=(c+1)+' / '+steps.length; pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} }); render();
+}
+
+// label placement: candidates around (x0,y0), avoiding sampled obstacle points and placed boxes
+function place(x0,y0,pref,radii,obs,boxes,others){
+  const hw=7, hh=8; const angs=[]; for(let k=0;k<16;k++) angs.push(k*Math.PI/8);
+  const dA=a=>{ let d=Math.abs(a-pref)%(2*Math.PI); return d>Math.PI?2*Math.PI-d:d; }; angs.sort((a,b)=>dA(a)-dA(b));
+  let best=null, bs=1e9; for(const r of radii) for(const a of angs){
+    const cx=x0+r*Math.cos(a), cy=y0+r*Math.sin(a); if(cx-hw<mL+3||cx+hw>mL+PW-3||cy-hh<TT+3||cy+hh>TT+TH-3) continue;
+    let sc=0; for(const o of obs){
+      const dx=Math.max(Math.abs(o.x-cx)-hw,0), dy=Math.max(Math.abs(o.y-cy)-hh,0), R=o.r+3;
+      if(dx*dx+dy*dy<R*R) sc+=o.w;
+    }
+    for(const b of boxes) if(Math.abs(b.x-cx)<2*hw+4 && Math.abs(b.y-cy)<2*hh+4) sc+=10;
+    const dO=Math.hypot(cx-x0,cy-y0);
+    for(const o of others) if(Math.hypot(cx-o.x,cy-o.y)<dO+Math.min(8,Math.hypot(o.x-x0,o.y-y0)/4)) sc+=1000;
+    if(sc===0) return {x:cx,y:cy}; if(sc<bs){ bs=sc; best={x:cx,y:cy}; }
+  }
+  // every ring candidate touches something: scan a finer grid, and accept a spot that is
+  // free of all obstacles and strictly nearer to this point than to the other points
+  const near=obs.filter(o=>Math.abs(o.x-x0)<80 && Math.abs(o.y-y0)<80), grid=[];
+  for(let dx=-60;dx<=60;dx+=2) for(let dy=-60;dy<=60;dy+=2){ const d=Math.hypot(dx,dy); if(d>=radii[0]-4 && d<=62) grid.push([dx,dy,d]); }
+  grid.sort((a,b)=>a[2]-b[2]);
+  for(const [dx,dy,d] of grid){
+    const cx=x0+dx, cy=y0+dy; if(cx-hw<mL+3||cx+hw>mL+PW-3||cy-hh<TT+3||cy+hh>TT+TH-3) continue;
+    let hit=false; for(const o of near){
+      const ex=Math.max(Math.abs(o.x-cx)-hw,0), ey=Math.max(Math.abs(o.y-cy)-hh,0), R=o.r+3;
+      if(ex*ex+ey*ey<R*R){ hit=true; break; }
+    }
+    if(!hit) for(const b of boxes) if(Math.abs(b.x-cx)<2*hw+4 && Math.abs(b.y-cy)<2*hh+4){ hit=true; break; }
+    if(!hit) for(const o of others) if(Math.hypot(cx-o.x,cy-o.y)<=d){ hit=true; break; }
+    if(!hit) return {x:cx,y:cy};
+  }
+  return best||{x:x0+radii[0],y:y0};
+}
+function seg(obs,x1,y1,x2,y2,w,r){
+  const n=Math.max(1,Math.ceil(Math.hypot(x2-x1,y2-y1)/3));
+  for(let i=0;i<=n;i++) obs.push({x:x1+(x2-x1)*i/n,y:y1+(y2-y1)*i/n,w:w,r:r});
+}
+function inPlot(X,Y){ return X>=mL-0.5 && X<=mL+PW+0.5 && Y>=TT-0.5 && Y<=TT+TH+0.5; }
+function polyPath(pts){
+  let d='', pen=false; for(const q of pts){
+    if(!inPlot(q[0],q[1])){ pen=false; continue; }
+    d+=(pen?'L':'M')+' '+q[0].toFixed(2)+' '+q[1].toFixed(2)+' '; pen=true;
+  }
+  return d.trim();
+}
+function fo(x,y,t,color){
+  return '<foreignObject x="'+(x-12).toFixed(2)+'" y="'+(y-12).toFixed(2)+'" width="24" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:'+color+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(t)+'</div></foreignObject>';
+}
+
+function draw(){
+  const C=cur(), w=WIN[C.win], p=C.p, t=tVal; const n=Math.round(t*100), m=C.m; const y=t*t/(4*p);
+  const X=px(t), Y=py(y), FX=px(0), FY=py(p), HX=X, HY=py(-p);
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke"'; let s='';
+  s+='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>'; const xt=[], yt=[];
+  for(let k=Math.ceil(w.x0/w.xs-1e-9);k*w.xs<=w.x1+1e-9;k++) xt.push(+(k*w.xs).toFixed(4));
+  for(let k=Math.ceil(w.y0/w.ys-1e-9);k*w.ys<=w.y1+1e-9;k++) yt.push(+(k*w.ys).toFixed(4));
+  [p,-p].forEach(v=>{ if(!yt.some(u=>Math.abs(u-v)<1e-9)) yt.push(v); });
+  xt.forEach(v=>{ s+='<line x1="'+px(v).toFixed(2)+'" y1="'+TT+'" x2="'+px(v).toFixed(2)+'" y2="'+(TT+TH)+'" stroke="#f0f0f0"/>'; });
+  yt.forEach(v=>{ s+='<line x1="'+mL+'" y1="'+py(v).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(v).toFixed(2)+'" stroke="#f0f0f0"/>'; });
+  s+='<line x1="'+mL+'" y1="'+py(0).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(0).toFixed(2)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+FX.toFixed(2)+'" y1="'+TT+'" x2="'+FX.toFixed(2)+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  // directrix
+  s+='<line x1="'+mL+'" y1="'+HY.toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+HY.toFixed(2)+'" stroke="var(--c-orange)" stroke-width="2.5" stroke-dasharray="9 6"/>';
+  // circle centred at P through F (tangent to the directrix at H)
+  const R=Math.abs(y+p), cpts=[];
+  for(let i=0;i<=240;i++){ const a=2*Math.PI*i/240; cpts.push([px(t+R*Math.cos(a)),py(y+R*Math.sin(a))]); }
+  s+='<path d="'+polyPath(cpts)+'" fill="none" stroke="#b5b5b5" stroke-width="1.5" stroke-dasharray="5 5"/>';
+  // parabola
+  const ppts=[]; for(let i=0;i<=300;i++){ const x=w.x0+(w.x1-w.x0)*i/300; ppts.push([px(x),py(x*x/(4*p))]); }
+  s+='<path d="'+polyPath(ppts)+'" fill="none" stroke="var(--c-blue)" stroke-width="3"/>';
+  // PF and PH
+  s+='<line x1="'+X.toFixed(2)+'" y1="'+Y.toFixed(2)+'" x2="'+FX.toFixed(2)+'" y2="'+FY.toFixed(2)+'" stroke="var(--c-red)" stroke-width="3"/>';
+  s+='<line x1="'+X.toFixed(2)+'" y1="'+Y.toFixed(2)+'" x2="'+HX.toFixed(2)+'" y2="'+HY.toFixed(2)+'" stroke="var(--c-green)" stroke-width="3"/>';
+  // right-angle mark at H, on the side of P
+  const sq=Math.min(9,Math.abs(Y-HY)*0.6), sv=Y<HY?-1:1, sh=t<=0?1:-1;
+  if(Math.abs(Y-HY)>=20) s+='<path d="M '+(HX+sh*sq).toFixed(2)+' '+HY.toFixed(2)+' L '+(HX+sh*sq).toFixed(2)+' '+(HY+sv*sq).toFixed(2)+' L '+HX.toFixed(2)+' '+(HY+sv*sq).toFixed(2)+'" fill="none" stroke="var(--c-green)" stroke-width="1.5"/>';
+  // points
+  s+='<circle cx="'+FX.toFixed(2)+'" cy="'+FY.toFixed(2)+'" r="5.5" fill="var(--c-red)" stroke="#fff" stroke-width="2"/>';
+  s+='<circle cx="'+HX.toFixed(2)+'" cy="'+HY.toFixed(2)+'" r="5" fill="var(--c-green)" stroke="#fff" stroke-width="2"/>';
+  s+='<circle cx="'+X.toFixed(2)+'" cy="'+Y.toFixed(2)+'" r="7" fill="var(--c-purple)" stroke="#fff" stroke-width="2.5"/>';
+  s+='<circle cx="'+X.toFixed(2)+'" cy="'+Y.toFixed(2)+'" r="7" fill="none" stroke="var(--c-purple)" stroke-width="2" opacity="0.5">'+
+     '<animate attributeName="r" values="7;12;7" dur="1.8s" repeatCount="indefinite"/>'+
+     '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+  // obstacles for the point labels
+  const obs=[];
+  for(let i=1;i<ppts.length;i++){ const a=ppts[i-1], b=ppts[i]; if(inPlot(a[0],a[1])&&inPlot(b[0],b[1])) seg(obs,a[0],a[1],b[0],b[1],3,1.5); }
+  for(let i=1;i<cpts.length;i++){ const a=cpts[i-1], b=cpts[i]; if(inPlot(a[0],a[1])&&inPlot(b[0],b[1])) seg(obs,a[0],a[1],b[0],b[1],1.5,0.8); }
+  seg(obs,mL,HY,mL+PW,HY,2,1.2); seg(obs,mL,py(0),mL+PW,py(0),6,0.8); seg(obs,FX,TT,FX,TT+TH,6,0.8);
+  seg(obs,X,Y,FX,FY,3,1.5); seg(obs,X,Y,HX,HY,3,1.5);
+  obs.push({x:FX,y:FY,w:5,r:6.5},{x:HX,y:HY,w:5,r:6},{x:X,y:Y,w:5,r:13}); const boxes=[];
+  const away=(ax,ay,bx,by)=>Math.atan2(ay-by,ax-bx); const PF_={x:FX,y:FY}, PH_={x:HX,y:HY}, PP_={x:X,y:Y};
+  const lf=place(FX,FY,(Math.abs(X-FX)+Math.abs(Y-FY)<1)?0:away(FX,FY,X,Y),[14,18,23,29,36],obs,boxes,[PH_,PP_]); boxes.push(lf);
+  const lh=place(HX,HY,Math.atan2(HY-Y,0.0001*(t>=0?1:-1)),[14,18,23,29,36],obs,boxes,[PF_,PP_]); boxes.push(lh);
+  const nx=t/(2*p), ny=-1;   // outward normal in math coords: away from the focus side
+  const lp=place(X,Y,Math.atan2(-(p>0?ny:-ny),(p>0?nx:-nx)),[20,24,29,35,42],obs,boxes,[PF_,PH_]);
+  s+=fo(lf.x,lf.y,'\\mathrm{F}','var(--c-red)'); s+=fo(lh.x,lh.y,'\\mathrm{H}','var(--c-green)');
+  s+=fo(lp.x,lp.y,'\\mathrm{P}','var(--c-purple)');
+  // tick labels in the margins, drawn last
+  let tk='';
+  xt.forEach(v=>{ tk+='<text x="'+px(v).toFixed(2)+'" y="'+(TT+TH+17)+'" text-anchor="middle" font-size="11" fill="#999"'+HALO+'>'+fmt(v).replace('-','\u2212')+'</text>'; });
+  yt.forEach(v=>{ const ans=Math.abs(Math.abs(v)-Math.abs(p))<1e-9;
+    tk+='<text x="'+(mL-6)+'" y="'+(py(v)+4).toFixed(2)+'" text-anchor="end" font-size="11" fill="'+(ans?'#666':'#999')+'"'+(ans?' font-weight="700"':'')+HALO+'>'+fmt(v).replace('-','\u2212')+'</text>'; });
+  s+=tk; const AXL='font-size:14px;color:#999;display:inline-block;background:#fff';
+  s+='<foreignObject x="'+(mL+PW+2)+'" y="'+(py(0)-13).toFixed(2)+'" width="18" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('x')+'</div></foreignObject>';
+  s+='<foreignObject x="'+(FX+5).toFixed(2)+'" y="0" width="26" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('y')+'</div></foreignObject>';
+  document.getElementById('graph').innerHTML=s;
+
+  const key=mode+'|'+C.pTex; if(key!==legendKey){
+    legendKey=key; document.getElementById('legend').innerHTML=
+      '<span><i style="background:var(--c-blue)"></i><span>放物線 '+T(C.eqTex)+'</span></span>'+
+      '<span><b class="dot" style="background:var(--c-red)"></b><span>焦点 '+T('\\mathrm{F}(0,\\,'+(p<0?'{'+C.pTex+'}':C.pTex)+')')+'</span></span>'+
+      '<span><i class="dash" style="--dc:var(--c-orange)"></i><span>準線 '+T('y='+C.npTex)+'</span></span>'+
+      '<span><i style="background:var(--c-red)"></i><span>'+T('\\mathrm{PF}')+'</span></span>'+
+      '<span><i style="background:var(--c-green)"></i><span>'+T('\\mathrm{PH}')+'（準線への垂線）</span></span>'+
+      '<span><i class="dash" style="--dc:#b5b5b5"></i><span>'+T('\\mathrm{P}')+' を中心とし '+T('\\mathrm{F}')+' を通る円</span></span>';
+  }
+  // p=1: say "the coefficient 4p is 4" instead of writing 4*1 y
+  const lead = C.m===4 && mode===4 ? T(C.eqTex)+' は '+T('y')+' の係数が '+T('4p=4')+' なので '+T('p='+C.pTex)
+    : (C.midTex ? T(C.eqTex)+' は '+md(C.midTex,'','、')+'すなわち '+T(C.stdTex) : T(C.eqTex)+' は '+T(C.stdTex))+' と書けるので '+T('p='+C.pTex);
+  const fy=p<0?'{'+C.pTex+'}':C.pTex; const yRel=relv(n*n,10000*m), dRel=relv(4*n*n+10000*m*m,40000*Math.abs(m));
+  document.getElementById('live-calc').innerHTML=
+    '<div>'+lead+'</div>'+
+    '<div>焦点 '+T('\\mathrm{F}(0,\\,'+fy+')')+'　準線 '+T('y='+C.npTex)+'</div>'+
+    '<div style="color:var(--c-purple)">'+T('\\mathrm{P}')+' の座標　'+md('x='+fmt(t),'','，')+T('y '+yRel)+'</div>'+
+    '<div><span style="color:var(--c-red)">'+T('\\mathrm{PF}=\\sqrt{x^2+(y-p)^2}')+'　'+T('\\mathrm{PF} '+dRel)+'</span></div>'+
+    '<div><span style="color:var(--c-green)">'+T('\\mathrm{PH}=|y-(-p)|')+'　'+T('\\mathrm{PH} '+dRel)+'</span></div>'+
+    '<div>どこに '+T('\\mathrm{P}')+' をとっても '+T('\\mathrm{PF}=\\mathrm{PH}')+'</div>';
+}
+
+function setT(v,fine){
+  const C=cur(), q=fine?C.step/5:C.step, sl=document.getElementById('t-slider');
+  const cl=Math.max(-C.tMax,Math.min(C.tMax,v)); sl.step=q; tVal=+(Math.round(cl/q)*q).toFixed(4);
+  if(Math.abs(tVal)<1e-9) tVal=0; sl.value=tVal;
+  setVal('t-value',tVal);
+}
+function setRange(){
+  const C=cur(), sl=document.getElementById('t-slider'); sl.min=-C.tMax; sl.max=C.tMax;
+}
+function setP(v){
+  pFree=v; const ps=document.getElementById('p-slider'); ps.value=v;
+  setVal('p-value',v); setRange(); setT(tVal,false);
+}
+
+function applyMode(){
+  stopT(false); stopP(); for(let i=1;i<=4;i++) document.getElementById('tab'+i).className='tab'+(mode===i?' active':'');
+  document.getElementById('p-row').style.display = mode===4 ? '' : 'none';
+  document.getElementById('anim-p').style.display = mode===4 ? '' : 'none'; const D={
+    1:T('x^2=8y')+' は '+T('x^2=4\\cdot 2\\,y')+' と書けるので '+T('p=2')+' です。赤い点が焦点 '+md('\\mathrm{F}(0,\\,2)','','、')+'オレンジの破線が準線 '+T('y=-2')+' です。'+T('\\mathrm{P}')+' を動かして、'+T('\\mathrm{PF}')+' と '+T('\\mathrm{PH}')+' がいつも等しいことを確かめましょう。',
+    2:T('x^2=-12y')+' は '+T('x^2=4\\cdot(-3)\\,y')+' と書けるので '+T('p=-3')+' です。'+T('p')+' が負なので、焦点 '+T('\\mathrm{F}(0,\\,{-3})')+' は '+T('x')+' 軸より下、準線 '+T('y=3')+' は上にあり、放物線は下に開きます。',
+    3:T('y=x^2')+' は '+md('x^2=y','','、')+'すなわち '+T('x^2=4\\cdot\\dfrac{1}{4}\\,y')+' と書けるので '+T('p=\\dfrac{1}{4}')+' です。焦点と準線が原点に近いので、この図だけ縮尺を大きくしています（1 目盛りは '+T('x')+' 方向 0.5、'+T('y')+' 方向 0.25）。',
+    4:T('p')+' を変えると、焦点 '+T('\\mathrm{F}(0,\\,p)')+' と準線 '+T('y=-p')+' が原点をはさんで反対向きに動き、放物線の開き方が変わります。止まっているときに'+md('p','「','')+' を順に変える」をタップすると、'+T('p')+' が '+T('0')+' をまたいで反対側の端まで進み、放物線が上に開く形と下に開く形が入れかわります。途中でもう一度タップすると、向きが反対になります。'
+  }; document.getElementById('mode-desc').innerHTML=D[mode]; legendKey=null; setRange(); setT(cur().t0,false); draw();
+}
+
+function stopT(snap){
+  if(tAnim){ cancelAnimationFrame(tAnim); tAnim=null; if(snap!==false){ setT(tVal,false); draw(); } }
+}
+function stopP(){ if(pAnim){ cancelAnimationFrame(pAnim); pAnim=null; } }
+
+function toggleT(){
+  const C=cur(), M=C.tMax; const to = tAnim ? -tTo : (tVal>=0 ? -M : M);
+  if(tAnim){ cancelAnimationFrame(tAnim); tAnim=null; }
+  stopP(); tTo=to; const from=tVal, dur=Math.max(900, 3400*Math.abs(to-from)/(2*M)); let t0=null; function frame(ts){
+    if(!t0) t0=ts; const pr=Math.min((ts-t0)/dur,1); const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    setT(from+(to-from)*e, pr<1); tAnim = pr<1 ? requestAnimationFrame(frame) : null; draw();
+  }
+  tAnim=requestAnimationFrame(frame);
+}
+
+function toggleP(){
+  if(mode!==4) return; stopT(); const to = pAnim ? (pTo>0 ? -3 : 3) : (pFree<0 ? 3 : -3); stopP();
+  pTo=to; pLast=performance.now(); const STEP=380; function frame(){
+    const now=performance.now(); if(now-pLast>=STEP){
+      pLast=now; const i=PV.indexOf(pFree), j=i+(pTo>pFree?1:-1); setP(PV[j]); lastPRaw=PV[j]; draw();
+      if(PV[j]===pTo){ pAnim=null; return; }
+    }
+    pAnim=requestAnimationFrame(frame);
+  }
+  pAnim=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ts=document.getElementById('t-slider'), ps=document.getElementById('p-slider');
+  ts.addEventListener('input',()=>{ const v=parseFloat(ts.value); stopT(false); setT(v,false); draw(); });
+  ps.addEventListener('input',()=>{
+    if(mode!==4) return; const raw=parseFloat(ps.value); stopP(); if(raw===lastPRaw){ ps.value=pFree; return; } let v=raw;
+    if(raw===0) v = lastPRaw<0 ? 0.5 : -0.5; lastPRaw=raw; setP(v); draw();
+  });
+  // when the drag or key step ends, keep the thumb on the shown value and measure the next move from it
+  ps.addEventListener('change',()=>{ if(mode!==4) return; lastPRaw=pFree; ps.value=pFree; }); for(let i=1;i<=4;i++) document.getElementById('tab'+i).addEventListener('click',()=>{ mode=i; applyMode(); });
+  document.getElementById('anim-t').addEventListener('click',toggleT);
+  document.getElementById('anim-p').addEventListener('click',toggleP);
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap'); let dragging=false, lastTouch=0, tp=null;
+  function toX(cx){
+    const rect=svg.getBoundingClientRect(), w=WIN[cur().win];
+    return w.x0+((cx-rect.left)/rect.width*W-mL)/PW*(w.x1-w.x0);
+  }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect(); const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
+    if(sx>mL-10 && sx<mL+PW+10 && sy>TT-10 && sy<TT+TH+10){ stopT(false); dragging=true; setT(toX(cx),false); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ setT(toX(cx),false); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  // the drag is horizontal only: a horizontal move drags P, a vertical move scrolls the page,
+  // and a tap without moving jumps P to the finger
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); endDrag();
+    tp=(e.touches.length===1) ? {x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''} : null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6 && Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy) ? 'h' : 'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h' && dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp && !tp.dir){ startDrag(tp.x,tp.y); if(dragging && e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

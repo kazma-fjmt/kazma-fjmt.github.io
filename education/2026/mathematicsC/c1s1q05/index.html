@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>ひと回りするベクトルの和</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container > .hit { /* grab area of radius 34 around A, B, C; elsewhere the figure scrolls */ position: absolute; width: 11.3333%; height: 17%; border-radius: 50%; transform: translate(-50%,-50%); touch-action: none; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.band { height: 10px; border-radius: 5px; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; background: #333; width: 10px; height: 10px; }
+  .legend > span > b.ring { border-radius: 50%; background: none; border: 2.5px solid #333; width: 14px; height: 14px; }
+  .legend > span > b.ring.red { border-color: var(--c-red); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>ひと回りするベクトルの和</h1>
+  <p class="subtitle"><span id="s-A"></span> を出て <span style="white-space:nowrap"><span id="s-B"></span>,</span> <span id="s-C"></span> を通り <span id="s-A2"></span> にもどる 3 つのベクトルの和が零ベクトルになることを、和の定義と結合法則で確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>1 つ目のベクトルの終点が 2 つ目のベクトルの始点になっているとき、2 つの和は「最初の始点から最後の終点へ」のベクトルです。</p>
+  <div class="formula-box" id="f-add"></div>
+  <p>結合法則により、3 つのベクトルの和は前の 2 つを先に足しても、後ろの 2 つを先に足しても同じなので、括弧を省略して書くことができます。</p>
+  <div class="formula-box" id="f-assoc"></div>
+  <p>始点と終点が一致したベクトルは大きさが 0 のベクトルで、これを零ベクトルといいます。</p>
+  <div class="formula-box" id="f-zero"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label><span id="lbl-t"></span> =</label>
+    <input type="range" id="t-slider" min="0" max="3" step="0.05" value="0">
+    <span class="slider-val" id="t-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-t">順に足していく</button>
+    <button class="btn" id="anim-pos">ほかの位置で試す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">点 <span style="white-space:nowrap"><span id="h-A"></span>,</span> <span style="white-space:nowrap"><span id="h-B"></span>,</span> <span id="h-C"></span> の近くからドラッグすると、格子点の上で位置を変えられます。点から離れたところを縦になぞると、図の上でもスクロールできます。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NW(h){return '<span style="white-space:nowrap">'+h+'</span>';}
+function md(s){return s.replace(/([（「(]*)\$([^$]+)\$([、。，,：:）」)]*)/g,(m,a,x,b)=>(a||b)?NW(a+T(x)+b):T(x));}
+function V(s){ return s==='0' ? '\\vec{0}' : '\\overrightarrow{\\mathrm{'+s+'}}'; }
+
+const W=600,H=400,U=40,OX=20,OY=380;
+const XMIN=1,XMAX=13,YMIN=1,YMAX=8;
+const PRESETS=[
+  {A:[2,2],B:[11,3],C:[6,8]},
+  {A:[2,2],B:[12,7],C:[6,4]},
+  {A:[11,7],B:[3,6],C:[8,1]},
+  {A:[3,7],B:[5,1],C:[12,5]}
+];
+const COL={AB:'var(--c-blue)',BC:'var(--c-green)',CA:'var(--c-orange)',in:'var(--c-purple)',all:'var(--c-red)'};
+let pts={A:[2,2],B:[11,3],C:[6,8]};
+let mode=1, tVal=0, tAnim=null, posAnim=null, presetIdx=0, grabbed=null;
+
+function sx(x){ return OX+x*U; }
+function sy(y){ return OY-y*U; }
+function P2(n){ return [sx(pts[n][0]), sy(pts[n][1])]; }
+function lerp(p,q,s){ return [p[0]+(q[0]-p[0])*s, p[1]+(q[1]-p[1])*s]; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  return s==='-0'?'0':s;
+}
+
+function segDist(px,py,x1,y1,x2,y2){
+  const dx=x2-x1, dy=y2-y1, L=dx*dx+dy*dy;
+  let s=L>0?((px-x1)*dx+(py-y1)*dy)/L:0; s=Math.max(0,Math.min(1,s));
+  return Math.hypot(px-(x1+s*dx), py-(y1+s*dy));
+}
+// choose a label centre around (cx,cy) that keeps the most room from lines, dots and other labels
+function place(cx,cy,radii,obs){
+  let best=null, bestC=-1e9;
+  for(const r of radii){
+    let rb=null, rc=-1e9;
+    for(let k=0;k<16;k++){
+      const a=k*Math.PI/8, x=cx+r*Math.cos(a), y=cy-r*Math.sin(a);
+      if(x<14||x>W-14||y<14||y>H-14) continue;
+      let c=1e9;
+      for(const o of obs){
+        if(o.seg) c=Math.min(c, segDist(x,y,o.seg[0],o.seg[1],o.seg[2],o.seg[3])-o.w/2-9);
+        else c=Math.min(c, Math.hypot(x-o.c[0],y-o.c[1])-o.r-9);
+      }
+      if(c>rc){ rc=c; rb=[x,y]; }
+    }
+    if(rb && rc>=4) return rb;
+    if(rb && rc>bestC){ bestC=rc; best=rb; }
+  }
+  return best||[cx+16,cy-16];
+}
+
+function arrow(p,q,col,sw,trim){
+  const dx=q[0]-p[0], dy=q[1]-p[1], len=Math.hypot(dx,dy);
+  if(len<1) return '';
+  const ux=dx/len, uy=dy/len, tr=Math.min(trim,len*0.3), L=len-tr;
+  const hd=Math.min(14,L*0.6), hw=hd*0.4;
+  const ex=p[0]+ux*L, ey=p[1]+uy*L, bx=ex-ux*hd, by=ey-uy*hd;
+  return '<line x1="'+p[0].toFixed(2)+'" y1="'+p[1].toFixed(2)+'" x2="'+bx.toFixed(2)+'" y2="'+by.toFixed(2)+'" stroke="'+col+'" stroke-width="'+sw+'"/>'+
+    '<polygon points="'+ex.toFixed(2)+','+ey.toFixed(2)+' '+(bx-uy*hw).toFixed(2)+','+(by+ux*hw).toFixed(2)+' '+(bx+uy*hw).toFixed(2)+','+(by-ux*hw).toFixed(2)+'" fill="'+col+'"/>';
+}
+function band(p,q,col){
+  const dx=q[0]-p[0], dy=q[1]-p[1], len=Math.hypot(dx,dy);
+  if(len<1) return '';
+  const ux=dx/len, uy=dy/len, hd=Math.min(20,len*0.6), hw=hd*0.55;
+  const bx=q[0]-ux*hd, by=q[1]-uy*hd;
+  return '<line x1="'+p[0].toFixed(2)+'" y1="'+p[1].toFixed(2)+'" x2="'+bx.toFixed(2)+'" y2="'+by.toFixed(2)+'" stroke="'+col+'" stroke-width="12" stroke-linecap="round" opacity="0.3"/>'+
+    '<polygon points="'+q[0].toFixed(2)+','+q[1].toFixed(2)+' '+(bx-uy*hw).toFixed(2)+','+(by+ux*hw).toFixed(2)+' '+(bx+uy*hw).toFixed(2)+','+(by-ux*hw).toFixed(2)+'" fill="'+col+'" opacity="0.45"/>';
+}
+
+// where the walking point is, and the two partial sums, for the current tab and t
+function state(){
+  const A=P2('A'), B=P2('B'), C=P2('C'), t=tVal;
+  const s={walker:null, wName:'P', walker2:null, inFrom:null, inTo:null, allFrom:null, allTo:null, at:null};
+  if(mode===1){
+    s.inFrom=A;
+    if(t<=1){ s.walker=lerp(A,B,t); s.inTo=s.walker; }
+    else if(t<=2){ s.walker=lerp(B,C,t-1); s.inTo=s.walker; }
+    else { s.walker=lerp(C,A,t-2); s.inTo=C; }
+    if(t>=2){ s.allFrom=A; s.allTo=s.walker; }
+    s.at = t===0?'A':t===1?'B':t===2?'C':t===3?'A':null;
+  }else{
+    s.inFrom=B;
+    if(t<=1){ s.walker=lerp(B,C,t); s.inTo=s.walker; }
+    else if(t<=2){ s.walker=lerp(C,A,t-1); s.inTo=s.walker; }
+    else { s.inTo=A; }
+    // at t=2 P has just reached A and Q is about to leave B, so both rings are shown
+    if(t===2){ s.walker2=B; s.allFrom=A; s.allTo=B; }
+    else if(t>2){ s.wName='Q'; s.walker=lerp(B,A,t-2); s.allFrom=A; s.allTo=s.walker; }
+    s.at = t===0?'B':t===1?'C':t===2?'A':t===3?'A':null;
+  }
+  return s;
+}
+
+function draw(){
+  const A=P2('A'), B=P2('B'), C=P2('C'), st=state(), t=tVal;
+  let s='';
+  for(let i=0;i<=14;i++) s+='<line x1="'+sx(i)+'" y1="'+sy(0)+'" x2="'+sx(i)+'" y2="'+sy(9)+'" stroke="#eee" stroke-width="1"/>';
+  for(let j=0;j<=9;j++) s+='<line x1="'+sx(0)+'" y1="'+sy(j)+'" x2="'+sx(14)+'" y2="'+sy(j)+'" stroke="#eee" stroke-width="1"/>';
+  // nearly collinear: shift the three sides apart a little so that they stay visible
+  const cr=Math.abs((B[0]-A[0])*(C[1]-A[1])-(B[1]-A[1])*(C[0]-A[0]));
+  const hq=L=>L>1e-9?cr/L:Infinity;
+  const hmin=Math.min(hq(Math.hypot(B[0]-A[0],B[1]-A[1])), hq(Math.hypot(C[0]-B[0],C[1]-B[1])), hq(Math.hypot(A[0]-C[0],A[1]-C[1])));
+  const off=7*Math.max(0,1-hmin/12);
+  const ln=[A[0]-B[0],A[1]-B[1]], lL=Math.hypot(ln[0],ln[1])||1, nx=-ln[1]/lL, ny=ln[0]/lL;
+  const sh=(p,k)=>[p[0]+nx*off*k, p[1]+ny*off*k];
+  const sides=[['AB',sh(A,0),sh(B,0)],['BC',sh(B,1),sh(C,1)],['CA',sh(C,-1),sh(A,-1)]];
+  // the walking point (and the bands that end at it) follow the shifted arrow of the side it is on
+  {
+    const sd = mode===1 ? (t<=1?[0,t]:t<=2?[1,t-1]:[-1,t-2]) : (t<=1?[1,t]:t<=2?[-1,t-1]:[0,t-2]);
+    const k=sd[0]*off*Math.max(0,Math.min(1,8*sd[1],8*(1-sd[1])));
+    if(k!==0){
+      const w0=st.walker, w1=[w0[0]+nx*k, w0[1]+ny*k];
+      if(st.inTo===w0) st.inTo=w1;
+      if(st.allTo===w0) st.allTo=w1;
+      st.walker=w1;
+    }
+  }
+  const obs=[];
+  let lg='', inDrawn=false, allDrawn=false, zero=false;
+  if(st.inTo && Math.hypot(st.inTo[0]-st.inFrom[0],st.inTo[1]-st.inFrom[1])>=1){
+    s+=band(st.inFrom,st.inTo,COL.in); inDrawn=true;
+    obs.push({seg:[st.inFrom[0],st.inFrom[1],st.inTo[0],st.inTo[1]],w:12});
+  }
+  if(st.allFrom){
+    if(Math.hypot(st.allTo[0]-st.allFrom[0],st.allTo[1]-st.allFrom[1])>=1){
+      s+=band(st.allFrom,st.allTo,COL.all); allDrawn=true;
+      obs.push({seg:[st.allFrom[0],st.allFrom[1],st.allTo[0],st.allTo[1]],w:12});
+    }else zero=true;
+  }
+  for(const sd of sides){
+    s+=arrow(sd[1],sd[2],COL[sd[0]],3,7);
+    obs.push({seg:[sd[1][0],sd[1][1],sd[2][0],sd[2][1]],w:4});
+  }
+  for(const n of ['A','B','C']){
+    const p=P2(n);
+    if(grabbed===n) s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="13" fill="none" stroke="#999" stroke-width="2" stroke-dasharray="4 3"/>';
+    s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="5" fill="#333"/>';
+    obs.push({c:p,r:grabbed===n?14:6});
+  }
+  if(zero){
+    s+='<circle cx="'+A[0]+'" cy="'+A[1]+'" r="11" fill="none" stroke="var(--c-red)" stroke-width="3"/>'+
+       '<circle cx="'+A[0]+'" cy="'+A[1]+'" r="11" fill="none" stroke="var(--c-red)" stroke-width="2"><animate attributeName="r" values="11;16;11" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0;0.9" dur="1.4s" repeatCount="indefinite"/></circle>';
+    obs.push({c:A,r:17});
+  }
+  const w=st.walker;
+  s+='<circle cx="'+w[0].toFixed(2)+'" cy="'+w[1].toFixed(2)+'" r="8" fill="none" stroke="#333" stroke-width="2.5"/>';
+  obs.push({c:w,r:9});
+  if(st.walker2){
+    const w2=st.walker2;
+    s+='<circle cx="'+w2[0].toFixed(2)+'" cy="'+w2[1].toFixed(2)+'" r="8" fill="none" stroke="#333" stroke-width="2.5"/>';
+    obs.push({c:w2,r:9});
+  }
+  // vertex names: room from the sides and dots only, so they do not jump while P walks
+  // sides count as thick here so the walking ring never reaches a vertex name
+  const vobs=obs.filter(o=>o.w===4||o.r===6||o.r===14).map(o=>o.w===4?{seg:o.seg,w:20}:o);
+  vobs.push({c:A,r:12});
+  for(const n of ['A','B','C']){
+    const p=P2(n), q=place(p[0],p[1],[22,28,34],vobs);
+    vobs.push({c:q,r:10}); obs.push({c:q,r:10});
+    s+='<text x="'+q[0].toFixed(1)+'" y="'+(q[1]+6).toFixed(1)+'" text-anchor="middle" font-size="17" font-weight="700" fill="#333" stroke="#fff" stroke-width="3.5" paint-order="stroke">'+n+'</text>';
+  }
+  if(!st.at){
+    const q=place(w[0],w[1],[20,26,34],obs);
+    s+='<text x="'+q[0].toFixed(1)+'" y="'+(q[1]+6).toFixed(1)+'" text-anchor="middle" font-size="16" font-weight="700" fill="#555" stroke="#fff" stroke-width="3.5" paint-order="stroke">'+st.wName+'</text>';
+  }
+  document.getElementById('graph').innerHTML=s;
+  for(const n of ['A','B','C']){ const el=document.getElementById('hit-'+n), p=P2(n); if(el){ el.style.left=(p[0]/W*100).toFixed(3)+'%'; el.style.top=(p[1]/H*100).toFixed(3)+'%'; } }
+
+  lg+='<span><b class="dot"></b><span>点 '+T('\\mathrm{A},\\mathrm{B},\\mathrm{C}')+'</span></span>';
+  for(const sd of sides) lg+='<span><i style="background:'+COL[sd[0]]+'"></i><span>'+T(V(sd[0]))+'</span></span>';
+  if(inDrawn) lg+='<span><i class="band" style="background:'+COL.in+';opacity:.45"></i><span>括弧の中の和</span></span>';
+  if(allDrawn) lg+='<span><i class="band" style="background:'+COL.all+';opacity:.45"></i><span>全体の和</span></span>';
+  if(zero) lg+='<span><b class="ring red"></b><span>全体の和 '+NW(T('=\\vec{0}'))+NW('（点 '+T('\\mathrm{A}')+' だけ）')+'</span></span>';
+  lg+='<span><b class="ring"></b><span>動く点 '+T(st.walker2?'\\mathrm{P},\\mathrm{Q}':'\\mathrm{'+st.wName+'}')+'</span></span>';
+  document.getElementById('legend').innerHTML=lg;
+  updateCalc();
+}
+
+function line(cls,lab,body){ return '<div><span style="color:'+cls+';font-weight:600">'+lab+'</span>　'+body+'</div>'; }
+function updateCalc(){
+  const t=tVal; let h='';
+  if(mode===1){
+    if(t===0) h+='<div>'+md('点 $\\mathrm{P}$ は $\\mathrm{A}$ にいます。$t$ をふやすと $\\mathrm{A}$ から辺をたどり始めます。')+'</div>';
+    else if(t<1) h+=line(COL.in,'括弧の中',md('$'+V('AP')+'$（$\\mathrm{P}$ は $'+V('AB')+'$ の途中）'));
+    else if(t===1) h+=line(COL.in,'括弧の中',T(V('AB')));
+    else if(t<2) h+=line(COL.in,'括弧の中',T(V('AB')+'+'+V('BP')+'='+V('AP')));
+    else h+=line(COL.in,'括弧の中',T(V('AB')+'+'+V('BC')+'='+V('AC')));
+    if(t===2) h+=line(COL.all,'全体','これから '+T(V('AC'))+' に '+T(V('CA'))+' を足します');
+    else if(t>2&&t<3) h+=line(COL.all,'全体',T(V('AC')+'+'+V('CP')+'='+V('AP')));
+    else if(t===3) h+=line(COL.all,'全体',T(V('AC')+'+'+V('CA')+'='+V('AA')));
+  }else{
+    if(t===0) h+='<div>'+md('点 $\\mathrm{P}$ は $\\mathrm{B}$ にいます。括弧の中の $'+V('BC')+'+'+V('CA')+'$ から足し始めます。')+'</div>';
+    else if(t<1) h+=line(COL.in,'括弧の中',md('$'+V('BP')+'$（$\\mathrm{P}$ は $'+V('BC')+'$ の途中）'));
+    else if(t===1) h+=line(COL.in,'括弧の中',T(V('BC')));
+    else if(t<2) h+=line(COL.in,'括弧の中',T(V('BC')+'+'+V('CP')+'='+V('BP')));
+    else h+=line(COL.in,'括弧の中',T(V('BC')+'+'+V('CA')+'='+V('BA')));
+    if(t===2) h+=line(COL.all,'全体','先頭の '+T(V('AB'))+' の終点 '+T('\\mathrm{B}')+' から、点 '+T('\\mathrm{Q}')+' が '+T(V('BA'))+' をたどります');
+    else if(t>2&&t<3) h+=line(COL.all,'全体',T(V('AB')+'+'+V('BQ')+'='+V('AQ')));
+    else if(t===3) h+=line(COL.all,'全体',T(V('AB')+'+'+V('BA')+'='+V('AA')));
+  }
+  if(t===3) h+='<div style="color:var(--c-red);font-weight:700">始点と終点が一致したので '+T(V('AA')+'='+V('0'))+'</div>';
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function setT(v){
+  tVal=Math.round(Math.max(0,Math.min(3,v))*20)/20;
+  document.getElementById('t-slider').value=tVal;
+  document.getElementById('t-value').textContent=fmt(tVal);
+}
+function stopT(){ if(tAnim){ cancelAnimationFrame(tAnim); tAnim=null; } }
+function stopPos(){ if(posAnim){ cancelAnimationFrame(posAnim); posAnim=null; } }
+
+// walk to t=3 one side at a time, resting briefly at each vertex
+function playT(){
+  stopT();
+  const from=tVal>=3?0:tVal, segs=[]; let cur=from;
+  for(let k=Math.floor(from)+1;k<=3;k++){
+    segs.push({a:cur,b:k,d:Math.max(250,1300*(k-cur))});
+    if(k<3) segs.push({a:k,b:k,d:450});
+    cur=k;
+  }
+  setT(from); draw();
+  let t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    let e=ts-t0, v=3, done=true;
+    for(const sg of segs){
+      if(e<sg.d){ const p=e/sg.d, q=p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; v=sg.a+(sg.b-sg.a)*q; done=false; break; }
+      e-=sg.d;
+    }
+    setT(v);
+    tAnim = done ? null : requestAnimationFrame(frame);
+    draw();
+  }
+  tAnim=requestAnimationFrame(frame);
+}
+
+function playPos(){
+  stopPos();
+  presetIdx=(presetIdx+1)%PRESETS.length;
+  const goal=PRESETS[presetIdx], start={A:pts.A.slice(),B:pts.B.slice(),C:pts.C.slice()};
+  let t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const p=Math.min((ts-t0)/1400,1), e=p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+    for(const n of ['A','B','C']) pts[n]=lerp(start[n],goal[n],e);
+    if(p>=1) for(const n of ['A','B','C']) pts[n]=goal[n].slice();
+    posAnim = p<1 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  posAnim=requestAnimationFrame(frame);
+}
+
+function applyMode(){
+  document.getElementById('tab1').classList.toggle('active',mode===1);
+  document.getElementById('tab2').classList.toggle('active',mode===2);
+  const d=document.getElementById('mode-desc');
+  if(mode===1) d.innerHTML=md('前の 2 つを先に足します。点 $\\mathrm{P}$ が $\\mathrm{A}$ から $\\mathrm{B}$, $\\mathrm{C}$ を通って $\\mathrm{A}$ にもどります。$t$ が 1 ふえるごとに 1 辺ずつ進みます。紫の帯は括弧の中の和で、$\\mathrm{P}$ が $\\mathrm{C}$ に着くまでは $\\mathrm{A}$ から $\\mathrm{P}$ までのびていきます。赤の帯は全体の和で、$\\mathrm{P}$ が $\\mathrm{C}$ に着いてからの $\\mathrm{A}$ から $\\mathrm{P}$ までです。');
+  else d.innerHTML=md('後ろの 2 つを先に足します。点 $\\mathrm{P}$ が $\\mathrm{B}$ から $\\mathrm{C}$ を通って $\\mathrm{A}$ まで進み（$0 \\leqq t \\leqq 2$）、そのあと先頭の $'+V('AB')+'$ に $'+V('BA')+'$ をつなぐ点 $\\mathrm{Q}$ が $\\mathrm{B}$ から $\\mathrm{A}$ へ進みます（$2 \\leqq t \\leqq 3$）。$t=2$ では、$\\mathrm{A}$ に着いた $\\mathrm{P}$ と、$\\mathrm{B}$ を出発する $\\mathrm{Q}$ を両方かきます。紫の帯は括弧の中の和で、$\\mathrm{P}$ が $\\mathrm{A}$ に着くまでは $\\mathrm{B}$ から $\\mathrm{P}$ までのびていきます。赤の帯は全体の和で、$t=2$ からの $\\mathrm{A}$ から $\\mathrm{Q}$ までです。');
+  draw();
+}
+
+function setupControls(){
+  const sl=document.getElementById('t-slider');
+  sl.addEventListener('input',()=>{ const v=parseFloat(sl.value); stopT(); setT(v); draw(); });
+  document.getElementById('anim-t').addEventListener('click',playT);
+  document.getElementById('anim-pos').addEventListener('click',playPos);
+  document.getElementById('tab1').addEventListener('click',()=>{ stopT(); mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ stopT(); mode=2; applyMode(); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  function toVB(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  function startDrag(cx,cy){
+    const q=toVB(cx,cy); let best=null, bd=34;
+    for(const n of ['A','B','C']){ const p=P2(n), d=Math.hypot(q[0]-p[0],q[1]-p[1]); if(d<bd){ bd=d; best=n; } }
+    if(!best) return;
+    stopPos(); stopT();
+    // snap to lattice points; if one is taken (possible while the points are moving), use the nearest free one
+    const used=[];
+    for(const n of ['A','B','C']){
+      const p=pts[n]; let b=null, bdd=1e9;
+      for(let x=XMIN;x<=XMAX;x++) for(let y=YMIN;y<=YMAX;y++){
+        if(used.some(u=>u[0]===x&&u[1]===y)) continue;
+        const dd=Math.hypot(x-p[0],y-p[1]); if(dd<bdd-1e-9){ bdd=dd; b=[x,y]; }
+      }
+      pts[n]=b; used.push(b);
+    }
+    grabbed=best; moveDrag(cx,cy);
+  }
+  function moveDrag(cx,cy){
+    if(!grabbed) return;
+    const q=toVB(cx,cy);
+    const x=Math.max(XMIN,Math.min(XMAX,Math.round((q[0]-OX)/U))), y=Math.max(YMIN,Math.min(YMAX,Math.round((OY-q[1])/U)));
+    for(const n of ['A','B','C']) if(n!==grabbed && pts[n][0]===x && pts[n][1]===y){ draw(); return; }
+    pts[grabbed]=[x,y]; draw();
+  }
+  function endDrag(){ if(grabbed){ grabbed=null; draw(); } }
+  for(const n of ['A','B','C']){ const d=document.createElement('div'); d.className='hit'; d.id='hit-'+n; d.setAttribute('aria-hidden','true'); wrap.appendChild(d); }
+  let lastTouch=0; wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(grabbed){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); const t=e.touches[0]; startDrag(t.clientX,t.clientY); }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(grabbed){ e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX,t.clientY); } }, {passive:false});
+  wrap.addEventListener('touchend', ()=>{ lastTouch=Date.now(); endDrag(); });
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); endDrag(); });
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 結合法則で、前の 2 つに括弧をつける',
+      formula:V('AB')+'+'+V('BC')+'+'+V('CA')+'=('+V('AB')+'+'+V('BC')+')+'+V('CA') },
+    { label:'Step 2: 括弧の中は、終点 $\\mathrm{B}$ と始点 $\\mathrm{B}$ がつながっている',
+      formula:V('AB')+'+'+V('BC')+'='+V('AC')+'\\qquad\\text{（和の定義）}' },
+    { label:'Step 3: 残りも、終点 $\\mathrm{C}$ と始点 $\\mathrm{C}$ がつながっている',
+      formula:V('AC')+'+'+V('CA')+'='+V('AA') },
+    { label:'Step 4: 始点と終点が一致したベクトルは零ベクトル',
+      formula:V('AA')+'='+V('0') },
+    { label:'Step 5: まとめると',
+      formula:V('AB')+'+'+V('BC')+'+'+V('CA')+'=('+V('AB')+'+'+V('BC')+')+'+V('CA')+'='+V('AC')+'+'+V('CA')+'='+V('AA')+'='+V('0') },
+    { label:'Step 6: 後ろの 2 つを先に足しても同じ結果になる',
+      formula:V('AB')+'+('+V('BC')+'+'+V('CA')+')='+V('AB')+'+'+V('BA')+'='+V('AA')+'='+V('0') },
+    { label:'Step 7: 図の上での意味（下の図で $t$ を 3 まで進める）',
+      text:'$\\mathrm{A}$ を出て $\\mathrm{B}$, $\\mathrm{C}$ を回り $\\mathrm{A}$ にもどる移動は、全体として動いていないのと同じです。' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+(steps[i].text?md(steps[i].text):T(steps[i].formula))+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function init(){
+  const spans={'s-A':'\\mathrm{A}','s-B':'\\mathrm{B}','s-C':'\\mathrm{C}','s-A2':'\\mathrm{A}','h-A':'\\mathrm{A}','h-B':'\\mathrm{B}','h-C':'\\mathrm{C}','lbl-t':'t'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex(V('AB')+'+'+V('BC')+'='+V('AC'), document.getElementById('f-add'), true);
+  tex('\\begin{gathered}(\\vec{a}+\\vec{b})+\\vec{c}=\\vec{a}+(\\vec{b}+\\vec{c})\\\\ \\text{どちらも }\\vec{a}+\\vec{b}+\\vec{c}\\text{ と書く}\\end{gathered}', document.getElementById('f-assoc'), true);
+  tex(V('AA')+'='+V('0'), document.getElementById('f-zero'), true);
+  tex('\\begin{gathered}\\text{平面上に 3 点 A, B, C がある。このとき}\\\\ '+V('AB')+'+'+V('BC')+'+'+V('CA')+'='+V('0')+'\\\\ \\text{が成り立つことを示せ。}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('\\begin{aligned}'+V('AB')+'+'+V('BC')+'+'+V('CA')+'&=('+V('AB')+'+'+V('BC')+')+'+V('CA')+'\\\\ &='+V('AC')+'+'+V('CA')+'\\\\ &='+V('AA')+'\\\\ &='+V('0')+'\\end{aligned}', document.getElementById('result-box'), true);
+  document.getElementById('tab1').innerHTML=T('('+V('AB')+'+'+V('BC')+')+'+V('CA'));
+  document.getElementById('tab2').innerHTML=T(V('AB')+'+('+V('BC')+'+'+V('CA')+')');
+  document.getElementById('note-box').innerHTML=md('3 点をどこに置いても、また 3 点が一直線上に並んでも、たどる道すじは $\\mathrm{A}$ に始まり $\\mathrm{A}$ に終わるので、和はいつも $'+V('0')+'$ です（一直線上に並ぶときは、重ならないように矢印を少しずらしてかきます）。4 点 $\\mathrm{A},\\mathrm{B},\\mathrm{C},\\mathrm{D}$ でも同じように $'+V('AB')+'+'+V('BC')+'+'+V('CD')+'+'+V('DA')+'='+V('0')+'$ となります。');
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>動点のえがく図形</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  [data-t] { white-space: nowrap; }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .grab-handle { position: absolute; border-radius: 50%; touch-action: none; } /* a finger landing near z drags at once */
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn { appearance: none; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: 1rem; font-weight: 600; padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer; min-height: 48px; min-width: 110px; font-family: inherit; user-select: none; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .note .katex .base, #mode-desc .katex .base { margin: .25em 0; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; align-content: flex-start; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.thin { height: 2px; opacity: .6; }
+  .legend > span > i.dash { height: 3px; background: repeating-linear-gradient(90deg, var(--dc) 0 5px, transparent 5px 9px); }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+  .legend > span > b.small { width: 7px; height: 7px; opacity: .55; }
+  .legend > span > b.ring { width: 16px; height: 16px; background: none; border: 2.5px solid var(--dc); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>動点のえがく図形</h1>
+  <p class="subtitle">単位円上を動く点 <span data-t="z"></span> から作った点 <span data-t="w"></span> が、どのような図形をえがくかを、式と図の両方で確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>点 <span data-t="z"></span> が単位円上を動くことは、条件 <span data-t="|z|=1"></span> で表されます。点 <span data-t="w"></span> が <span data-t="z"></span> の式で表されているときは、その式を <span data-t="z"></span> について解いて <span data-t="|z|=1"></span> に代入すると、点 <span data-t="w"></span> が満たす条件が分かります。たとえば <span data-t="w=i(z+2)"></span> のときは次のようになり、点 <span data-t="w"></span> は点 <span data-t="2i"></span> を中心とする半径 <span data-t="1"></span> の円をえがきます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>次のように考えることもできます。点 <span data-t="z+2"></span> は点 <span data-t="z"></span> を実軸の正の向きに <span data-t="2"></span> だけ平行移動した点なので、点 <span data-t="2"></span> を中心とする半径 <span data-t="1"></span> の円をえがきます。さらに、<span data-t="i"></span> 倍は原点を中心とする <span data-t="\frac{\pi}{2}"></span> の回転を与えるので、点 <span data-t="i(z+2)"></span> は点 <span data-t="2i"></span> を中心とする半径 <span data-t="1"></span> の円をえがきます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab0"></button>
+    <button class="tab" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+  </div>
+  <p id="mode-desc"></p>
+  <div class="slider-row">
+    <label><span data-t="\theta"></span></label>
+    <input type="range" id="t-slider" min="0" max="359" step="1" value="40">
+    <span class="slider-val" id="t-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="btn-sweep"></button>
+    <button class="btn" id="btn-morph">順に移してみる</button>
+    <button class="btn" id="btn-clear">あとを消す</button>
+  </div>
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 520" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// each $...$ goes into one nowrap span together with the brackets and punctuation touching it
+function lab(s){return s.replace(/([（「(]*)\$([^$]+)\$([、。，,）」：・)]*)/g,(m,a,t,b)=>'<span style="white-space:nowrap">'+a+T(t)+b+'</span>');}
+
+const W=600,H=520,mL=20,mR=50,TT=44,mB=14,PW=W-mL-mR,PH=H-TT-mB,U=72,X0=-3.2,Y1=3.7;
+const X1=X0+PW/U,Y0=Y1-PH/U,MINUS='−',HOLD=0.3,GRAB=30;   // GRAB: radius (SVG units) of the round handle around z that drags at once
+const HALO=' paint-order="stroke" stroke="#fff" stroke-width="3"';
+// ops: the steps that carry z to w; C, r: the circle that w draws
+const CASES=[
+  {tag:'例',fT:'w=i(z+2)',ops:[{t:'add',c:[2,0],T:'z+2'},{t:'rot',T:'i(z+2)'}],C:[0,2],r:1,cT:'2i',subT:'w-2i',
+   desc:'$w=i(z+2)$ では、点 $z$ を実軸の正の向きに $2$ だけ平行移動して点 $z+2$ を作り、それを原点を中心に $\\frac{\\pi}{2}$ だけ回転すると点 $w$ になります。'},
+  {tag:'(1)',fT:'w=z-1',ops:[{t:'add',c:[-1,0],T:'z-1'}],C:[-1,0],r:1,cT:'-1',subT:'w+1',
+   desc:'$w=z-1$ では、点 $z$ を実軸の負の向きに $1$ だけ平行移動すると点 $w$ になります。'},
+  {tag:'(2)',fT:'w=i(2z+1)',ops:[{t:'scale',k:2,T:'2z'},{t:'add',c:[1,0],T:'2z+1'},{t:'rot',T:'i(2z+1)'}],C:[0,1],r:2,cT:'i',subT:'w-i',
+   desc:'$w=i(2z+1)$ では、点 $z$ を原点を中心に $2$ 倍に拡大して点 $2z$、それを実軸の正の向きに $1$ だけ平行移動して点 $2z+1$ を作り、さらに原点を中心に $\\frac{\\pi}{2}$ だけ回転すると点 $w$ になります。'}
+];
+const STAGE_COL=['var(--c-purple)','var(--c-green)'];
+let ci=0,deg=40,visited=new Uint8Array(360),sweepId=null,uVal=0,uTo=0,uAnim=null,legKey=null,btnKey=null;
+
+function f2(v){return v.toFixed(2);}
+function num(v){return v<0?MINUS+(-v):String(v);}
+function fmt(v){ if(Math.abs(v)<5e-13) v=0; let s=v.toFixed(6); if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,''); if(s==='-0') s='0'; return s; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+const ease=p=>p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+const md=d=>((d%360)+360)%360;
+// cos and sin of an integer number of degrees, exact where they are rational
+function trig(d){ d=md(d);
+  const EX={0:[1,0],30:[null,.5],60:[.5,null],90:[0,1],120:[-.5,null],150:[null,.5],180:[-1,0],210:[null,-.5],240:[-.5,null],270:[0,-1],300:[.5,null],330:[null,-.5]};
+  const r=d*Math.PI/180; let c=Math.cos(r),s=Math.sin(r); const e=EX[d];
+  if(e){ if(e[0]!==null) c=e[0]; if(e[1]!==null) s=e[1]; } return [c,s]; }
+// every coordinate is a*cos+b or a*sin+b with small integers: it is rational exactly when it is a multiple of 1/2
+const isEx=v=>Math.abs(2*v-Math.round(2*v))<1e-9;
+function cx(p){ const [x,y]=p,ex=isEx(x)&&isEx(y),part=v=>isEx(v)?fmt(Math.round(2*v)/2):apx(v);
+  const xz=isEx(x)&&Math.round(2*x)===0,yz=isEx(y)&&Math.round(2*y)===0;
+  let im='';
+  if(!yz){ const a=Math.abs(y),one=isEx(y)&&Math.round(2*a)===2; im=(y<0?'-':(xz?'':'+'))+(one?'':part(a))+'i'; }
+  return {rel:ex?'=':'\\fallingdotseq',t:yz?(xz?'0':part(x)):(xz?im:part(x)+im)}; }
+
+/* ---------- the steps from z to w ---------- */
+function opApply(op,p,e){ const [x,y]=p;
+  if(op.t==='add') return [x+op.c[0]*e,y+op.c[1]*e];
+  if(op.t==='scale'){ const k=1+(op.k-1)*e; return [x*k,y*k]; }
+  if(e===1) return [-y,x];
+  const a=Math.PI/2*e; return [x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)]; }
+// u in [0,S]: the first floor(u) steps are done, the next one is done by the fraction left over
+function chain(p,u){ let q=p,k=1; CASES[ci].ops.forEach((op,j)=>{ const f=Math.max(0,Math.min(1,u-j)); if(f<=0) return;
+  const e=f>=1?1:ease(f); q=opApply(op,q,e); if(op.t==='scale') k*=1+(op.k-1)*e; }); return q; }
+function radAt(u){ let k=1; CASES[ci].ops.forEach((op,j)=>{ const f=Math.max(0,Math.min(1,u-j)); if(f>0&&op.t==='scale') k*=1+(op.k-1)*(f>=1?1:ease(f)); }); return k; }
+function opDesc(op){
+  if(op.t==='add') return '実軸の'+(op.c[0]>0?'正':'負')+'の向きに $'+Math.abs(op.c[0])+'$ だけ平行移動';
+  if(op.t==='scale') return '原点を中心に $'+op.k+'$ 倍に拡大';
+  return '原点を中心に $\\frac{\\pi}{2}$ だけ回転（$i$ 倍）'; }
+
+/* ---------- drawing helpers and label placement ---------- */
+function px(x){return mL+(x-X0)*U;}
+function py(y){return TT+(Y1-y)*U;}
+function line(x1,y1,x2,y2,col,w,extra){ return '<line x1="'+f2(x1)+'" y1="'+f2(y1)+'" x2="'+f2(x2)+'" y2="'+f2(y2)+'" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round"'+(extra||'')+'/>'; }
+function segHit(sg,b){
+  const [x1,y1,x2,y2,w]=sg,dx=x2-x1,dy=y2-y1,Pp=[-dx,dx,-dy,dy],Q=[x1-b[0]+w,b[2]+w-x1,y1-b[1]+w,b[3]+w-y1];
+  let t0=0,t1=1;
+  for(let i=0;i<4;i++){ if(Pp[i]===0){ if(Q[i]<0) return false; continue; } const v=Q[i]/Pp[i];
+    if(Pp[i]<0){ if(v>t1) return false; t0=Math.max(t0,v); } else { if(v<t0) return false; t1=Math.min(t1,v); } }
+  return true; }
+function circHit(c,b){const qx=Math.max(b[0],Math.min(c[0],b[2])),qy=Math.max(b[1],Math.min(c[1],b[3]));return Math.hypot(qx-c[0],qy-c[1])<c[2];}
+function boxHit(p,b){return p[0]<b[2]&&b[0]<p[2]&&p[1]<b[3]&&b[1]<p[3];}
+function hits(b,ob){ let n=0;
+  ob.segs.forEach(s=>{if(segHit(s,b))n+=s[5]||1;});
+  ob.circ.forEach(c=>{if(circHit(c,b))n+=3;});
+  ob.boxes.forEach(q=>{if(boxHit(q,b))n+=4;});
+  return n+(b[0]<4||b[1]<4||b[2]>W-4||b[3]>H-4?3:0); }
+function txtCand(x,y,anc,w){const l=anc==='middle'?x-w/2:anc==='end'?x-w:x;return {x,y,anc,box:[l-1,y-9,l+w+1,y+2]};}
+function pick(cands,ob){ let best=cands[0],bn=1e9;
+  for(const c of cands){ const n=hits(c.box,ob); if(n===0) return c; if(n<bn){bn=n;best=c;} } return best; }
+function txt(c,str,size,col){ return '<text x="'+f2(c.x)+'" y="'+f2(c.y)+'" text-anchor="'+c.anc+'" font-size="'+size+'" fill="'+col+'"'+HALO+'>'+str+'</text>'; }
+function axisText(ob){
+  let s=''; const OX=px(0),OY=py(0);
+  for(let k=Math.ceil(X0);k<=X1;k++){ const x=px(k); if(k===0||x<mL+8||x>mL+PW-8) continue;
+    const w=String(Math.abs(k)).length*7+(k<0?7:0);
+    const c=pick([txtCand(x,OY+16,'middle',w),txtCand(x,OY-8,'middle',w),txtCand(x+12,OY+16,'start',w),txtCand(x-12,OY-8,'end',w)],ob);
+    ob.boxes.push(c.box); s+=txt(c,num(k),11,'#999'); }
+  for(let k=Math.ceil(Y0);k<=Y1;k++){ const y=py(k)+4; if(k===0||y<TT+10||y>TT+PH-6) continue;
+    const w=String(Math.abs(k)).length*7+(k<0?7:0);
+    const c=pick([txtCand(OX-6,y,'end',w),txtCand(OX+7,y,'start',w),txtCand(OX-6,y-13,'end',w),txtCand(OX+7,y+13,'start',w)],ob);
+    ob.boxes.push(c.box); s+=txt(c,num(k),11,'#999'); }
+  const oc=(x,y,anc)=>{const c=txtCand(x,y,anc,10);c.box[1]=y-11;return c;};
+  const o=pick([oc(OX-5,OY+15,'end'),oc(OX+6,OY+15,'start'),oc(OX-5,OY-6,'end'),oc(OX+6,OY-6,'start'),oc(OX-15,OY+15,'end'),oc(OX+15,OY-6,'start')],ob);
+  ob.boxes.push(o.box); return s+txt(o,'O',13,'#888'); }
+function grid(){
+  let s=''; const OX=px(0),OY=py(0);
+  for(let k=Math.ceil(X0);k<=X1;k++) s+=line(px(k),TT,px(k),TT+PH,'#eee',1);
+  for(let k=Math.ceil(Y0);k<=Y1;k++) s+=line(mL,py(k),mL+PW,py(k),'#eee',1);
+  const xe=mL+PW+12,ye=TT-20;
+  s+=line(mL,OY,xe-8,OY,'#999',1.5)+'<polygon points="'+xe+','+f2(OY)+' '+(xe-10)+','+f2(OY-5)+' '+(xe-10)+','+f2(OY+5)+'" fill="#999"/>';
+  s+=line(OX,TT+PH,OX,ye+8,'#999',1.5)+'<polygon points="'+f2(OX)+','+ye+' '+f2(OX-5)+','+(ye+10)+' '+f2(OX+5)+','+(ye+10)+'" fill="#999"/>';
+  s+='<text x="'+(xe+4)+'" y="'+f2(OY+5)+'" font-size="14" fill="#888" font-weight="600"'+HALO+'>実軸</text>';
+  s+='<text x="'+f2(OX+12)+'" y="'+(TT-10)+'" font-size="14" fill="#888" font-weight="600"'+HALO+'>虚軸</text>';
+  return s; }
+// circle of radius r (math units); its chords go into the obstacle list
+function circ(cx0,cy0,r,col,w,extra,ob){
+  let d='',prev=null;
+  for(let i=0;i<=120;i++){ const t=2*Math.PI*i/120,X=px(cx0+r*Math.cos(t)),Y=py(cy0+r*Math.sin(t));
+    d+=(i?'L':'M')+f2(X)+' '+f2(Y)+' '; if(prev) ob.segs.push([prev[0],prev[1],X,Y,w/2+1]); prev=[X,Y]; }
+  return '<path d="'+d.trim()+'Z" fill="none" stroke="'+col+'" stroke-width="'+w+'"'+(extra||'')+'/>'; }
+// the part of the circle of w passed so far (consecutive visited degrees)
+function trace(ob){ let d='',pen=false,prev=null,any=false;
+  for(let k=0;k<=360;k++){ const on=visited[k%360]&&visited[(k+1)%360];
+    const q=chain(trig(k),CASES[ci].ops.length),X=px(q[0]),Y=py(q[1]);
+    if(visited[k%360]&&(pen||on)){ d+=(pen?'L':'M')+f2(X)+' '+f2(Y)+' '; if(prev) ob.segs.push([prev[0],prev[1],X,Y,2.3]); prev=[X,Y]; }
+    if(on){ pen=true; any=true; } else { pen=false; prev=null; } }
+  return {s:any?'<path d="'+d.trim()+'" fill="none" stroke="var(--c-orange)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>':'',any}; }
+function placeLab(X,Y,base,ob){ let best=null,bn=1e9;
+  for(const r of [12,18,26,34]) for(let i=0;i<24;i++){
+    const j=i%2?(i+1)/2:-i/2,t=base+j*Math.PI/12,cx0=X+(r+3)*Math.cos(t),cy0=Y+(r+4)*Math.sin(t),box=[cx0-9,cy0-10,cx0+9,cy0+10],n=hits(box,ob);
+    if(n<bn){bn=n;best={cx:cx0,cy:cy0,box};} if(n===0) return best; }
+  return best; }
+function fo(c,t,col){ return '<foreignObject x="'+f2(c.cx-13)+'" y="'+f2(c.cy-13)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:16px;white-space:nowrap;color:'+col+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(t)+'</div></foreignObject>'; }
+function dot(X,Y,r,col){return '<circle cx="'+f2(X)+'" cy="'+f2(Y)+'" r="'+r+'" fill="'+col+'" stroke="#fff" stroke-width="2"/>';}
+
+/* ---------- the figure ---------- */
+// what the figure shows for the current deg, visited and uVal; points in drawing order, a point on an earlier one is drawn as a ring
+function scene(){
+  const c=CASES[ci],S=c.ops.length,z=trig(deg),w=chain(z,S);
+  const nVis=visited.reduce((a,b)=>a+b,0),full=nVis===360||uVal>=S-1e-9,busy=uVal>1e-9&&uVal<S-1e-9;
+  // between two steps the morph holds on a whole u: nothing is moving, so no in-between circle
+  const ghost=busy&&Math.abs(uVal-Math.round(uVal))>1e-9,mids=[],pts=[];
+  for(let j=0;j<S-1;j++) if(uVal>=j+1-1e-9) mids.push({p:chain(z,j+1),col:STAGE_COL[j],T:c.ops[j].T});
+  if(full) pts.push({p:c.C,col:'var(--c-orange)',T:c.cT,r:4,center:true});
+  mids.forEach(m=>pts.push({p:m.p,col:m.col,T:m.T,r:5.5}));
+  pts.push({p:z,col:'var(--c-blue)',T:'z',r:6.5},{p:w,col:'var(--c-orange)',T:'w',r:6.5});
+  pts.forEach((q,i)=>{ q.on=pts.slice(0,i).find(o=>Math.hypot(px(o.p[0])-px(q.p[0]),py(o.p[1])-py(q.p[1]))<10)||null; });
+  return {c,S,z,w,nVis,full,busy,ghost,mids,pts,rings:pts.filter(q=>q.on)}; }
+function draw(){
+  const sc=scene(),{c,S,z,w,nVis,full,busy,ghost,mids,pts}=sc,OX=px(0),OY=py(0);
+  const ob={segs:[[mL,OY,mL+PW+12,OY,1],[OX,TT+PH,OX,TT-20,1]],circ:[],boxes:[]};
+  let s=grid(),tr={s:'',any:false};
+  s+=circ(0,0,1,'var(--c-blue)',1.8,' opacity="0.7"',ob);
+  mids.forEach((m,j)=>{ const C=chain([0,0],j+1); s+=circ(C[0],C[1],radAt(j+1),m.col,1.6,' opacity="0.55"',ob); });
+  let gp=null;
+  if(ghost){ const C=chain([0,0],uVal); s+=circ(C[0],C[1],radAt(uVal),'#888',2,' stroke-dasharray="7 5"',ob); gp=chain(z,uVal); }
+  if(full) s+=circ(c.C[0],c.C[1],c.r,'var(--c-orange)',2.6,'',ob); else { tr=trace(ob); s+=tr.s; }
+  const Cx=px(c.C[0]),Cy=py(c.C[1]),Wx=px(w[0]),Wy=py(w[1]);
+  if(full){ s+=line(Cx,Cy,Wx,Wy,'var(--c-orange)',1.8,' stroke-dasharray="5 4"'); ob.segs.push([Cx,Cy,Wx,Wy,2,2]); }
+  let ps='';
+  if(gp){ ps+=dot(px(gp[0]),py(gp[1]),5,'#888'); ob.circ.push([px(gp[0]),py(gp[1]),8]); }
+  pts.forEach(q=>{ const X=px(q.p[0]),Y=py(q.p[1]);
+    ps+=q.on?'<circle cx="'+f2(X)+'" cy="'+f2(Y)+'" r="10" fill="none" stroke="'+q.col+'" stroke-width="3"/>':dot(X,Y,q.r,q.col);
+    ob.circ.push([X,Y,q.on?13:q.r+3]); });
+  const axT=axisText(ob);
+  let labs='';
+  const put=(q,base)=>{ const X=px(q.p[0]),Y=py(q.p[1]),L=placeLab(X,Y,base,ob); ob.boxes.push(L.box); labs+=fo(L,q.T,q.col); };
+  put(pts[pts.length-2],Math.atan2(-z[1],z[0]));
+  put(pts[pts.length-1],Math.atan2(-(w[1]-c.C[1]),w[0]-c.C[0]));
+  document.getElementById('graph').innerHTML=s+axT+ps+labs;
+  const hd=document.getElementById('grab-handle'); if(hd) Object.assign(hd.style,{left:(px(z[0])-GRAB)/W*100+'%',top:(py(z[1])-GRAB)/H*100+'%',width:2*GRAB/W*100+'%',height:2*GRAB/H*100+'%'});
+  updateLegend({full,ghost,mids,trace:tr.any,rings:sc.rings});
+  updateCalc(z,w,mids,full,busy,ghost);
+  syncButtons(nVis);
+}
+function updateLegend(f){
+  const c=CASES[ci],key=[ci,f.full,f.ghost,f.mids.length,f.trace,f.rings.map(q=>q.T+'/'+q.on.T).join(',')].join('|');
+  if(key===legKey) return; legKey=key;
+  const it=(tag,cls,col,t)=>'<span><'+tag+(cls?' class="'+cls+'"':'')+' style="'+(cls==='dash'||cls==='ring'?'--dc:'+col:'background:'+col)+'"></'+tag+'><span>'+lab(t)+'</span></span>';
+  const ring=T=>{ const q=f.rings.find(o=>o.T===T); return q?'（点 $'+q.on.T+'$ に重なっています）':''; };
+  const pt=(col,T,txt)=>ring(T)?it('b','ring',col,txt+ring(T)):it('b','',col,txt);
+  let h=it('i','thin','var(--c-blue)','単位円 $|z|=1$')+pt('var(--c-blue)','z','点 $z$（偏角 $\\theta$）');
+  f.mids.forEach((m,j)=>{ h+=it('i','thin',m.col,'点 $'+m.T+'$ がえがく円')+pt(m.col,m.T,'点 $'+m.T+'$'); });
+  if(f.ghost) h+=it('i','dash','#888','移している途中の円と点');
+  if(f.full) h+=it('i','','var(--c-orange)','点 $w$ がえがく円 $|'+c.subT+'|='+c.r+'$')+pt('var(--c-orange)',c.cT,'円の中心 $'+c.cT+'$')+it('i','dash','var(--c-orange)','中心から点 $w$ まで（長さ $'+c.r+'$）');
+  else if(f.trace) h+=it('i','','var(--c-orange)','点 $w$ が通ったあと');
+  h+=pt('var(--c-orange)','w','点 $w$（$'+c.fT+'$）');
+  document.getElementById('legend').innerHTML=h;
+}
+function updateCalc(z,w,mids,full,busy,ghost){
+  const c=CASES[ci],S=c.ops.length,line1=(name,p,extra)=>{ const q=cx(p); return '<div>'+T(name+' '+q.rel+' '+q.t+(extra||''))+'</div>'; };
+  let h=line1('z',z,',\\quad |z|=1');
+  mids.forEach(m=>{ h+=line1(m.T,m.p); });
+  h+=line1('w',w);
+  h+=line1(c.subT,[w[0]-c.C[0],w[1]-c.C[1]],',\\quad |'+c.subT+'|='+c.r);
+  if(busy){ const j=ghost?Math.min(S-1,Math.floor(uVal)):Math.round(uVal)-1;
+    h+='<div>'+lab(uTo===0?'もとの単位円にもどしています。':'いまの段階：単位円を'+opDesc(c.ops[j])+(ghost?'しています。':'したところです。'))+'</div>'; }
+  if(full) h+='<div style="color:var(--c-orange);font-weight:600">'+lab('点 $w$ は点 $'+c.cT+'$ を中心とする半径 $'+c.r+'$ の円をえがきます。')+'</div>';
+  else h+='<div>'+lab('点 $z$ がどこにあっても $|'+c.subT+'|='+c.r+'$ です。点 $w$ は点 $'+c.cT+'$ からいつも距離 $'+c.r+'$ のところにあります。')+'</div>';
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+/* ---------- controls ---------- */
+function setDeg(d){ deg=md(d); document.getElementById('t-slider').value=deg; document.getElementById('t-value').innerHTML=T(deg+'^\\circ'); }
+// mark every degree on the shorter way from the current one to d
+function walkTo(d){ d=md(d); const diff=md(d-deg+180)-180,sg=diff<0?-1:1;
+  for(let k=0;k<=Math.abs(diff);k++) visited[md(deg+sg*k)]=1; setDeg(d); }
+function stopSweep(){ if(sweepId){ cancelAnimationFrame(sweepId); sweepId=null; } }
+function stopU(){ if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; uVal=uTo; } }
+function syncButtons(nVis){ const S=CASES[ci].ops.length,goTo=uAnim?(uTo===S?0:S):(uVal>=S-1e-9?0:S);
+  const key=[!!sweepId,goTo,nVis>1].join('|'); if(key===btnKey) return; btnKey=key;
+  document.getElementById('btn-sweep').innerHTML=sweepId?'止める':'点 '+T('z')+' を 1 周させる';
+  document.getElementById('btn-morph').textContent=goTo===S?'順に移してみる':'もとにもどす';
+  document.getElementById('btn-clear').disabled=!(nVis>1); }
+function startSweep(){
+  if(sweepId){ stopSweep(); draw(); return; }
+  stopU(); const d0=deg,DUR=4800; let t0=null,last=d0;
+  function frame(ts){ if(t0===null) t0=ts;
+    const pr=Math.min((ts-t0)/DUR,1),d=Math.round(d0+360*ease(pr));
+    for(let k=last;k<=d;k++) visited[md(k)]=1; last=d; setDeg(d);
+    sweepId=pr<1?requestAnimationFrame(frame):null; draw(); }
+  sweepId=requestAnimationFrame(frame); draw(); }
+// the morph runs on a time line where each step takes 1 and is followed by a short hold
+function pOf(u,S){ const j=Math.min(S-1,Math.floor(u)); return j*(1+HOLD)+(u-j); }
+function uOf(p,S){ const j=Math.min(S-1,Math.floor(p/(1+HOLD))); return j+Math.min(1,p-j*(1+HOLD)); }
+function toggleU(){
+  const S=CASES[ci].ops.length,to=uAnim?(uTo===S?0:S):(uVal>=S-1e-9?0:S);
+  stopSweep(); if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; }
+  uTo=to; const p0=pOf(uVal,S),p1=pOf(to,S),dur=Math.max(900,1500*Math.abs(p1-p0)); let t0=null;
+  function frame(ts){ if(t0===null) t0=ts; const pr=Math.min((ts-t0)/dur,1);
+    uVal=pr<1?uOf(p0+(p1-p0)*pr,S):to; uAnim=pr<1?requestAnimationFrame(frame):null; draw(); }
+  uAnim=requestAnimationFrame(frame); draw(); }
+function applyMode(){
+  stopSweep(); if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; } uVal=0; uTo=0;
+  visited=new Uint8Array(360); setDeg(40); visited[deg]=1;
+  [0,1,2].forEach(j=>document.getElementById('tab'+j).classList.toggle('active',j===ci));
+  document.getElementById('mode-desc').innerHTML=lab(CASES[ci].desc);
+  legKey=null; btnKey=null; fixHeights(); }
+// legend items and calc rows change with the trace, the morph stage and the rings: keep both as tall as their tallest state in this tab
+function fixHeights(){
+  const L=document.getElementById('legend'),K=document.getElementById('live-calc'),keep=[deg,visited,uVal,uTo]; let hl=0,hk=0; L.style.minHeight=K.style.minHeight='';
+  const S=CASES[ci].ops.length,one=new Uint8Array(360),two=new Uint8Array(360),all=new Uint8Array(360).fill(1); two[0]=two[1]=1; uTo=S;
+  for(let k=0;k<=2*S;k++) for(const v of [one,two,all]) for(const d of [0,40,90,180,270]){
+    uVal=k/2; visited=v; deg=d; const sc=scene(); if(d>40&&!sc.rings.length) continue;   // the other angles only matter when a point is drawn as a ring
+    updateLegend({full:sc.full,ghost:sc.ghost,mids:sc.mids,trace:v===two,rings:sc.rings}); updateCalc(sc.z,sc.w,sc.mids,sc.full,sc.busy,sc.ghost);
+    hl=Math.max(hl,L.getBoundingClientRect().height); hk=Math.max(hk,K.getBoundingClientRect().height); }
+  // the sweep button is shorter with the label without math: keep its height so the figure below does not move when a drag stops the sweep
+  const B=document.getElementById('btn-sweep'); B.style.minHeight=''; B.innerHTML='点 '+T('z')+' を 1 周させる'; B.style.minHeight=B.getBoundingClientRect().height+'px';
+  [deg,visited,uVal,uTo]=keep; L.style.minHeight=hl+'px'; K.style.minHeight=hk+'px'; legKey=null; btnKey=null; draw(); }
+function setupControls(){
+  const sl=document.getElementById('t-slider');
+  sl.addEventListener('input',()=>{ const v=parseInt(sl.value,10); stopSweep(); stopU(); walkTo(v); draw(); });
+  document.getElementById('btn-sweep').addEventListener('click',startSweep);
+  document.getElementById('btn-morph').addEventListener('click',toggleU);
+  document.getElementById('btn-clear').addEventListener('click',()=>{ stopSweep(); visited=new Uint8Array(360); visited[deg]=1; draw(); });
+  [0,1,2].forEach(i=>document.getElementById('tab'+i).addEventListener('click',()=>{ ci=i; applyMode(); }));
+}
+function setupDrag(){
+  const svg=document.getElementById('graph'),wrap=document.getElementById('svg-wrap');
+  let dragging=false,lastTouch=0,tp=null,off=0;
+  const hd=document.createElement('div'); hd.className='grab-handle'; hd.id='grab-handle'; hd.setAttribute('aria-hidden','true'); wrap.appendChild(hd);
+  function angAt(cx0,cy0){ const rc=svg.getBoundingClientRect(),sx=(cx0-rc.left)/rc.width*W,sy=(cy0-rc.top)/rc.height*H;
+    if(sx<mL||sx>mL+PW||sy<TT||sy>TT+PH) return null; const dx=sx-px(0),dy=py(0)-sy;
+    if(Math.hypot(dx,dy)<10) return null; return md(Math.round(Math.atan2(dy,dx)*180/Math.PI)); }
+  // grab: on the handle around z, keep the angle between the finger and z so that z does not jump
+  function startDrag(cx0,cy0,grab){ const a=angAt(cx0,cy0); if(a===null&&!grab) return; stopSweep(); stopU(); dragging=true;
+    off=grab&&a!==null?md(deg-a+180)-180:0; if(!grab){ setDeg(a); visited[deg]=1; } draw(); }
+  function moveDrag(cx0,cy0){ if(!dragging) return; const a=angAt(cx0,cy0); if(a===null) return; walkTo(a+off); draw(); }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  // on the handle around z a finger drags at once; elsewhere a sideways start drags, a vertical start scrolls, a tap moves z toward the finger
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); tp=null; if(e.touches.length!==1){ endDrag(); return; }
+    const t=e.touches[0]; if(e.target===hd){ startDrag(t.clientX,t.clientY,true); if(dragging&&e.cancelable) e.preventDefault(); } else tp={x:t.clientX,y:t.clientY,dir:''}; },{passive:false});
+  wrap.addEventListener('touchmove',e=>{ const t=e.touches[0];
+    if(tp&&!tp.dir){ const dx=t.clientX-tp.x,dy=t.clientY-tp.y; if(Math.abs(dx)<6&&Math.abs(dy)<6) return;
+      tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+function initWalkthrough(){
+  const steps=[
+    {label:'Step 1: 方針（点 $z$ が単位円上を動く条件を $w$ で表す）', formula:'\\text{点 } z \\text{ は単位円上を動くから}\\quad |z|=1'},
+    {label:'Step 2: (1) $w=z-1$ を $z$ について解く', formula:'w=z-1 \\quad\\text{より}\\quad z=w+1'},
+    {label:'Step 3: (1) $|z|=1$ に代入する', formula:'|w+1|=1 \\quad\\text{すなわち}\\quad |w-(-1)|=1'},
+    {label:'Step 4: (1) 図形を読む', formula:'\\text{点 } w \\text{ は、点 } {-1} \\text{ を中心とする半径 } 1 \\text{ の円をえがく}'},
+    {label:'Step 5: (2) $w=i(2z+1)$ を $z$ について解く', formula:'\\begin{aligned}2z+1&=\\dfrac{w}{i}\\\\[4pt] 2z&=\\dfrac{w}{i}-1=\\dfrac{w-i}{i}\\\\[4pt] z&=\\dfrac{w-i}{2i}\\end{aligned}'},
+    {label:'Step 6: (2) $|z|=1$ に代入する', formula:'\\left|\\dfrac{w-i}{2i}\\right|=1 \\quad\\text{より}\\quad \\dfrac{|w-i|}{|2i|}=1'},
+    {label:'Step 7: (2) $|2i|=2$ だから', formula:'|w-i|=2 \\qquad \\text{点 } w \\text{ は、点 } i \\text{ を中心とする半径 } 2 \\text{ の円をえがく}'},
+    {label:'Step 8: 図で確かめる（(2) のタブで「順に移してみる」をタップする）', formula:'\\begin{aligned}&\\text{単位円を原点を中心に 2 倍に拡大}\\ \\to\\ \\text{中心 } 0,\\ \\text{半径 } 2 \\text{ の円}\\\\ &\\text{実軸の正の向きに 1 だけ平行移動}\\ \\to\\ \\text{中心 } 1,\\ \\text{半径 } 2 \\text{ の円}\\\\ &\\text{原点を中心に } \\frac{\\pi}{2} \\text{ だけ回転}\\ \\to\\ \\text{中心 } i,\\ \\text{半径 } 2 \\text{ の円}\\end{aligned}'}
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'),cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'),nx=document.getElementById('next');
+  function render(){ let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+'</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render(); }
+
+function init(){
+  document.querySelectorAll('[data-t]').forEach(e=>{ e.innerHTML=T(e.dataset.t); });
+  tex('\\begin{aligned}&w=i(z+2) \\text{ を } z \\text{ について解くと}\\quad z=\\dfrac{w}{i}-2=\\dfrac{w-2i}{i}\\\\[6pt] &|z|=1 \\text{ に代入して}\\quad \\left|\\dfrac{w-2i}{i}\\right|=1,\\quad \\dfrac{|w-2i|}{|i|}=1,\\quad |w-2i|=1\\end{aligned}',document.getElementById('f-rule'),true);
+  tex('\\begin{gathered}\\text{点 } z \\text{ が単位円上を動くとき、次のように表される点 } w \\text{ は}\\\\ \\text{どのような図形をえがくか。}\\\\[6pt] (1)\\ \\ w=z-1 \\qquad\\qquad (2)\\ \\ w=i(2z+1)\\end{gathered}',document.getElementById('f-problem'),true);
+  tex('\\begin{gathered}(1)\\ \\ \\text{点 } {-1} \\text{ を中心とする半径 } 1 \\text{ の円}\\quad (|w+1|=1)\\\\[6pt] (2)\\ \\ \\text{点 } i \\text{ を中心とする半径 } 2 \\text{ の円}\\quad (|w-i|=2)\\end{gathered}',document.getElementById('result-box'),true);
+  CASES.forEach((c,i)=>{ document.getElementById('tab'+i).innerHTML=c.tag+' '+T(c.fT); });
+  document.getElementById('drag-hint').innerHTML=lab('点 $z$ の近くに指を置くと、そのまま点 $z$ をドラッグできます。ほかの場所では、タップするか横にドラッグすると原点から見た指の向きに点 $z$ が単位円上を動き、縦になぞると画面がスクロールします（偏角 $\\theta$ は $1^\\circ$ きざみ）。');
+  document.getElementById('note-box').innerHTML=lab('「点 $z$ を 1 周させる」をタップすると、$z$ が単位円を 1 周する間に点 $w$ が通ったあとが残ります。「順に移してみる」をタップすると、単位円全体が上の手順で 1 つずつ移っていき、最後に点 $w$ がえがく円に重なります。');
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+  let lastW=innerWidth; window.addEventListener('resize',()=>{ if(innerWidth!==lastW){ lastW=innerWidth; fixHeights(); } }); if(document.fonts) document.fonts.ready.then(fixHeights);
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

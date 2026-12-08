@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>平方完成で楕円と双曲線の概形をかく</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .legend > span > b.dot { border-radius: 50%; }
+  .stage-desc { text-align: center; font-size: .95rem; margin: .5rem 0; min-height: 3.4em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>平方完成で楕円と双曲線の概形をかく</h1>
+  <p class="subtitle" id="subtitle"></p>
+
+  <h2>基本の考え方</h2>
+  <p id="p-basic1"></p>
+  <div class="formula-box" id="f-rule"></div>
+  <p id="p-basic2"></p>
+  <div class="formula-box" id="f-shape"></div>
+  <p id="p-basic3"></p>
+  <div class="formula-box" id="f-example"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab0">(1) の方程式</button>
+    <button class="tab" id="tab1">(2) の方程式</button>
+    <button class="tab" id="tab2">左右に開く例</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>かく手順</label>
+    <input type="range" id="s-slider" min="0" max="4" step="0.01" value="0">
+    <span class="slider-val" id="s-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-next">次の手順へ</button>
+    <button class="btn" id="anim-all">最後まで続けてかく</button>
+  </div>
+  <p class="stage-desc" id="stage-desc"></p>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 470" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+  <p id="p-ans"></p>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// keep each formula, an opening bracket before it and punctuation or a closing bracket after it in one nowrap span
+function lab(s){
+  const ps=s.split('$');
+  for(let i=1;i<ps.length;i+=2){
+    const pre=(ps[i-1].match(/[（「]+$/)||[''])[0], post=(i+1<ps.length)?(ps[i+1].match(/^[、。）」：・,，]+/)||[''])[0]:'';
+    ps[i-1]=ps[i-1].slice(0,ps[i-1].length-pre.length); if(post) ps[i+1]=ps[i+1].slice(post.length);
+    ps[i]='<span style="white-space:nowrap">'+pre+T(ps[i])+post+'</span>';
+  }
+  return ps.join('');
+}
+
+const W=600,H=470,mL=34,TT=28,PW=532,TH=420,MINUS='−';
+const R5=Math.sqrt(5), R2=Math.sqrt(2);
+// kind: e = ellipse, v = hyperbola opening up/down (=-1), h = hyperbola opening left/right (=1)
+// a, b: half sides of the guide rectangle; p, q: centre after the translation
+const CASES=[
+  {kind:'e',a:3,b:2,p:3,q:0,XMIN:-3.8,YMIN:-4.2,SC:50,name:'楕円',
+   eq:'4x^2+9y^2=24x',sq:'4(x-3)^2+9y^2=36',std:'\\dfrac{(x-3)^2}{9}+\\dfrac{y^2}{4}=1',base:'\\dfrac{x^2}{9}+\\dfrac{y^2}{4}=1',
+   mv:'x \\text{ 軸方向に } 3',cT:'(3,\\ 0)',wT:'6',hT:'4',
+   verts:[[0,0,'(0,\\ 0)'],[6,0,'(6,\\ 0)'],[3,2,'(3,\\ 2)'],[3,-2,'(3,\\ -2)']]},
+  {kind:'v',a:2,b:R5,p:-1,q:2,XMIN:-8.3,YMIN:-5,SC:34,name:'双曲線',
+   eq:'5x^2-4y^2+10x+16y=-9',sq:'5(x+1)^2-4(y-2)^2=-20',std:'\\dfrac{(x+1)^2}{4}-\\dfrac{(y-2)^2}{5}=-1',base:'\\dfrac{x^2}{4}-\\dfrac{y^2}{5}=-1',
+   mv:'x \\text{ 軸方向に } {-1},\\ y \\text{ 軸方向に } 2',cT:'(-1,\\ 2)',wT:'4',hT:'2\\sqrt{5}',
+   verts:[[-1,2+R5,'\\left(-1,\\ 2+\\sqrt{5}\\right)','2+\\sqrt{5}',1],[-1,2-R5,'\\left(-1,\\ 2-\\sqrt{5}\\right)','2-\\sqrt{5}',1]],
+   asym:'y=\\dfrac{\\sqrt{5}}{2}(x+1)+2,\\quad y=-\\dfrac{\\sqrt{5}}{2}(x+1)+2'},
+  {kind:'h',a:2*R2,b:2,p:0,q:-1,XMIN:-7.8,YMIN:-7,SC:34,name:'双曲線',
+   eq:'x^2-2y^2-4y=10',sq:'x^2-2(y+1)^2=8',std:'\\dfrac{x^2}{8}-\\dfrac{(y+1)^2}{4}=1',base:'\\dfrac{x^2}{8}-\\dfrac{y^2}{4}=1',
+   mv:'y \\text{ 軸方向に } {-1}',cT:'(0,\\ -1)',wT:'4\\sqrt{2}',hT:'4',
+   verts:[[2*R2,-1,'\\left(2\\sqrt{2},\\ -1\\right)','2\\sqrt{2}',0],[-2*R2,-1,'\\left(-2\\sqrt{2},\\ -1\\right)','-2\\sqrt{2}',0]],
+   asym:'y=\\dfrac{1}{\\sqrt{2}}x-1,\\quad y=-\\dfrac{1}{\\sqrt{2}}x-1'}
+];
+let mode=0, C=CASES[0], sVal=0, sTo=0, sAnim=null, ticks=null, legendKey=null, calcKey=null, descKey=null;
+
+function XMAX(){ return C.XMIN+PW/C.SC; }
+function YMAX(){ return C.YMIN+TH/C.SC; }
+function px(x){ return mL+(x-C.XMIN)*C.SC; }
+function py(y){ return TT+(YMAX()-y)*C.SC; }
+function inside(x,y){ return x>=C.XMIN&&x<=XMAX()&&y>=C.YMIN&&y<=YMAX(); }
+function cl(v){ return Math.max(0,Math.min(1,v)); }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d);
+  const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// points of the curve with centre (cx,cy); the third entry is the growth key (distance from a vertex)
+function branches(D,cx,cy){
+  const out=[];
+  if(D.kind==='e'){
+    const L=[];
+    for(let i=0;i<=360;i++){ const t=i*Math.PI/180; L.push([cx+D.a*Math.cos(t),cy+D.b*Math.sin(t),i]); }
+    out.push(L);
+  } else if(D.kind==='v'){
+    for(const sg of [1,-1]){ const L=[];
+      for(let i=0;i<=320;i++){ const x=C.XMIN-0.5+(XMAX()-C.XMIN+1)*i/320, u=(x-cx)/D.a; L.push([x,cy+sg*D.b*Math.sqrt(1+u*u),Math.abs(u)]); }
+      out.push(L); }
+  } else {
+    for(const sg of [1,-1]){ const L=[];
+      for(let i=0;i<=320;i++){ const y=C.YMIN-0.5+(YMAX()-C.YMIN+1)*i/320, v=(y-cy)/D.b; L.push([cx+sg*D.a*Math.sqrt(1+v*v),y,Math.abs(v)]); }
+      out.push(L); }
+  }
+  return out.map(L=>L.filter(q=>inside(q[0],q[1])));
+}
+function pathOf(L){
+  let d='';
+  L.forEach((q,i)=>{ d+=(i?'L':'M')+' '+px(q[0]).toFixed(2)+' '+py(q[1]).toFixed(2)+' '; });
+  return d.trim();
+}
+// cut a segment to the plotting frame (Liang-Barsky)
+function clipSeg(x1,y1,x2,y2){
+  let t0=0, t1=1;
+  const dx=x2-x1, dy=y2-y1;
+  for(const [p,q] of [[-dx,x1-mL],[dx,mL+PW-x1],[-dy,y1-TT],[dy,TT+TH-y1]]){
+    if(p===0){ if(q<0) return null; continue; }
+    const r=q/p;
+    if(p<0){ if(r>t1) return null; if(r>t0) t0=r; } else { if(r<t0) return null; if(r<t1) t1=r; }
+  }
+  return [x1+t0*dx,y1+t0*dy,x1+t1*dx,y1+t1*dy];
+}
+function arrow(x1,y1,x2,y2,col){
+  const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy);
+  if(L<4) return '';
+  const ux=dx/L, uy=dy/L, hd=Math.min(11,L*0.6), hw=hd*0.45, bx=x2-ux*hd, by=y2-uy*hd;
+  return '<line x1="'+x1.toFixed(2)+'" y1="'+y1.toFixed(2)+'" x2="'+(bx+ux).toFixed(2)+'" y2="'+(by+uy).toFixed(2)+'" stroke="'+col+'" stroke-width="2.5"/>'+
+    '<polygon points="'+x2.toFixed(2)+','+y2.toFixed(2)+' '+(bx-uy*hw).toFixed(2)+','+(by+ux*hw).toFixed(2)+' '+(bx+uy*hw).toFixed(2)+','+(by-ux*hw).toFixed(2)+'" fill="'+col+'"/>';
+}
+// tick labels avoid every line drawn in the finished figure (fixed per tab)
+function placeTicks(){
+  const o=[], add=(x,y,r)=>{ if(inside(x,y)) o.push([px(x),py(y),r||1.5]); };
+  for(const L of branches(C,0,0)) for(const q of L) add(q[0],q[1],3.5);
+  for(const L of branches(C,C.p,C.q)) for(const q of L) add(q[0],q[1]);
+  for(let i=0;i<=120;i++){ const t=i/120;
+    add(C.p-C.a+2*C.a*t,C.q-C.b); add(C.p-C.a+2*C.a*t,C.q+C.b); add(C.p-C.a,C.q-C.b+2*C.b*t); add(C.p+C.a,C.q-C.b+2*C.b*t);
+    add(C.p*t,C.q*t,2); }
+  if(C.kind!=='e'){ const k=C.b/C.a; for(let x=C.XMIN;x<=XMAX();x+=0.03){ add(x,C.q+k*(x-C.p)); add(x,C.q-k*(x-C.p)); } }
+  for(const v of C.verts) add(v[0],v[1],6);
+  add(C.p,C.q,6);
+  const hits=(b,L,m)=>L.filter(q=>{ const dx=Math.max(b[0]-q[0],q[0]-b[2],0), dy=Math.max(b[1]-q[1],q[1]-b[3],0); return Math.hypot(dx,dy)<q[2]+m; }).length;
+  const pick=(cands,L,m)=>{ let best=cands[0], bh=1e9; for(const c of cands){ const h=hits(c.box,L||o,m||1); if(h<bh){ bh=h; best=c; } if(h===0) break; } return best; };
+  const out=[], X0=px(0), Y0=py(0);
+  // origin label first, against the same obstacles; ticks then avoid it
+  const oc=[];
+  for(const [dx,dy] of [[-5,15],[5,15],[5,-5],[-5,-5],[-11,-4],[11,-4],[-11,16],[11,16]]){ const x=X0+dx, y=Y0+dy, e=dx<0;
+    oc.push({t:'O',fs:12,x:x,y:y,anchor:e?'end':'start',box:[e?x-9.5:x-0.5,y-9.5,e?x+0.5:x+9.5,y+0.5]}); }
+  const Ob=pick(oc); out.push(Ob);
+  for(let x=Ob.box[0];x<=Ob.box[2];x+=2) o.push([x,Ob.box[1],1],[x,Ob.box[3],1]);
+  for(let k=Math.ceil(C.XMIN);k<=XMAX();k++){ if(k===0) continue;
+    const w=k<0?13:7, cands=[];
+    for(const dx of [0,8,-8,12,-12]) for(const dy of [15,-5]){ const x=px(k)+dx; cands.push({x:x,y:Y0+dy,anchor:'middle',box:[x-w/2-1,Y0+dy-10,x+w/2+1,Y0+dy+2]}); }
+    out.push(Object.assign({t:(k<0?MINUS:'')+Math.abs(k)},pick(cands))); }
+  for(let k=Math.ceil(C.YMIN);k<=YMAX();k++){ if(k===0) continue;
+    const w=k<0?13:7, cands=[];
+    for(const [ox,dy] of [[5,0],[5,7],[5,-7],[5,k>0?-11:11],[5,k>0?11:-11],[14,0]]){ const y=py(k)+dy;
+      cands.push({x:X0-ox,y:y+4,anchor:'end',box:[X0-ox-1-w,y-6,X0-ox+1,y+5]});
+      cands.push({x:X0+ox,y:y+4,anchor:'start',box:[X0+ox-1,y-6,X0+ox+1+w,y+5]}); }
+    out.push(Object.assign({t:(k<0?MINUS:'')+Math.abs(k)},pick(cands))); }
+  return out;
+}
+
+function init(){
+  document.getElementById('subtitle').innerHTML=lab('$x$ と $y$ についてそれぞれ平方完成して、どの楕円・双曲線をどれだけ平行移動したものかを読み取り、中心・頂点・漸近線を手がかりに概形をかく手順を確かめましょう。');
+  document.getElementById('p-basic1').innerHTML=lab('$x^2,\\ y^2$ の項と $x,\\ y$ の 1 次の項からなる方程式は、$x$ と $y$ それぞれについて平方完成し、右辺が $1$ または $-1$ になるように両辺を割ると、次のような形に直せることがあります。');
+  tex('\\dfrac{(x-p)^2}{a^2}+\\dfrac{(y-q)^2}{b^2}=1, \\qquad \\dfrac{(x-p)^2}{a^2}-\\dfrac{(y-q)^2}{b^2}=1, \\qquad \\dfrac{(x-p)^2}{a^2}-\\dfrac{(y-q)^2}{b^2}=-1',document.getElementById('f-rule'),true);
+  document.getElementById('p-basic2').innerHTML=lab('これらは、原点を中心とする楕円・双曲線を $x$ 軸方向に $p$、$y$ 軸方向に $q$ だけ平行移動した曲線で、中心は点 $(p,\\ q)$ に移ります。頂点や漸近線も曲線と同じだけ動きます。原点を中心とする曲線の頂点と漸近線は次のとおりです（$a>0,\\ b>0$）。');
+  tex('\\begin{aligned} &\\text{楕円 } \\dfrac{x^2}{a^2}+\\dfrac{y^2}{b^2}=1 &&\\text{頂点 } (\\pm a,\\ 0),\\ (0,\\ \\pm b) \\\\[10pt] &\\text{双曲線 } \\dfrac{x^2}{a^2}-\\dfrac{y^2}{b^2}=1 &&\\text{頂点 } (\\pm a,\\ 0),\\ \\ \\text{漸近線 } y=\\pm\\dfrac{b}{a}x \\\\[10pt] &\\text{双曲線 } \\dfrac{x^2}{a^2}-\\dfrac{y^2}{b^2}=-1 &&\\text{頂点 } (0,\\ \\pm b),\\ \\ \\text{漸近線 } y=\\pm\\dfrac{b}{a}x \\end{aligned}',document.getElementById('f-shape'),true);
+  document.getElementById('p-basic3').innerHTML=lab('概形をかくときは、中心を対称の中心とする横 $2a$、縦 $2b$ の長方形を補助にすると便利です。頂点はこの長方形の辺の中点にあり、双曲線の漸近線はこの長方形の対角線を延ばした直線です。たとえば方程式 $9x^2+4y^2+18x-16y-11=0$ は次のように変形できます。');
+  tex('\\begin{gathered} 9(x+1)^2+4(y-2)^2=36 \\quad\\text{より}\\quad \\dfrac{(x+1)^2}{4}+\\dfrac{(y-2)^2}{9}=1 \\\\[6pt] \\text{楕円 } \\dfrac{x^2}{4}+\\dfrac{y^2}{9}=1 \\text{ を } x \\text{ 軸方向に } {-1},\\ y \\text{ 軸方向に } 2 \\\\ \\text{だけ平行移動した楕円} \\end{gathered}',document.getElementById('f-example'),true);
+  tex('\\begin{gathered} \\text{次の方程式はどのような図形を表すか。また、その概形をかけ。} \\\\[6pt] (1)\\ 4x^2+9y^2=24x \\qquad\\qquad (2)\\ 5x^2-4y^2+10x+16y=-9 \\end{gathered}',document.getElementById('f-problem'),true);
+  tex('\\begin{aligned} &(1)\\ \\text{楕円 } \\dfrac{x^2}{9}+\\dfrac{y^2}{4}=1 \\text{ を } x \\text{ 軸方向に } 3 \\text{ だけ平行移動した楕円} \\\\[4pt] &\\qquad \\text{中心 } (3,\\ 0),\\ \\ \\text{頂点 } (0,\\ 0),\\ (6,\\ 0),\\ (3,\\ 2),\\ (3,\\ -2) \\\\[14pt] &(2)\\ \\text{双曲線 } \\dfrac{x^2}{4}-\\dfrac{y^2}{5}=-1 \\text{ を } x \\text{ 軸方向に } {-1},\\ y \\text{ 軸方向に } 2 \\\\[4pt] &\\qquad \\text{だけ平行移動した双曲線} \\\\[4pt] &\\qquad \\text{中心 } (-1,\\ 2),\\ \\ \\text{頂点 } \\left(-1,\\ 2+\\sqrt{5}\\right),\\ \\left(-1,\\ 2-\\sqrt{5}\\right) \\\\[4pt] &\\qquad \\text{漸近線 } y=\\dfrac{\\sqrt{5}}{2}(x+1)+2,\\ \\ y=-\\dfrac{\\sqrt{5}}{2}(x+1)+2 \\end{aligned}',document.getElementById('result-box'),true);
+  document.getElementById('p-ans').innerHTML='概形は、「動かして確かめよう」のタブ (1)・(2) で手順 4 まで進めたときに紫でかかれる曲線です。(1) は原点を通る横長の楕円、(2) は漸近線に近づきながら上下に開く双曲線になります。';
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: (1) $x$ について平方完成する',
+      formula:'\\begin{aligned} &4x^2-24x+9y^2=0 \\text{ より } 4(x^2-6x)+9y^2=0 \\\\ &4\\{(x-3)^2-9\\}+9y^2=0 \\text{ すなわち } 4(x-3)^2+9y^2=36 \\end{aligned}' },
+    { label:'Step 2: (1) 両辺を 36 で割る',
+      formula:'\\dfrac{(x-3)^2}{9}+\\dfrac{y^2}{4}=1' },
+    { label:'Step 3: (1) どの曲線をどれだけ平行移動したものか読み取る',
+      formula:'\\text{楕円 } \\dfrac{x^2}{9}+\\dfrac{y^2}{4}=1 \\text{ を } x \\text{ 軸方向に } 3 \\text{ だけ平行移動した楕円}' },
+    { label:'Step 4: (1) 中心と頂点を動かして概形をかく',
+      formula:'\\begin{aligned} &\\text{中心 } (0,\\ 0) \\text{ が } (3,\\ 0) \\text{ に移る} \\\\ &\\text{頂点 } (\\pm 3,\\ 0),\\ (0,\\ \\pm 2) \\text{ が } (6,\\ 0),\\ (0,\\ 0),\\ (3,\\ 2),\\ (3,\\ -2) \\text{ に移る} \\end{aligned}' },
+    { label:'Step 5: (2) $x$ と $y$ それぞれについて平方完成する',
+      formula:'\\begin{aligned} &5(x^2+2x)-4(y^2-4y)=-9 \\\\ &5\\{(x+1)^2-1\\}-4\\{(y-2)^2-4\\}=-9 \\\\ &\\text{すなわち } 5(x+1)^2-4(y-2)^2=-20 \\end{aligned}' },
+    { label:'Step 6: (2) 両辺を 20 で割る',
+      formula:'\\dfrac{(x+1)^2}{4}-\\dfrac{(y-2)^2}{5}=-1' },
+    { label:'Step 7: (2) どの曲線をどれだけ平行移動したものか読み取る',
+      formula:'\\begin{aligned} &\\text{双曲線 } \\dfrac{x^2}{4}-\\dfrac{y^2}{5}=-1 \\text{ を } x \\text{ 軸方向に } {-1},\\ y \\text{ 軸方向に } 2 \\\\ &\\text{だけ平行移動した双曲線} \\end{aligned}' },
+    { label:'Step 8: (2) 中心・頂点・漸近線を動かして概形をかく',
+      formula:'\\begin{aligned} &\\text{中心 } (0,\\ 0) \\text{ が } (-1,\\ 2) \\text{ に、頂点 } \\left(0,\\ \\pm\\sqrt{5}\\right) \\text{ が } \\left(-1,\\ 2\\pm\\sqrt{5}\\right) \\text{ に移る} \\\\[4pt] &\\text{漸近線 } y=\\pm\\dfrac{\\sqrt{5}}{2}x \\text{ は } y-2=\\pm\\dfrac{\\sqrt{5}}{2}(x+1) \\text{ に移る} \\\\[4pt] &\\text{すなわち } y=\\pm\\dfrac{\\sqrt{5}}{2}(x+1)+2 \\end{aligned}' },
+    { label:'Step 9: 図の上での意味（「動かして確かめよう」の図の手順 1〜4）',
+      formula:'\\begin{aligned} &\\text{手順 1：平行移動する前の曲線 } F \\text{ を、原点を中心にかく} \\\\ &\\text{手順 2：中心を } (0,\\ 0) \\text{ から } (p,\\ q) \\text{ へ移し、補助の長方形もいっしょに動かす} \\\\ &\\qquad (1)\\ (p,\\ q)=(3,\\ 0), \\qquad (2)\\ (p,\\ q)=(-1,\\ 2) \\\\ &\\text{手順 3：頂点と、双曲線では漸近線をかき入れる} \\\\ &\\text{手順 4：頂点を通るように曲線をかく} \\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function draw(){
+  const f1=cl(sVal), f2=cl(sVal-1), f3=cl(sVal-2), f4=cl(sVal-3);
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  const X0=px(0), Y0=py(0), cx=C.p*f2, cy=C.q*f2;
+  const fl={F:false,box:false,ctr:false,arr:false,vtx:false,asy:false,G:false,pen:false};
+  let s='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  for(let k=Math.ceil(C.XMIN);k<=XMAX();k++) s+='<line x1="'+px(k).toFixed(2)+'" y1="'+TT+'" x2="'+px(k).toFixed(2)+'" y2="'+(TT+TH)+'" stroke="#f0f0f0"/>';
+  for(let k=Math.ceil(C.YMIN);k<=YMAX();k++) s+='<line x1="'+mL+'" y1="'+py(k).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(k).toFixed(2)+'" stroke="#f0f0f0"/>';
+  s+='<line x1="'+mL+'" y1="'+Y0.toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+Y0.toFixed(2)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+X0.toFixed(2)+'" y1="'+TT+'" x2="'+X0.toFixed(2)+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  // step 1: the curve before the translation grows out from its vertices
+  if(sVal>0){
+    for(const L of branches(C,0,0)){
+      const mk=Math.max(...L.map(q=>q[2])), part=L.filter(q=>q[2]<=f1*mk+1e-9);
+      if(part.length>1){ s+='<path d="'+pathOf(part)+'" fill="none" stroke="#cfcfcf" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>'; fl.F=true; }
+    }
+  }
+  let g='';
+  // step 2: the centre and the guide rectangle move together
+  if(sVal>1){
+    g+='<rect x="'+px(cx-C.a).toFixed(2)+'" y="'+py(cy+C.b).toFixed(2)+'" width="'+(2*C.a*C.SC).toFixed(2)+'" height="'+(2*C.b*C.SC).toFixed(2)+'" fill="none" stroke="var(--c-orange)" stroke-width="1.8" stroke-dasharray="6 4"/>';
+    fl.box=true;
+  }
+  // step 3: asymptotes grow from the centre along the diagonals
+  if(sVal>2 && C.kind!=='e'){
+    const k=C.b/C.a, n=Math.hypot(1,k), Lm=Math.max(Math.hypot(XMAX()-C.XMIN,YMAX()-C.YMIN),1)*f3;
+    for(const sg of [1,-1]){
+      const dx=Lm/n, dy=sg*k*Lm/n, c=clipSeg(px(C.p-dx),py(C.q-dy),px(C.p+dx),py(C.q+dy));
+      if(c) g+='<line x1="'+c[0].toFixed(2)+'" y1="'+c[1].toFixed(2)+'" x2="'+c[2].toFixed(2)+'" y2="'+c[3].toFixed(2)+'" stroke="#a48fff" stroke-width="1.8" stroke-dasharray="7 5"/>';
+    }
+    fl.asy=true;
+  }
+  s+=g;
+  if(sVal>1){
+    const ar=arrow(X0,Y0,px(cx),py(cy),'var(--c-orange)');
+    if(ar){ s+=ar; fl.arr=true; }
+  }
+  // step 4: the sketch is traced through the vertices
+  let pen=null;
+  if(sVal>3){
+    const Bs=branches(C,C.p,C.q), N=Bs.reduce((t,L)=>t+L.length,0);
+    let left=Math.round(f4*N);
+    for(const L of Bs){
+      const m=Math.min(left,L.length); left-=m;
+      if(m>1){ s+='<path d="'+pathOf(L.slice(0,m))+'" fill="none" stroke="var(--c-purple)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'; fl.G=true; }
+      if(m>0 && m<L.length) pen=L[m-1];
+    }
+    if(f4<1 && !pen){ const L=Bs.find(B=>B.length); if(L) pen=L[0]; }
+  }
+  if(sVal>2){
+    const r=2+3*Math.min(1,f3/0.2);
+    for(const v of C.verts) s+='<circle cx="'+px(v[0]).toFixed(2)+'" cy="'+py(v[1]).toFixed(2)+'" r="'+r.toFixed(2)+'" fill="var(--c-red)" stroke="#fff" stroke-width="1.5"/>';
+    fl.vtx=true;
+  }
+  if(sVal>1){ s+='<circle cx="'+px(cx).toFixed(2)+'" cy="'+py(cy).toFixed(2)+'" r="5" fill="var(--c-orange)" stroke="#fff" stroke-width="1.5"/>'; fl.ctr=true; }
+  if(pen && f4<1){
+    s+='<circle cx="'+px(pen[0]).toFixed(2)+'" cy="'+py(pen[1]).toFixed(2)+'" r="6.5" fill="var(--c-blue)" stroke="#fff" stroke-width="2"/>'; fl.pen=true;
+  }
+  for(const t of ticks) s+='<text x="'+t.x.toFixed(2)+'" y="'+t.y.toFixed(2)+'" text-anchor="'+t.anchor+'" font-size="'+(t.fs||11)+'" fill="#999"'+HALO+'>'+t.t+'</text>';
+  const AXL='font-size:14px;color:#999;display:inline-block';
+  s+='<foreignObject x="'+(mL+PW+3)+'" y="'+(Y0-13).toFixed(2)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('x')+'</div></foreignObject>';
+  s+='<foreignObject x="'+(X0-6).toFixed(2)+'" y="1" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('y')+'</div></foreignObject>';
+  document.getElementById('graph').innerHTML=s;
+
+  const done=sVal>=4;
+  const key=mode+'|'+Object.values(fl).join('')+'|'+done;
+  if(key!==legendKey){
+    legendKey=key;
+    let lg='';
+    if(fl.F) lg+='<span><i style="background:#cfcfcf;height:6px"></i><span>平行移動する前の'+C.name+' <span style="white-space:nowrap">'+T('F')+'（中心は原点）</span></span></span>';
+    if(fl.arr) lg+='<span><i style="background:var(--c-orange)"></i><span>中心の移動</span></span>';
+    if(fl.ctr) lg+='<span><b class="dot" style="background:var(--c-orange)"></b><span>中心</span></span>';
+    if(fl.box) lg+='<span><i style="background:repeating-linear-gradient(90deg,var(--c-orange) 0 6px,transparent 6px 10px);height:2px"></i><span>'+lab('補助の長方形（横 $'+C.wT+'$、縦 $'+C.hT+'$）')+'</span></span>';
+    if(fl.vtx) lg+='<span><b class="dot" style="background:var(--c-red)"></b><span>頂点</span></span>';
+    if(fl.asy) lg+='<span><i style="background:repeating-linear-gradient(90deg,#a48fff 0 7px,transparent 7px 12px);height:2px"></i><span>漸近線（長方形の対角線を延ばした直線）</span></span>';
+    if(fl.G) lg+='<span><i style="background:var(--c-purple)"></i><span>'+(done?'求める'+C.name+'の概形':'かいている途中の概形')+'</span></span>';
+    if(fl.pen) lg+='<span><b class="dot" style="background:var(--c-blue)"></b><span>いまかいている点</span></span>';
+    document.getElementById('legend').innerHTML=lg;
+  }
+
+  const ns='style="white-space:nowrap"';
+  const cS='('+fmt(cx)+',\\ '+fmt(cy)+')';
+  const ck=mode+'|'+(sVal>0)+'|'+(sVal>1?cS+(f2<1):'')+'|'+(sVal>2)+'|'+(sVal>3)+'|'+done;
+  if(ck!==calcKey){
+    calcKey=ck;
+    let lc='<div>方程式 '+T(C.eq)+'</div>';
+    if(sVal>0){
+      lc+='<div><span '+ns+'>平方完成 '+T(C.sq)+'</span> <span '+ns+'>'+T('\\text{より}\\quad '+C.std)+'</span></div>';
+      lc+='<div style="color:#999">平行移動する前の'+C.name+' '+T('F:\\ '+C.base)+'</div>';
+    }
+    if(sVal>1) lc+='<div style="color:var(--c-orange)">中心 <span '+ns+'>'+T(cS)+'：</span>'+(f2<1?'点 '+T(C.cT)+' へ移動中':'原点を '+T(C.mv)+' だけ移動した点')+'</div>';
+    if(sVal>2){
+      lc+='<div style="color:var(--c-red)">頂点 '+C.verts.map((v,i,A)=>'<span style="white-space:nowrap">'+T(v[2])+(v[3]?'（'+T(v[3]+' \\fallingdotseq '+apx(v[v[4]]))+'）':'')+(i<A.length-1?'、':'')+'</span>').join('')+'</div>';
+      if(C.asym) lc+='<div style="color:var(--c-purple)">漸近線 '+T(C.asym)+'</div>';
+    }
+    if(sVal>3) lc+='<div style="color:var(--c-purple)">'+(done?'概形：'+C.name+' '+T(C.base)+' を '+T(C.mv)+' だけ平行移動した'+C.name:'頂点を通るように曲線をかいています')+'</div>';
+    document.getElementById('live-calc').innerHTML=lc;
+  }
+  updateDesc();
+  syncButtons();
+}
+
+function updateDesc(){
+  const k=Math.ceil(sVal-1e-9), done=sVal>=4;
+  const dk=mode+'|'+k+'|'+done;
+  if(dk===descKey) return;
+  descKey=dk;
+  let t;
+  if(k===0) t='まだ何もかいていません。「次の手順へ」をタップすると手順 1 から順にかきます。';
+  else if(k===1) t='手順 1：平方完成した式から、平行移動する前の'+C.name+' $F:\\ '+C.base+'$ を、原点を中心にかきます。';
+  else if(k===2) t='手順 2：中心を原点から点 $'+C.cT+'$ へ移し、横 $'+C.wT+'$、縦 $'+C.hT+'$ の補助の長方形もいっしょに動かします。';
+  else if(k===3) t=C.kind==='e' ? '手順 3：長方形の 4 つの辺の中点に頂点を打ちます。'
+    : '手順 3：長方形の'+(C.kind==='v'?'上下':'左右')+'の辺の中点に頂点を打ち、対角線を延ばして漸近線を引きます。';
+  else if(!done) t='手順 4：頂点を通るように'+(C.kind==='e'?'、長方形に内側から接する':'、漸近線に近づく')+'曲線をかいています。';
+  else t='概形ができました。'+C.name+' $'+C.base+'$ を $'+C.mv+'$ だけ平行移動した'+C.name+'です。';
+  document.getElementById('stage-desc').innerHTML=lab(t);
+}
+
+function setS(v){
+  sVal=Math.round(Math.max(0,Math.min(4,v))*100)/100;
+  document.getElementById('s-slider').value=sVal;
+  document.getElementById('s-value').textContent=fmt(sVal);
+}
+function stopS(){ if(sAnim){ cancelAnimationFrame(sAnim); sAnim=null; } }
+function syncButtons(){
+  const nb=document.getElementById('anim-next'), ab=document.getElementById('anim-all');
+  const txt=(!sAnim && sVal>=4) ? 'もう一度かく' : '次の手順へ';
+  if(nb.textContent!==txt) nb.textContent=txt;
+  const nd=!!sAnim && sTo>=4, ad=sVal>=4 || (!!sAnim && sTo>=4);
+  if(nb.disabled!==nd) nb.disabled=nd;
+  if(ab.disabled!==ad) ab.disabled=ad;
+}
+function playTo(to){
+  stopS(); sTo=to;
+  const from=sVal, dur=Math.max(900,(to>3?2300:1900)*Math.abs(to-from));
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    setS(from+(to-from)*e);
+    sAnim=pr<1 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  sAnim=requestAnimationFrame(frame);
+  syncButtons();
+}
+function nextStep(){
+  if(sAnim){ if(sTo<4) playTo(sTo+1); return; }
+  if(sVal>=4){ setS(0); draw(); playTo(1); return; }
+  playTo(Math.floor(sVal+1e-9)+1);
+}
+
+function applyMode(){
+  C=CASES[mode];
+  for(let i=0;i<3;i++) document.getElementById('tab'+i).className='tab'+(mode===i?' active':'');
+  ticks=placeTicks();
+  document.getElementById('mode-desc').innerHTML=lab('方程式 $'+C.eq+'$ の表す図形の概形を、手順 1〜4 でかきます。「次の手順へ」をタップすると 1 手順ずつ進み、「最後まで続けてかく」で残りをまとめてかきます。スライダーを動かすと、かいている途中のどの状態にも戻せます。');
+  const notes=[
+    '$y$ の項は $y^2$ だけなので、平方完成するのは $x$ だけです。$y$ 軸方向には動かないので、中心は $x$ 軸上の点 $(3,\\ 0)$ になります。もとの楕円の頂点 $(-3,\\ 0)$ は原点に移るので、この楕円は原点を通ります。',
+    '平方完成して右辺を $-20$ にそろえ、両辺を $20$ で割ると、右辺が $-1$ の双曲線の標準形になります。右辺が $-1$ なので、頂点は中心を通り $y$ 軸に平行な直線 $x=-1$ の上にあり、上下に開く双曲線です。',
+    'この例は $x^2-2(y+1)^2=8$ の両辺を $8$ で割るので、標準形の右辺が $1$ になります。頂点は中心を通り $x$ 軸に平行な直線 $y=-1$ の上にあり、左右に開く双曲線です。右辺が $-1$ の (2) と比べてみましょう。'
+  ];
+  document.getElementById('note-box').innerHTML=lab(notes[mode]);
+  setS(0); sTo=0; legendKey=null; calcKey=null; descKey=null;
+  draw();
+}
+
+function setupControls(){
+  const ss=document.getElementById('s-slider');
+  ss.addEventListener('input',()=>{ const v=parseFloat(ss.value); stopS(); setS(v); draw(); });
+  for(let i=0;i<3;i++) document.getElementById('tab'+i).addEventListener('click',()=>{ stopS(); mode=i; applyMode(); });
+  document.getElementById('anim-next').addEventListener('click',nextStep);
+  document.getElementById('anim-all').addEventListener('click',()=>playTo(4));
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

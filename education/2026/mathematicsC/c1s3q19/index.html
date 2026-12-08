@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>空間の内分点・外分点の成分表示</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, var(--c-purple) 0 5px, transparent 5px 9px) !important; height: 2px; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; width: 9px; height: 9px; }
+  .legend > span > b.ring { border-radius: 50%; width: 15px; height: 15px; background: radial-gradient(circle, var(--c-red) 0 3px, transparent 3.5px); border: 2.5px solid var(--c-red); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>空間の内分点・外分点の成分表示</h1>
+  <p class="subtitle">位置ベクトルの式に成分を入れて、空間の線分を <span id="f-mn0"></span> に内分する点・外分する点の位置ベクトルを成分で表しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>空間でも 1 点 <span id="f-O"></span> を固定すると、点 <span id="f-P"></span> の位置は位置ベクトル <span id="f-p"></span> で定まります。2 点 <span id="f-AB"></span> に対して <span id="f-ABv"></span> と表されるので、平面の場合と同じように、内分点・外分点の位置ベクトルは次のようになります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>特に、線分 AB の中点の位置ベクトルは <span id="f-mid"></span> です。また、空間のベクトルの実数倍と和は成分ごとに計算できます。</p>
+  <div class="formula-box" id="f-comp"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label><span id="lbl-m"></span></label>
+    <input type="range" id="m-slider" min="1" max="4" step="1" value="2">
+    <span class="slider-val" id="m-value">2</span>
+  </div>
+  <div class="slider-row">
+    <label><span id="lbl-n"></span></label>
+    <input type="range" id="n-slider" min="1" max="4" step="1" value="1">
+    <span class="slider-val" id="n-value">1</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-u"></button>
+    <button class="btn" id="anim-r">向きを変える</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 626" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">上の立体の図を左右にドラッグすると、座標空間を見る向きが変わります。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// expand $...$ and keep each formula together with an adjacent opening bracket and following punctuation
+function md(s){
+  const ps=s.split('$'); for(let i=1;i<ps.length;i+=2){ const m=ps[i-1].match(/[（「]+$/), pre=m?m[0]:'', q=(i+1<ps.length)?ps[i+1].match(/^[、。）」：・,，]+/):null, post=q?q[0]:'';
+    if(pre) ps[i-1]=ps[i-1].slice(0,-pre.length); if(post) ps[i+1]=ps[i+1].slice(post.length); ps[i]='<span style="white-space:nowrap">'+pre+T(ps[i])+post+'</span>'; }
+  return ps.join('');
+}
+
+const W=600,TOPH=330,H=626,PAD=28,EL=20*Math.PI/180;
+const THMIN=25*Math.PI/180,THMAX=52*Math.PI/180,TH0=40*Math.PI/180;
+const A0=[4,1,2],B0=[1,3,4],ORG=[0,0,0];
+const X0=100,X1=580,ROW0=400,ROWD=100;
+const COL={vec:'var(--c-blue)',AB:'var(--c-purple)',P:'var(--c-red)',m:'var(--c-orange)',n:'var(--c-green)'};
+let mode=1,mN=2,nN=1,VIEW=null,BS=null,AX=null;
+let th=TH0,uVal=0,uTo=1,uAnim=null,rTo=THMAX,rAnim=null;
+let prevLab={},legendKey=null,calcKey=null,btnKey=null;
+
+function dot(a,b){ return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
+function basis(t){ return { r:[-Math.sin(t),Math.cos(t),0], u:[-Math.sin(EL)*Math.cos(t),-Math.sin(EL)*Math.sin(t),Math.cos(EL)] }; }
+function P3(p){ return [VIEW.cx+VIEW.s*dot(p,BS.r), VIEW.cy-VIEW.s*dot(p,BS.u)]; }
+function lerp3(p,q,f){ return [p[0]+(q[0]-p[0])*f,p[1]+(q[1]-p[1])*f,p[2]+(q[2]-p[2])*f]; }
+function gcd(a,b){ a=Math.abs(a); b=Math.abs(b); while(b){ const t=a%b; a=b; b=t; } return a; }
+// N/D in lowest terms, sign in front, never a negative denominator
+function frac(N,D){
+  if(D<0){ N=-N; D=-D; } const g=gcd(N,D)||1; N/=g; D/=g; return D===1 ? ''+N : (N<0?'-':'')+'\\dfrac{'+Math.abs(N)+'}{'+D+'}';
+}
+function lead(s){ return s.charAt(0)==='-' ? '{'+s+'}' : s; }
+function tupTex(arr){ const b=arr.map(lead).join(',\\ '); return arr.some(s=>s.indexOf('dfrac')>=0) ? '\\left('+b+'\\right)' : '('+b+')'; }
+function cv(c,v){ return c===1 ? v : c+v; }
+function uni(v){ return v<0 ? '\u2212'+(-v) : ''+v; }
+function pn(){ return mode===1?'P':'Q'; }
+function pvec(){ return mode===1?'\\vec{p}':'\\vec{q}'; }
+function tStar(){ if(mode===1) return mN/(mN+nN); return mN===nN ? null : mN/(mN-nN); }
+function target(){ const t=tStar(); return t===null ? null : lerp3(A0,B0,t); }
+function numer(k){ return mode===1 ? nN*A0[k]+mN*B0[k] : -nN*A0[k]+mN*B0[k]; }
+function denom(){ return mode===1 ? mN+nN : mN-nN; }
+function cmp(s,d){ return '\\left(\\dfrac{'+s+'a_1+mb_1}{'+d+'},\\ \\dfrac{'+s+'a_2+mb_2}{'+d+'},\\ \\dfrac{'+s+'a_3+mb_3}{'+d+'}\\right)'; }
+function ratioTex(){ return mode===1 ? '\\mathrm{AP}:\\mathrm{PB}=m:n' : '\\mathrm{AQ}:\\mathrm{QB}=m:n'; }
+
+function fitView(){
+  const T0=target(), pts=T0?[ORG,A0,B0,T0]:[ORG,A0,B0];
+  AX=[0,1,2].map(k=>{ const v=pts.map(p=>p[k]); return [Math.min(...v)-1, Math.max(...v)+1.6]; });
+  const all=pts.slice();
+  AX.forEach((r,k)=>{ r.forEach(v=>{ const p=[0,0,0]; p[k]=v; all.push(p); }); });
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(let t=THMIN;t<=THMAX+1e-9;t+=Math.PI/90){ const b=basis(t);
+    all.forEach(p=>{ const x=dot(p,b.r),y=dot(p,b.u); x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y); }); }
+  const s=Math.min((W-2*PAD)/(x1-x0),(TOPH-2*PAD)/(y1-y0));
+  VIEW={s, cx:W/2-s*(x0+x1)/2, cy:TOPH/2+s*(y0+y1)/2};
+}
+function nlRange(){
+  const T0=target(), v=A0.concat(B0,T0||[]);
+  const lo=Math.floor(Math.min(...v)-0.4), hi=Math.ceil(Math.max(...v)+0.4), ps=(X1-X0)/(hi-lo);
+  return {lo,hi,ps,st:1};
+}
+
+function init(){
+  const spans={'f-mn0':'m:n','f-O':'\\mathrm{O}','f-P':'\\mathrm{P}','f-p':'\\vec{p}=\\overrightarrow{\\mathrm{OP}}',
+    'f-AB':'\\mathrm{A}(\\vec{a}),\\ \\mathrm{B}(\\vec{b})','f-ABv':'\\overrightarrow{\\mathrm{AB}}=\\vec{b}-\\vec{a}','f-mid':'\\dfrac{\\vec{a}+\\vec{b}}{2}','lbl-m':'m','lbl-n':'n'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\begin{gathered}\\text{線分 AB を }m:n\\text{ に内分する点 }\\mathrm{P}(\\vec{p})\\text{：}\\quad \\vec{p}=\\dfrac{n\\vec{a}+m\\vec{b}}{m+n}\\\\[10pt]'+
+      '\\text{線分 AB を }m:n\\text{ に外分する点 }\\mathrm{Q}(\\vec{q})\\text{：}\\quad \\vec{q}=\\dfrac{-n\\vec{a}+m\\vec{b}}{m-n}\\ \\ (m\\neq n)\\end{gathered}',document.getElementById('f-rule'),true);
+  tex('k\\vec{a}=(ka_1,\\,ka_2,\\,ka_3),\\qquad \\vec{a}+\\vec{b}=(a_1+b_1,\\ a_2+b_2,\\ a_3+b_3)',document.getElementById('f-comp'),true);
+  tex('\\begin{gathered}\\vec{a}=(a_1,\\,a_2,\\,a_3),\\ \\vec{b}=(b_1,\\,b_2,\\,b_3)\\text{ として、2 点 }\\mathrm{A}(\\vec{a}),\\ \\mathrm{B}(\\vec{b})\\text{ を結ぶ}\\\\'+
+      '\\text{線分 AB を }m:n\\text{ に内分する点、外分する点の位置ベクトルを成分表示せよ。}\\end{gathered}',document.getElementById('f-problem'),true);
+  tex('\\begin{aligned}\\text{内分する点：}\\ \\vec{p}&='+cmp('n','m+n')+'\\\\[12pt]\\text{外分する点：}\\ \\vec{q}&='+cmp('-n','m-n')+'\\quad (m\\neq n)\\end{aligned}',document.getElementById('result-box'),true);
+  document.getElementById('tab1').innerHTML=T('m:n')+' に内分する点 '+T('\\mathrm{P}'); document.getElementById('tab2').innerHTML=T('m:n')+' に外分する点 '+T('\\mathrm{Q}');
+  document.getElementById('note-box').innerHTML=md(
+    '外分の式は、内分の式の $n$ を $-n$ におきかえた形です（$m\\neq n$）。成分で見ると、内分点の $x$ 座標は、数直線上で $a_1$ と $b_1$ を $m:n$ に内分する数になっています。'+
+    '外分点の $x$ 座標も $a_1$ と $b_1$ を $m:n$ に外分する数で、$y$ 座標・$z$ 座標でも同じです。中点の成分は $\\left(\\dfrac{a_1+b_1}{2},\\ \\dfrac{a_2+b_2}{2},\\ \\dfrac{a_3+b_3}{2}\\right)$ です。');
+  initWalkthrough(); setupControls(); setupDrag(); applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 2 点の位置ベクトルを成分で書く', formula:'\\vec{a}=(a_1,\\,a_2,\\,a_3),\\qquad \\vec{b}=(b_1,\\,b_2,\\,b_3)' },
+    { label:'Step 2: $m:n$ に内分する点 $\\mathrm{P}$ の位置ベクトル（空間でも平面と同じ式）', formula:'\\vec{p}=\\dfrac{n\\vec{a}+m\\vec{b}}{m+n}' },
+    { label:'Step 3: 実数倍と和を成分ごとに計算する', formula:'\\begin{aligned}n\\vec{a}+m\\vec{b}&=(na_1,\\,na_2,\\,na_3)+(mb_1,\\,mb_2,\\,mb_3)\\\\&=(na_1+mb_1,\\ na_2+mb_2,\\ na_3+mb_3)\\end{aligned}' },
+    { label:'Step 4: $\\dfrac{1}{m+n}$ 倍して、各成分を $m+n$ で割る', formula:'\\vec{p}='+cmp('n','m+n') },
+    { label:'Step 5: $m:n$ に外分する点 $\\mathrm{Q}$ の位置ベクトル（$m\\neq n$）', formula:'\\vec{q}=\\dfrac{-n\\vec{a}+m\\vec{b}}{m-n}' },
+    { label:'Step 6: 内分と同じように成分ごとに計算する', formula:'\\begin{aligned}-n\\vec{a}+m\\vec{b}&=(-na_1+mb_1,\\ -na_2+mb_2,\\ -na_3+mb_3)\\\\[6pt]\\vec{q}&='+cmp('-n','m-n')+'\\end{aligned}' },
+    { label:'Step 7: 図の上での意味（下の図で点を置いて確かめる）', formula:'\\begin{aligned}&\\text{どの成分も、数直線上で }a_1\\text{ と }b_1,\\ \\ a_2\\text{ と }b_2,\\ \\ a_3\\text{ と }b_3\\text{ を}\\\\&m:n\\text{ に内分・外分する数になっている}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter'), pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+      '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length; pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function segDist(x,y,s){
+  const dx=s[2]-s[0],dy=s[3]-s[1],L=dx*dx+dy*dy, t=Math.max(0,Math.min(1,L?((x-s[0])*dx+(y-s[1])*dy)/L:0));
+  return Math.hypot(x-s[0]-t*dx,y-s[1]-t*dy);
+}
+// pick a free spot for each label: no line, dot or earlier label inside its radius
+function placeAll(items,segs,dots){
+  const done=[];
+  items.forEach(it=>{
+    const base=Math.atan2(it.oy,it.ox), cand=[], pv=prevLab[it.key];
+    if(pv) cand.push([pv[0],pv[1],-1]);
+    it.radii.forEach((rr,ri)=>{ for(let k=0;k<24;k++) cand.push([base+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/12,rr,ri*24+k]); });
+    let best=null,bs=1e18;
+    for(const c of cand){
+      const x=it.x+c[1]*Math.cos(c[0]), y=it.y+c[1]*Math.sin(c[0]), R=it.R;
+      let hit=(x<R+2||x>W-R-2||y<R+2||y>TOPH-R-2)?3:0, near=0;
+      segs.forEach(s=>{ if(segDist(x,y,s)<R+s[4]+1.5) hit++; });
+      dots.forEach(d=>{ if(Math.hypot(x-d[0],y-d[1])<R+d[2]+2 && d!==it.own) hit++; });
+      done.forEach(o=>{ if(Math.hypot(x-o.x,y-o.y)<R+o.R+3) hit+=2; });
+      if(it.anchors) it.anchors.forEach(a=>{ if(a!==it.own && Math.hypot(x-a[0],y-a[1])<c[1]+4) near=1; });
+      const sc=hit*1000+near*60+(c[2]<0?0:1+c[2]*0.5);
+      if(sc<bs){ bs=sc; best={x,y,R,a:c[0],r:c[1]}; }
+    }
+    prevLab[it.key]=[best.a,best.r]; it.pos=best; done.push(best);
+  });
+}
+
+function draw(){
+  BS=basis(th);
+  const T0=target(), ts=T0?tStar():0, t=uVal*ts;
+  const show=!!T0 && uVal>1e-9, done=!!T0 && uVal>=1-1e-9, Pt=show?lerp3(A0,B0,t):null;
+  const segs=[], dots=[];
+  let s='';
+  const ln=(a,b,col,w,ex)=>{ segs.push([a[0],a[1],b[0],b[1],w/2]);
+    return '<line x1="'+a[0].toFixed(2)+'" y1="'+a[1].toFixed(2)+'" x2="'+b[0].toFixed(2)+'" y2="'+b[1].toFixed(2)+
+      '" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round"'+(ex||'')+'/>'; };
+  const head=(b,ux,uy,hd,hh,col)=>'<polygon points="'+b[0].toFixed(2)+','+b[1].toFixed(2)+' '+(b[0]-hd*ux-hh*uy).toFixed(2)+','+(b[1]-hd*uy+hh*ux).toFixed(2)+' '+
+      (b[0]-hd*ux+hh*uy).toFixed(2)+','+(b[1]-hd*uy-hh*ux).toFixed(2)+'" fill="'+col+'"/>';
+  // arrow from p to q; the head shrinks with the length
+  const arrow=(p,q,col,w)=>{
+    const a=P3(p), b=P3(q), dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy);
+    if(len<0.5) return '';
+    const ux=dx/len, uy=dy/len, hd=Math.min(12,len), hh=hd*5/12;
+    segs.push([b[0]-ux*hd,b[1]-uy*hd,b[0],b[1],hh]);
+    return ln(a,[b[0]-ux*hd*0.7,b[1]-uy*hd*0.7],col,w)+head(b,ux,uy,hd,hh,col);
+  };
+  // axes with unit ticks
+  const axLab=[];
+  for(let k=0;k<3;k++){
+    const e=v=>{ const p=[0,0,0]; p[k]=v; return p; };
+    const r=AX[k], t0=P3(e(r[0])), tip=P3(e(r[1]));
+    const dx=tip[0]-t0[0], dy=tip[1]-t0[1], n=Math.hypot(dx,dy), ux=dx/n, uy=dy/n;
+    s+=ln(t0,[tip[0]-ux*6,tip[1]-uy*6],'#999',1.3);
+    for(let v=Math.ceil(r[0]);v<=r[1]-0.5;v++){ if(v===0) continue; const q=P3(e(v)); segs.push([q[0]-3.5*uy,q[1]+3.5*ux,q[0]+3.5*uy,q[1]-3.5*ux,0.6]);
+      s+='<line x1="'+(q[0]-3.5*uy).toFixed(2)+'" y1="'+(q[1]+3.5*ux).toFixed(2)+'" x2="'+(q[0]+3.5*uy).toFixed(2)+'" y2="'+(q[1]-3.5*ux).toFixed(2)+'" stroke="#aaa" stroke-width="1.2"/>'; }
+    s+=head(tip,ux,uy,9,4.5,'#999');
+    axLab.push({key:'ax'+k,x:tip[0],y:tip[1],ox:ux,oy:uy,R:11,radii:[16,22,29,36],txt:['x','y','z'][k],axis:true});
+  }
+  const pa=P3(A0), pb=P3(B0), items=[];
+  let nr=[-(pb[1]-pa[1]),pb[0]-pa[0]]; const nl=Math.hypot(nr[0],nr[1])||1; nr=[nr[0]/nl,nr[1]/nl];
+  if(nr[1]>0) nr=[-nr[0],-nr[1]];
+  // ratio bands beside the line: orange from A (the m part), green from B (the n part)
+  if(done){
+    const pt=P3(T0);
+    [[pa,7,COL.m,mN,'m'],[pb,-7,COL.n,nN,'n']].forEach(([a,off,col,num,key])=>{
+      const a2=[a[0]+nr[0]*off,a[1]+nr[1]*off], b2=[pt[0]+nr[0]*off,pt[1]+nr[1]*off];
+      segs.push([a2[0],a2[1],b2[0],b2[1],3]);
+      s+='<line x1="'+a2[0].toFixed(2)+'" y1="'+a2[1].toFixed(2)+'" x2="'+b2[0].toFixed(2)+'" y2="'+b2[1].toFixed(2)+'" stroke="'+col+'" stroke-width="6" stroke-opacity="0.6"/>';
+      const sg=off>0?1:-1;
+      items.push({key:mode+key,x:(a2[0]+b2[0])/2,y:(a2[1]+b2[1])/2,ox:nr[0]*sg,oy:nr[1]*sg,R:9,radii:[12,16,21,27,34],num:''+num,col});
+    });
+  }
+  s+=arrow(ORG,A0,COL.vec,2.6)+arrow(ORG,B0,COL.vec,2.6);
+  s+=ln(pa,pb,COL.AB,3);
+  const ext=show && (t>1+1e-9 || t<-1e-9);
+  if(ext) s+=ln(t>1?pb:pa,P3(Pt),COL.AB,2,' stroke-dasharray="6 5"');
+  if(show) s+=arrow(ORG,Pt,COL.P,3);
+  const anchors={};
+  ['O','A','B'].forEach(nm=>{
+    const q=P3(nm==='O'?ORG:nm==='A'?A0:B0); anchors[nm]=[q[0],q[1],nm==='O'?5:6]; dots.push(anchors[nm]);
+    s+='<circle cx="'+q[0].toFixed(2)+'" cy="'+q[1].toFixed(2)+'" r="'+(nm==='O'?4:5.5)+'" fill="#333" stroke="#fff" stroke-width="1.5"/>';
+  });
+  const marker=(x,y)=>'<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="3.5" fill="var(--c-red)"/>'+
+    '<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="8.5" fill="none" stroke="var(--c-red)" stroke-width="2.5"/>';
+  if(show){ const q=P3(Pt); anchors.P=[q[0],q[1],10]; dots.push(anchors.P); s+=marker(q[0],q[1]); }
+  const ctr=[0,1].map(i=>(P3(ORG)[i]+pa[i]+pb[i])/3);
+  const all=Object.values(anchors), lab=[];
+  Object.keys(anchors).forEach(nm=>{ const a=anchors[nm];
+    lab.push({key:mode+nm,x:a[0],y:a[1],ox:(nm==='O'?-1:a[0]-ctr[0]),oy:(nm==='O'?1:a[1]-ctr[1]),R:nm==='P'?11:9,radii:nm==='P'?[19,24,30,37]:[15,19,24,30,37],own:a,anchors:all,txt:nm==='P'?pn():nm}); });
+  const its=lab.concat(items,axLab);
+  placeAll(its,segs,dots);
+  its.forEach(it=>{
+    const p=it.pos;
+    if(it.num!==undefined) s+='<text x="'+p.x.toFixed(2)+'" y="'+(p.y+5).toFixed(2)+'" text-anchor="middle" font-size="15" font-weight="700" fill="'+it.col+'" stroke="#fff" stroke-width="3.5" paint-order="stroke">'+it.num+'</text>';
+    else s+='<foreignObject x="'+(p.x-13).toFixed(2)+'" y="'+(p.y-13).toFixed(2)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:15px;color:'+(it.axis?'#888':it.txt==='P'||it.txt==='Q'?'var(--c-red)':'#333')+';text-shadow:0 0 3px #fff,0 0 3px #fff">'+T(it.axis?it.txt:'\\mathrm{'+it.txt+'}')+'</div></foreignObject>';
+  });
+  s+=numberLines(T0,Pt,show,done);
+  document.getElementById('graph').innerHTML=s;
+  updateLegend(show,done,ext); updateCalc(); syncButtons();
+}
+
+// the x, y, z coordinates of A, B and the moving point on three number lines with one common scale
+function numberLines(T0,Pt,show,done){
+  const R=nlRange(), X=v=>X0+(v-R.lo)*R.ps;
+  const fo=(x,y,w,h,html,st)=>'<foreignObject x="'+(x-w/2).toFixed(2)+'" y="'+(y-h/2).toFixed(2)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;'+st+'">'+html+'</div></foreignObject>';
+  const bar=(x1,x2,y,col,num)=>{
+    let h='<line x1="'+x1.toFixed(2)+'" y1="'+y+'" x2="'+x2.toFixed(2)+'" y2="'+y+'" stroke="'+col+'" stroke-width="6" stroke-opacity="0.6"/>';
+    [x1,x2].forEach(x=>{ h+='<line x1="'+x.toFixed(2)+'" y1="'+(y-6)+'" x2="'+x.toFixed(2)+'" y2="'+(y+6)+'" stroke="'+col+'" stroke-width="1.5"/>'; });
+    return h+'<text x="'+((x1+x2)/2).toFixed(2)+'" y="'+(y+5)+'" text-anchor="middle" font-size="14" font-weight="700" fill="'+col+'" stroke="#fff" stroke-width="3.5" paint-order="stroke">'+num+'</text>';
+  };
+  let s='<line x1="0" y1="'+TOPH+'" x2="'+W+'" y2="'+TOPH+'" stroke="#e3e3e3" stroke-width="1"/>';
+  for(let k=0;k<3;k++){
+    const y0=ROW0+k*ROWD, xa=X(A0[k]), xb=X(B0[k]);
+    s+=fo(46,y0,84,26,T(['x','y','z'][k])+'&nbsp;座標','font-size:14px;color:#555');
+    s+='<line x1="'+(X0-10)+'" y1="'+y0+'" x2="'+(X1+6)+'" y2="'+y0+'" stroke="#999" stroke-width="1.3"/>'+
+       '<polygon points="'+(X1+14)+','+y0+' '+(X1+5)+','+(y0-4.5)+' '+(X1+5)+','+(y0+4.5)+'" fill="#999"/>';
+    for(let v=Math.ceil(R.lo/R.st)*R.st; v<=R.hi; v+=R.st){ const x=X(v);
+      s+='<line x1="'+x.toFixed(2)+'" y1="'+(y0-4)+'" x2="'+x.toFixed(2)+'" y2="'+(y0+4)+'" stroke="#aaa" stroke-width="1.2"/>'+
+         '<text x="'+x.toFixed(2)+'" y="'+(y0+23)+'" text-anchor="middle" font-size="12" fill="#888" stroke="#fff" stroke-width="3" paint-order="stroke">'+uni(v)+'</text>'; }
+    if(done){ const xt=X(T0[k]); s+=mode===1 ? bar(xa,xt,y0-36,COL.m,mN)+bar(xt,xb,y0-36,COL.n,nN) : bar(xa,xt,y0-56,COL.m,mN)+bar(xb,xt,y0-36,COL.n,nN); }
+    [[xa,'A'],[xb,'B']].forEach(([x,nm])=>{
+      s+='<circle cx="'+x.toFixed(2)+'" cy="'+y0+'" r="4.5" fill="#333" stroke="#fff" stroke-width="1.5"/>'+
+         fo(x,y0-17,22,22,T('\\mathrm{'+nm+'}'),'font-size:14px;color:#333;text-shadow:0 0 3px #fff,0 0 3px #fff');
+    });
+    if(show){
+      const xp=X(Pt[k]);
+      s+='<circle cx="'+xp.toFixed(2)+'" cy="'+y0+'" r="3.5" fill="var(--c-red)"/><circle cx="'+xp.toFixed(2)+'" cy="'+y0+'" r="8.5" fill="none" stroke="var(--c-red)" stroke-width="2.5"/>';
+      // keep the letter off the A / B letters: slide it sideways, away from the nearer one
+      const near=[xa,xb].filter(x=>Math.abs(x-xp)<20), d=near.length?xp-near[0]:0;
+      const lx=near.length ? near[0]+20*(Math.abs(d)>1e-6?Math.sign(d):Math.sign((B0[k]-A0[k])*tStar())) : xp;
+      s+=fo(lx,y0-17,22,22,T('\\mathrm{'+pn()+'}'),'font-size:14px;color:var(--c-red);text-shadow:0 0 3px #fff,0 0 3px #fff');
+    }
+  }
+  return s;
+}
+
+function updateLegend(show,done,ext){
+  const key=mode+'|'+show+'|'+done+'|'+ext;
+  if(key===legendKey) return; legendKey=key;
+  const sw=c=>'<i style="background:'+c+'"></i>', sp=(m,t)=>'<span>'+m+'<span>'+t+'</span></span>', N=pn();
+  let h=sp(sw(COL.vec),'位置ベクトル '+T('\\vec{a},\\ \\vec{b}'))+sp(sw(COL.AB),'線分 '+T('\\mathrm{AB}'));
+  if(ext) h+=sp('<i class="dash"></i>','直線 '+T('\\mathrm{AB}')+' の延長');
+  if(show) h+=sp('<b class="ring"></b>','点 '+T('\\mathrm{'+N+'}')+' と位置ベクトル '+T(pvec()));
+  if(done){
+    h+=sp('<i style="background:var(--c-orange);opacity:.6;height:6px"></i>',md('$\\mathrm{A'+N+'}$ と、各座標でそれにあたる部分（比の $m$）'));
+    h+=sp('<i style="background:var(--c-green);opacity:.6;height:6px"></i>',md('$\\mathrm{'+N+'B}$ と、各座標でそれにあたる部分（比の $n$）'));
+  }
+  h+=sp('<b class="dot" style="background:#333"></b>','点 '+T('\\mathrm{A},\\ \\mathrm{B}')+'（数直線では各座標）');
+  h+=sp('<i style="background:#999;height:2px"></i>','座標軸・数直線（目もりは 1 きざみ）');
+  document.getElementById('legend').innerHTML=h;
+}
+
+function updateCalc(){
+  const st=tStar()===null?'none':(uAnim?'mv'+uTo:(uVal>=1-1e-9?'done':(uVal<=1e-9?'zero':'mv'+uTo)));
+  const key=mode+'|'+mN+'|'+nN+'|'+st;
+  if(key===calcKey) return; calcKey=key;
+  const N=pn(), M='\\mathrm{'+N+'}', mu='<div style="color:var(--muted)">';
+  let h='<div>'+T('\\mathrm{A}'+tupTex(A0.map(String))+',\\quad \\mathrm{B}'+tupTex(B0.map(String))+',\\quad m:n='+mN+':'+nN)+'</div>';
+  if(st==='none'){
+    h+=mu+T('m=n')+' なので '+T('m-n=0')+' となり、外分の式の分母が 0 になります。'+T('\\mathrm{AQ}:\\mathrm{QB}=1:1')+' となる点は、直線 '+T('\\mathrm{AB}')+' 上では線分 '+T('\\mathrm{AB}')+' の中点だけなので、'+T('1:1')+' に外分する点はありません。</div>';
+  }else if(st==='zero'){
+    h+=mu+'「点 '+T(M)+' を置く」をタップすると、'+T(M)+' が '+T('\\mathrm{A}')+' から直線 '+T('\\mathrm{AB}')+' 上を動き、'+T(ratioTex())+' となる位置で止まります。</div>';
+  }else if(st.slice(0,2)==='mv'){
+    h+=mu+T(M)+' が直線 '+T('\\mathrm{AB}')+' 上を動いています。'+(st==='mv1'?T(ratioTex())+' となる位置まで進みます。':T('\\mathrm{A}')+' へもどっています。')+'</div>';
+  }else{
+    const sg=mode===1?'+':'-', ax=['x','y','z'];
+    h+='<div>'+T(pvec()+'=\\dfrac{'+(mode===1?'':'-')+cv(nN,'\\vec{a}')+'+'+cv(mN,'\\vec{b}')+'}{'+mN+sg+nN+'}')+'</div>';
+    for(let k=0;k<3;k++){
+      const Nk=numer(k), D=denom();
+      let r='\\dfrac{'+(mode===1?'':'-')+nN+'\\cdot '+A0[k]+'+'+mN+'\\cdot '+B0[k]+'}{'+mN+sg+nN+'}';
+      const N2=D<0?-Nk:Nk, D2=Math.abs(D), fin=frac(Nk,D);
+      if(D<0) r+='=\\dfrac{'+Nk+'}{'+D+'}'; // a negative denominator: show the quotient before clearing its signs
+      if(D2!==1 && Nk!==0){ const mid=(N2<0?'-':'')+'\\dfrac{'+Math.abs(N2)+'}{'+D2+'}'; if(mid!==fin) r+='='+mid; }
+      h+='<div>'+T(ax[k])+' 座標　'+T(r+'='+fin)+'</div>';
+    }
+    const tup=tupTex([0,1,2].map(k=>frac(numer(k),denom())));
+    h+='<div style="color:var(--c-red)">'+md('$'+pvec()+'='+tup+'$、つまり $'+M+tup+'$')+'</div>';
+    if(mode===1 && mN===nN) h+='<div>'+T('m=n')+' なので、'+T('\\mathrm{P}')+' は線分 '+T('\\mathrm{AB}')+' の中点です。</div>';
+    h+=mu+'図の 3 本の数直線では、'+T('x,\\ y,\\ z')+' のどの座標でも、オレンジの長さと緑の長さの比が '+T(mN+':'+nN)+' になっています。</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function goingTo(){ return uAnim ? 1-uTo : (uVal>=1-1e-9 ? 0 : 1); }
+function syncButtons(){
+  const b=document.getElementById('anim-u'), dis=tStar()===null, g=goingTo();
+  const key=mode+'|'+g+'|'+dis;
+  if(key===btnKey) return; btnKey=key;
+  b.innerHTML=g===1 ? '点 '+T('\\mathrm{'+pn()+'}')+' を置く' : 'もとにもどす';
+  b.disabled=dis;
+}
+function stopU(){ if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; uVal=uTo; } }
+function stopR(){ if(rAnim){ cancelAnimationFrame(rAnim); rAnim=null; } }
+function ease(p){ return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+function setTh(v){ th=Math.max(THMIN,Math.min(THMAX,v)); }
+
+function sweepU(){
+  if(tStar()===null) return;
+  const to=goingTo();
+  if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; }
+  uTo=to;
+  const from=uVal, dur=Math.max(700,2600*Math.abs(to-from));
+  let t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    uVal=from+(to-from)*ease(pr); uAnim = pr<1 ? requestAnimationFrame(frame) : null; draw();
+  }
+  uAnim=requestAnimationFrame(frame); draw();
+}
+function sweepR(){
+  const to=rAnim ? (rTo===THMAX?THMIN:THMAX) : (th<(THMIN+THMAX)/2 ? THMAX : THMIN);
+  stopR(); rTo=to;
+  const from=th, dur=Math.max(700,2600*Math.abs(to-from)/(THMAX-THMIN));
+  let t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    setTh(from+(to-from)*ease(pr)); rAnim = pr<1 ? requestAnimationFrame(frame) : null; draw();
+  }
+  rAnim=requestAnimationFrame(frame);
+}
+
+function applyMode(){
+  stopU(); stopR();
+  uVal=0; uTo=1; prevLab={}; legendKey=null; calcKey=null; btnKey=null;
+  fitView();
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  document.getElementById('mode-desc').innerHTML = md(mode===1
+    ? '線分 $\\mathrm{AB}$ を $m:n$ に内分する点 $\\mathrm{P}$ を調べます。$m,\\ n$ をスライダーで選び、「点 $\\mathrm{P}$ を置く」をタップすると、$\\mathrm{P}$ が $\\mathrm{A}$ から $\\mathrm{B}$ へ向かって動き、$\\mathrm{AP}:\\mathrm{PB}=m:n$ となる位置で止まります。下の 3 本の数直線には、$\\mathrm{A},\\ \\mathrm{B},\\ \\mathrm{P}$ の $x,\\ y,\\ z$ 座標をかいています。'
+    : '線分 $\\mathrm{AB}$ を $m:n$ に外分する点 $\\mathrm{Q}$ を調べます。「点 $\\mathrm{Q}$ を置く」をタップすると、$\\mathrm{Q}$ が $\\mathrm{A}$ から直線 $\\mathrm{AB}$ 上を動き、$\\mathrm{AQ}:\\mathrm{QB}=m:n$ となる位置で止まります。${m>n}$ なら線分 $\\mathrm{AB}$ の $\\mathrm{B}$ の側の延長上、${m<n}$ なら $\\mathrm{A}$ の側の延長上に出ます。図の縮尺は、点がすべて収まるように変わります。');
+  draw();
+}
+
+function setupControls(){
+  const ms=document.getElementById('m-slider'), ns=document.getElementById('n-slider');
+  const onSlide=()=>{
+      stopU(); mN=parseInt(ms.value,10); nN=parseInt(ns.value,10);
+    document.getElementById('m-value').textContent=mN; document.getElementById('n-value').textContent=nN;
+    if(tStar()===null){ uVal=0; uTo=1; }
+    fitView(); draw();
+  };
+  ms.addEventListener('input',onSlide);
+  ns.addEventListener('input',onSlide);
+  document.getElementById('anim-u').addEventListener('click',sweepU);
+  document.getElementById('anim-r').addEventListener('click',sweepR);
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, gx=0, gth=0;
+  function toSX(cx){ const rect=svg.getBoundingClientRect(); return (cx-rect.left)/rect.width*W; }
+  function startDrag(cx,cy){ const rect=svg.getBoundingClientRect();
+    if(cx<rect.left||cx>rect.right||cy<rect.top||(cy-rect.top)/rect.height*H>TOPH) return;
+    stopR(); dragging=true; gx=toSX(cx); gth=th; }
+  function moveDrag(cx){ if(dragging){ setTh(gth-(toSX(cx)-gx)*0.004); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  let tp=null; wrap.addEventListener('touchstart', e=>{ tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false}); wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

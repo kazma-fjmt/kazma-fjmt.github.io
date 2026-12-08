@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>平方完成で放物線の焦点と準線を求める</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .grab-handle { position: absolute; border-radius: 50%; touch-action: none; } /* a finger landing near P drags it at once */
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .legend > span > b.ring { background: none; border-radius: 50%; border: 2.5px solid var(--c-green); }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, var(--c-green) 0 5px, transparent 5px 9px); } .nw { white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>平方完成で放物線の焦点と準線を求める</h1>
+  <p class="subtitle" id="subtitle"></p>
+
+  <h2>基本の考え方</h2>
+  <p id="p-basic1"></p>
+  <div class="formula-box" id="f-rule"></div>
+  <p id="p-basic2"></p>
+  <div class="formula-box" id="f-shift"></div>
+  <p id="p-basic3"></p>
+  <div class="formula-box" id="f-example"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab0"></button>
+    <button class="tab" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>平行移動の進み具合</label>
+    <input type="range" id="u-slider" min="0" max="1" step="0.01" value="0">
+    <span class="slider-val" id="u-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-u">平行移動する</button>
+    <button class="btn" id="anim-p"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 490" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NW(a,l,b){ return '<span class="nw">'+(a||'')+T(l)+(b||'')+'</span>'; }
+function lab(s){ return s.replace(/([（「]*)\$([^$]*)\$([、。，,）」：・]*)/g,(m,a,l,b)=>NW(a,l,b)); }
+
+const W=600,H=490,mL=34,TT=28,PW=532,TH=420,MINUS='−',GRAB=30;   // GRAB: radius (SVG units) of the round handle that drags P at once
+// p: parameter of the original parabola y^2=4px; af,bf: full translation; t is the y-offset of P from the vertex
+const CASES=[
+  {p:-1,c4:-4,af:0.25,bf:1,XMIN:-6,YMIN:-3.15,SC:56,grid:0.25,lstep:1,tmax:2.8,t0:2.4,
+   eq:'y^2+4x-2y=0',std:'(y-1)^2=-4\\left(x-\\dfrac{1}{4}\\right)',base:'y^2=-4x',afT:'\\dfrac{1}{4}',bfT:'1',
+   ansF:'\\left(-\\dfrac{3}{4},\\ 1\\right)',ansD:'x=\\dfrac{5}{4}',fracX:[[-0.75,'-\\dfrac{3}{4}',1],[1.25,'\\dfrac{5}{4}',0]]},
+  {p:0.25,c4:1,af:-0.25,bf:-0.5,XMIN:-1.1,YMIN:-2.1,SC:110,grid:0.25,lstep:0.5,tmax:1.4,t0:0.8,
+   eq:'y^2+y=x',std:'\\left(y+\\dfrac{1}{2}\\right)^2=x+\\dfrac{1}{4}',base:'y^2=x',afT:'{-\\dfrac{1}{4}}',bfT:'{-\\dfrac{1}{2}}',
+   ansF:'\\left(0,\\ -\\dfrac{1}{2}\\right)',ansD:'x=-\\dfrac{1}{2}',fracX:[]},
+  {p:1,c4:4,af:-1,bf:2,XMIN:-3.4,YMIN:-3.7,SC:45,grid:1,lstep:1,tmax:3.2,t0:2.6,
+   eq:'y^2-4x-4y=0',std:'(y-2)^2=4(x+1)',base:'y^2=4x',afT:'{-1}',bfT:'2',
+   ansF:null,ansD:null,fracX:[]}
+];
+let mode=0, C=CASES[0], uI=0, uTo=1, uAnim=null, pAnim=null, tI=40, legendKey=null;
+
+function XMAX(){ return C.XMIN+PW/C.SC; } function YMAX(){ return C.YMIN+TH/C.SC; }
+function px(x){ return mL+(x-C.XMIN)*C.SC; } function py(y){ return TT+(YMAX()-y)*C.SC; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function sgn(v){ return (v<0?'-':'+')+fmt(Math.abs(v)); }
+function coef(c){ return Math.abs(c-1)<1e-12 ? '' : Math.abs(c+1)<1e-12 ? '-' : fmt(c); }
+function stdTex(a,b){
+  const L=Math.abs(b)<1e-12 ? 'y^2' : '(y'+sgn(-b)+')^2';
+  const inner=Math.abs(a)<1e-12 ? 'x' : 'x'+sgn(-a);
+  const R=C.c4===1 ? inner : coef(C.c4)+(Math.abs(a)<1e-12 ? 'x' : '('+inner+')');
+  return L+'='+R;
+}
+function expTex(a,b){
+  let s='y^2';
+  for(const [c,v] of [[-C.c4,'x'],[-2*b,'y'],[b*b+C.c4*a,'']]){
+    if(Math.abs(c)<1e-12) continue;
+    s+=(c<0?'-':'+')+(v&&Math.abs(Math.abs(c)-1)<1e-12 ? '' : fmt(Math.abs(c)))+v;
+  }
+  return s+'=0';
+}
+function sq(v){ const f=fmt(v); return (f[0]==='-'?'('+f+')':f)+'^2'; }
+function inside(x,y){ return x>=C.XMIN&&x<=XMAX()&&y>=C.YMIN&&y<=YMAX(); }
+function curve(A,B){
+  const L=[], y0=C.YMIN, y1=YMAX();
+  for(let i=0;i<=300;i++){ const y=y0+(y1-y0)*i/300; L.push([A+(y-B)*(y-B)/(4*C.p),y]); }
+  return L;
+}
+function pathOf(L,obs){
+  let d='', pen=false;
+  for(const [x,y] of L){
+    if(!inside(x,y)){ pen=false; continue; }
+    d+=(pen?'L':'M')+' '+px(x).toFixed(2)+' '+py(y).toFixed(2)+' ';
+    pen=true; if(obs) obs.push([px(x),py(y),2]);
+  }
+  return d.trim();
+}
+function arrow(x1,y1,x2,y2,col,t1,obs,hard){
+  const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy), vis=L-t1;
+  if(vis<4) return '';
+  const ux=dx/L, uy=dy/L, ex=x2-ux*t1, ey=y2-uy*t1;
+  const hd=Math.min(11,vis*0.6), hw=hd*0.45, bx=ex-ux*hd, by=ey-uy*hd;
+  for(let k=0;k<=vis;k+=5) obs.push([x1+ux*k,y1+uy*k,2]); for(const f of [0,0.5,1]) for(const g of [-1,1]){ const q=[ex-ux*hd*f-g*uy*hw*f,ey-uy*hd*f+g*ux*hw*f,1.5]; obs.push(q); hard.push(q); }
+  return '<line x1="'+x1.toFixed(2)+'" y1="'+y1.toFixed(2)+'" x2="'+(bx+ux).toFixed(2)+'" y2="'+(by+uy).toFixed(2)+'" stroke="'+col+'" stroke-width="2.5"/>'+
+    '<polygon points="'+ex.toFixed(2)+','+ey.toFixed(2)+' '+(bx-uy*hw).toFixed(2)+','+(by+ux*hw).toFixed(2)+' '+(bx+uy*hw).toFixed(2)+','+(by-ux*hw).toFixed(2)+'" fill="'+col+'"/>';
+}
+// clearance of a label box from obstacle points and placed boxes
+function clear(cx,cy,hw,hh,obs,rects){
+  let cl=99;
+  for(const o of obs){
+    const dx=Math.max(Math.abs(o[0]-cx)-hw,0), dy=Math.max(Math.abs(o[1]-cy)-hh,0);
+    cl=Math.min(cl,Math.hypot(dx,dy)-o[2]);
+  }
+  for(const b of rects){
+    const dx=Math.max(b[0]-(cx+hw),(cx-hw)-b[2],0), dy=Math.max(b[1]-(cy+hh),(cy-hh)-b[3],0);
+    cl=Math.min(cl,Math.hypot(dx,dy)-1);
+  }
+  return cl;
+}
+function place(x,y,out,obs,rects){
+  const hw=7, hh=9;
+  let best=null, bs=-1e9;
+  for(const r of [18,23,29,36]){
+    for(let i=0;i<16;i++){
+      const a=out+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/8;
+      const cx=x+r*Math.cos(a), cy=y+r*Math.sin(a);
+      if(cx-hw<mL||cx+hw>mL+PW||cy-hh<TT||cy+hh>TT+TH) continue;
+      const cl=clear(cx,cy,hw,hh,obs,rects);
+      if(cl>=3){ rects.push([cx-hw,cy-hh,cx+hw,cy+hh]); return [cx,cy]; }
+      if(cl-r*0.05>bs){ bs=cl-r*0.05; best=[cx,cy]; }
+    }
+  }
+  if(!best) best=[x+20,y-20];
+  rects.push([best[0]-hw,best[1]-hh,best[0]+hw,best[1]+hh]);
+  return best;
+}
+function foLabel(c,txt,col){
+  return '<foreignObject x="'+(c[0]-13).toFixed(1)+'" y="'+(c[1]-13).toFixed(1)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:'+col+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(txt)+'</div></foreignObject>';
+}
+
+function init(){
+  document.getElementById('subtitle').innerHTML=lab('$y$ について平方完成して、どの放物線をどれだけ平行移動したものかを読み取り、焦点と準線もいっしょに動かして求めましょう。');
+  document.getElementById('p-basic1').innerHTML=lab('放物線 $y^2=4px$ の焦点と準線は次のとおりです。');
+  tex('\\text{放物線 } y^2=4px \\text{ の焦点は } (p,\\ 0),\\quad \\text{準線は直線 } x=-p',document.getElementById('f-rule'),true);
+  document.getElementById('p-basic2').innerHTML=lab('この放物線を $x$ 軸方向に $a$、$y$ 軸方向に $b$ だけ平行移動すると、方程式は $x$ を $x-a$ に、$y$ を $y-b$ に置き換えた式になります。焦点と準線も放物線と同じだけ動きます。');
+  tex('\\begin{gathered} (y-b)^2=4p(x-a) \\\\[4pt] \\text{焦点 } (p+a,\\ b),\\qquad \\text{準線 } x=-p+a \\end{gathered}',document.getElementById('f-shift'),true);
+  document.getElementById('p-basic3').innerHTML=lab('逆に、$y^2$ の項と $x,\\ y$ の 1 次の項（と定数項）からなり、$x$ の項をふくむ方程式は、$y$ について平方完成して $(y-b)^2=4p(x-a)$ の形に直すと、どの放物線をどれだけ平行移動したものかがわかります。たとえば方程式 $y^2-4x-4y=0$ は次のようになります。');
+  tex('\\begin{gathered} y^2-4y=4x \\text{ より } (y-2)^2-4=4x \\text{ すなわち } (y-2)^2=4(x+1) \\\\[4pt] \\text{放物線 } y^2=4x \\text{ を } x \\text{ 軸方向に } {-1},\\ y \\text{ 軸方向に } 2 \\text{ だけ平行移動した放物線} \\\\[4pt] \\text{焦点 } (1,\\ 0) \\text{ が } (0,\\ 2) \\text{ に、準線 } x=-1 \\text{ が } x=-2 \\text{ に移る} \\end{gathered}',document.getElementById('f-example'),true);
+  tex('\\begin{gathered} \\text{次の放物線の焦点と準線を求めよ。} \\\\[6pt] (1)\\ y^2+4x-2y=0 \\qquad\\qquad (2)\\ y^2+y=x \\end{gathered}',document.getElementById('f-problem'),true);
+  tex('\\begin{aligned} &(1)\\ \\text{焦点 } \\left(-\\dfrac{3}{4},\\ 1\\right), &&\\text{準線は直線 } x=\\dfrac{5}{4} \\\\[10pt] &(2)\\ \\text{焦点 } \\left(0,\\ -\\dfrac{1}{2}\\right), &&\\text{準線は直線 } x=-\\dfrac{1}{2} \\end{aligned}',document.getElementById('result-box'),true);
+  document.getElementById('tab0').innerHTML='(1) '+T(CASES[0].eq);
+  document.getElementById('tab1').innerHTML='(2) '+T(CASES[1].eq);
+  document.getElementById('tab2').innerHTML=T(CASES[2].eq);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: (1) 平方完成して形を整える',
+      formula:'\\begin{aligned} &y^2-2y=-4x \\text{ より } (y-1)^2-1=-4x \\\\ &\\text{すなわち } (y-1)^2=-4\\left(x-\\dfrac{1}{4}\\right) \\end{aligned}' },
+    { label:'Step 2: (1) どの放物線をどれだけ動かしたものか読み取る',
+      formula:'\\text{放物線 } y^2=-4x \\text{ を } x \\text{ 軸方向に } \\dfrac{1}{4},\\ y \\text{ 軸方向に } 1 \\text{ だけ平行移動した放物線}' },
+    { label:'Step 3: (1) もとの放物線の焦点と準線',
+      formula:'y^2=4\\cdot(-1)\\,x \\text{ より } p=-1 \\text{。焦点 } (-1,\\ 0),\\ \\text{準線 } x=1' },
+    { label:'Step 4: (1) 焦点と準線も同じだけ動かす',
+      formula:'\\begin{aligned} &\\text{焦点 } \\left(-1+\\dfrac{1}{4},\\ 0+1\\right)=\\left(-\\dfrac{3}{4},\\ 1\\right) \\\\[6pt] &\\text{準線 } x=1+\\dfrac{1}{4}=\\dfrac{5}{4} \\end{aligned}' },
+    { label:'Step 5: (2) 平方完成して形を整える',
+      formula:'\\begin{aligned} &\\left(y+\\dfrac{1}{2}\\right)^2-\\dfrac{1}{4}=x \\\\[6pt] &\\text{すなわち } \\left(y+\\dfrac{1}{2}\\right)^2=x+\\dfrac{1}{4} \\end{aligned}' },
+    { label:'Step 6: (2) どの放物線をどれだけ動かしたものか読み取る',
+      formula:'\\text{放物線 } y^2=x \\text{ を } x \\text{ 軸方向に } {-\\dfrac{1}{4}},\\ y \\text{ 軸方向に } {-\\dfrac{1}{2}} \\text{ だけ平行移動した放物線}' },
+    { label:'Step 7: (2) もとの放物線の焦点と準線',
+      formula:'y^2=4\\cdot\\dfrac{1}{4}\\,x \\text{ より } p=\\dfrac{1}{4} \\text{。焦点 } \\left(\\dfrac{1}{4},\\ 0\\right),\\ \\text{準線 } x=-\\dfrac{1}{4}' },
+    { label:'Step 8: (2) 焦点と準線も同じだけ動かす',
+      formula:'\\begin{aligned} &\\text{焦点 } \\left(\\dfrac{1}{4}-\\dfrac{1}{4},\\ 0-\\dfrac{1}{2}\\right)=\\left(0,\\ -\\dfrac{1}{2}\\right) \\\\[6pt] &\\text{準線 } x=-\\dfrac{1}{4}-\\dfrac{1}{4}=-\\dfrac{1}{2} \\end{aligned}' },
+    { label:'Step 9: 図の上での意味',
+      formula:'\\begin{aligned} &\\text{焦点を } \\mathrm{F} \\text{ とし、放物線上の点 } \\mathrm{P} \\text{ から準線に} \\\\ &\\text{下ろした垂線を } \\mathrm{PH} \\text{ とすると、} \\\\ &\\text{どの } \\mathrm{P} \\text{ でも } \\mathrm{PF}=\\mathrm{PH} \\text{（下の図で確かめられる）} \\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function draw(){
+  const p=C.p, a=C.af*uI/100, b=C.bf*uI/100, t=tI/20, s4=t*t/(4*p);
+  const xF=a+p, yF=b, xd=a-p, xP=a+s4, yP=b+t, done=uI===100;
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  const obs=[], cobs=[], rects=[], hard=[], X1=XMAX(), Y1=YMAX();
+  let s='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  for(let i=Math.ceil(C.XMIN/C.grid);i*C.grid<=X1;i++) s+='<line x1="'+px(i*C.grid).toFixed(2)+'" y1="'+TT+'" x2="'+px(i*C.grid).toFixed(2)+'" y2="'+(TT+TH)+'" stroke="#f0f0f0"/>';
+  for(let i=Math.ceil(C.YMIN/C.grid);i*C.grid<=Y1;i++) s+='<line x1="'+mL+'" y1="'+py(i*C.grid).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(i*C.grid).toFixed(2)+'" stroke="#f0f0f0"/>';
+  s+='<line x1="'+mL+'" y1="'+py(0)+'" x2="'+(mL+PW)+'" y2="'+py(0)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+px(0)+'" y1="'+TT+'" x2="'+px(0)+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  for(let k=mL;k<=mL+PW;k+=6) obs.push([k,py(0),1]);
+  for(let k=TT;k<=TT+TH;k+=6) obs.push([px(0),k,1]);
+  const nAx=obs.length;
+  // original parabola, its focus and directrix (grey), then the translated ones
+  s+='<path d="'+pathOf(curve(0,0),cobs)+'" fill="none" stroke="#cfcfcf" stroke-width="7" stroke-linejoin="round" opacity="0.8"/>';
+  s+='<line x1="'+px(-p).toFixed(2)+'" y1="'+TT+'" x2="'+px(-p).toFixed(2)+'" y2="'+(TT+TH)+'" stroke="#c4c4c4" stroke-width="5" stroke-dasharray="7 6"/>';
+  s+='<line x1="'+px(xd).toFixed(2)+'" y1="'+TT+'" x2="'+px(xd).toFixed(2)+'" y2="'+(TT+TH)+'" stroke="var(--c-orange)" stroke-width="2.5"/>';
+  for(let k=TT;k<=TT+TH;k+=6) cobs.push([px(-p),k,3],[px(xd),k,2]);
+  s+='<path d="'+pathOf(curve(a,b),cobs)+'" fill="none" stroke="var(--c-purple)" stroke-width="2.5" stroke-linejoin="round"/>';
+  for(const o of cobs) obs.push(o);
+  s+='<circle cx="'+px(p).toFixed(2)+'" cy="'+py(0)+'" r="6.5" fill="none" stroke="#999" stroke-width="2"/>';
+  obs.push([px(p),py(0),9]);
+  const va=uI>0 ? arrow(px(0),py(0),px(a),py(b),'var(--c-green)',2,obs,hard) : '';
+  s+=va;
+  let guide=false;
+  if(done) for(const f of C.fracX){
+    const X=px(f[0]), col=f[2]?'var(--c-red)':'var(--c-orange)';
+    if(f[2]){ guide=true; s+='<line x1="'+X.toFixed(2)+'" y1="'+py(yF).toFixed(2)+'" x2="'+X.toFixed(2)+'" y2="'+(TT+TH)+'" stroke="var(--c-red)" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.8"/>';
+      for(let k=py(yF);k<=TT+TH;k+=6) obs.push([X,k,1]); }
+    s+='<line x1="'+X.toFixed(2)+'" y1="'+(TT+TH)+'" x2="'+X.toFixed(2)+'" y2="'+(TT+TH+5)+'" stroke="'+col+'" stroke-width="2"/>';
+    s+='<foreignObject x="'+(X-24).toFixed(2)+'" y="'+(TT+TH+4)+'" width="48" height="38"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:12px;white-space:nowrap;color:'+col+'">'+T(f[1])+'</div></foreignObject>';
+  }
+  const P=[px(xP),py(yP)], Hh=[px(xd),py(yP)], F=[px(xF),py(yF)];
+  const dir=xP>xd?1:-1, m=Math.min(9,Math.abs(P[0]-Hh[0])*0.4);
+  s+='<line x1="'+Hh[0].toFixed(2)+'" y1="'+Hh[1].toFixed(2)+'" x2="'+P[0].toFixed(2)+'" y2="'+P[1].toFixed(2)+'" stroke="var(--c-orange)" stroke-width="2" stroke-dasharray="6 4"/>';
+  s+='<line x1="'+F[0].toFixed(2)+'" y1="'+F[1].toFixed(2)+'" x2="'+P[0].toFixed(2)+'" y2="'+P[1].toFixed(2)+'" stroke="var(--c-red)" stroke-width="2" stroke-dasharray="6 4"/>';
+  const ry=yP>yF?1:-1;
+  s+='<polyline points="'+(Hh[0]+dir*m).toFixed(2)+','+Hh[1].toFixed(2)+' '+(Hh[0]+dir*m).toFixed(2)+','+(Hh[1]+ry*m).toFixed(2)+' '+Hh[0].toFixed(2)+','+(Hh[1]+ry*m).toFixed(2)+'" fill="none" stroke="var(--c-orange)" stroke-width="1.3"/>';
+  const segPts=(A,B)=>{ const L=Math.hypot(B[0]-A[0],B[1]-A[1]); for(let k=0;k<=L;k+=5) obs.push([A[0]+(B[0]-A[0])*k/L,A[1]+(B[1]-A[1])*k/L,2]); };
+  segPts(Hh,P); segPts(F,P);
+  s+='<circle cx="'+F[0].toFixed(2)+'" cy="'+F[1].toFixed(2)+'" r="4.5" fill="var(--c-red)"/>';
+  s+='<circle cx="'+Hh[0].toFixed(2)+'" cy="'+Hh[1].toFixed(2)+'" r="4.5" fill="#fff" stroke="var(--c-orange)" stroke-width="2.5"/>';
+  s+='<circle cx="'+P[0].toFixed(2)+'" cy="'+P[1].toFixed(2)+'" r="6" fill="var(--c-blue)" stroke="#fff" stroke-width="2"/>';
+  obs.push([F[0],F[1],7],[Hh[0],Hh[1],7],[P[0],P[1],8]); hard.push([F[0],F[1],6],[Hh[0],Hh[1],7],[P[0],P[1],8],[px(p),py(0),8]);
+  // tick labels: below/left of the axis, then the other sides, then beside a vertical line through the tick; left out if nothing is clear
+  let tk=''; const tobs=obs.slice(nAx), tick=(cs,txt)=>{
+    let best=null, bv=-1e9;
+    for(const c of cs){ if(c[2]<mL+1||c[4]>mL+PW-1||c[3]<TT+1||c[5]>TT+TH-1) continue; const q=[(c[2]+c[4])/2,(c[3]+c[5])/2,(c[4]-c[2])/2,(c[5]-c[3])/2];
+      if(clear(...q,hard,[])<0.5) continue; const v=clear(...q,tobs,rects); if(v>=2){ best=c; bv=v; break; } if(v>bv){ bv=v; best=c; } }
+    if(!best||bv<-1) return; const c=best; rects.push([c[2],c[3],c[4],c[5]]);
+    tk+='<text x="'+c[0].toFixed(2)+'" y="'+c[1].toFixed(2)+'" text-anchor="'+c[6]+'" font-size="11" fill="#999"'+HALO+'>'+txt+'</text>';
+  };
+  for(let i=Math.ceil(C.XMIN/C.lstep);i*C.lstep<=X1-0.1;i++){ if(i===0) continue;
+    const v=i*C.lstep, w=fmt(Math.abs(v)).length*3+(v<0?4:0), X=px(v), Y=py(0);
+    if(X<mL+6) continue; const o=w+7, cs=[[0,15,5,17],[0,-6,-15,-3],[0,19,9,21],[o,15,5,17],[o,-6,-15,-3],[-o,15,5,17],[-o,-6,-15,-3]];
+    tick(cs.map(d=>[X+d[0],Y+d[1],X+d[0]-w-2,Y+d[2],X+d[0]+w+2,Y+d[3],'middle']),(v<0?MINUS:'')+fmt(Math.abs(v))); }
+  for(let i=Math.ceil(C.YMIN/C.lstep);i*C.lstep<=Y1-0.1;i++){ if(i===0) continue;
+    const v=i*C.lstep, w=fmt(Math.abs(v)).length*6+(v<0?7:0), X=px(0), Y=py(v);
+    tick([[X-5,Y+4,X-w-6,Y-5,X-3,Y+6,'end'],[X+5,Y+4,X+3,Y-5,X+w+6,Y+6,'start'],[X+16,Y+4,X+14,Y-5,X+w+17,Y+6,'start']],(v<0?MINUS:'')+fmt(Math.abs(v))); }
+  // origin label: the first corner that the curves, the arrow and the lines leave free, else the clearest one
+  let oc=null, ob=-1e9;
+  for(const d of [[-9,12],[9,12],[9,-10],[-9,-10],[13,-12],[13,14],[-13,-12],[-13,14]]){
+    const cx=px(0)+d[0], cy=py(0)+d[1], v=clear(cx,cy,5,6,tobs,rects)-(clear(cx,cy,5,6,hard,[])<0.5?100:0);
+    if(v>=1.5){ oc=[cx,cy]; break; }
+    if(v>ob){ ob=v; oc=[cx,cy]; }
+  }
+  rects.push([oc[0]-6,oc[1]-7,oc[0]+6,oc[1]+7]);
+  tk+='<text x="'+oc[0].toFixed(2)+'" y="'+(oc[1]+4).toFixed(2)+'" text-anchor="middle" font-size="12" fill="#999"'+HALO+'>O</text>';
+  s+=tk;
+  const lp=place(P[0],P[1],Math.atan2(P[1]-F[1],P[0]-F[0]),obs,rects);
+  const lf=place(F[0],F[1],Math.atan2(F[1]-P[1],F[0]-P[0]),obs,rects);
+  const lh=place(Hh[0],Hh[1],dir>0?Math.PI:0,obs,rects);
+  s+=foLabel(lp,'\\mathrm{P}','var(--c-blue)')+foLabel(lf,'\\mathrm{F}','var(--c-red)')+foLabel(lh,'\\mathrm{H}','var(--c-orange)');
+  const AXL='font-size:14px;color:#999;display:inline-block';
+  s+='<foreignObject x="'+(mL+PW+3)+'" y="'+(py(0)-13)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('x')+'</div></foreignObject>';
+  s+='<foreignObject x="'+(px(0)-6)+'" y="1" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('y')+'</div></foreignObject>';
+  document.getElementById('graph').innerHTML=s;
+  const hd=document.getElementById('grab-handle'); if(hd) Object.assign(hd.style,{left:(P[0]-GRAB)/W*100+'%',top:(P[1]-GRAB)/H*100+'%',width:2*GRAB/W*100+'%',height:2*GRAB/H*100+'%'});
+
+  const key=mode+'|'+(uI>0)+'|'+(va!=='')+'|'+guide;
+  if(key!==legendKey){
+    legendKey=key;
+    let lg='<span><i style="background:#cfcfcf;height:7px"></i><span>もとの放物線 '+T(C.base)+'</span></span>'+
+      '<span><b class="ring" style="border-color:#999"></b><span>もとの焦点</span></span>'+
+      '<span><i style="background:repeating-linear-gradient(90deg,#c4c4c4 0 6px,transparent 6px 10px);height:5px"></i><span>もとの準線</span></span>'+
+      '<span><i style="background:var(--c-purple)"></i><span>'+(uI>0?'平行移動した放物線':'動かす放物線（まだもとの放物線と重なっています）')+'</span></span>';
+    if(va) lg+='<span><i style="background:var(--c-green)"></i><span>原点から頂点への移動</span></span>';
+    lg+='<span><b class="dot" style="background:var(--c-red)"></b><span>焦点 '+T('\\mathrm{F}')+'</span></span>'+
+      '<span><i style="background:var(--c-orange)"></i><span>準線</span></span>'+
+      '<span><b class="dot" style="background:var(--c-blue)"></b><span>放物線上の点 '+T('\\mathrm{P}')+'</span></span>'+
+      '<span><b class="ring" style="border-color:var(--c-orange)"></b><span>'+T('\\mathrm{P}')+' から準線に下ろした垂線の足 '+T('\\mathrm{H}')+'</span></span>'+
+      '<span><i class="dash" style="background:repeating-linear-gradient(90deg,var(--c-red) 0 5px,transparent 5px 9px)"></i><span>線分 '+T('\\mathrm{PF}')+'</span></span>'+
+      '<span><i class="dash" style="background:repeating-linear-gradient(90deg,var(--c-orange) 0 5px,transparent 5px 9px)"></i><span>線分 '+T('\\mathrm{PH}')+'</span></span>';
+    if(guide) lg+='<span><i style="background:repeating-linear-gradient(90deg,var(--c-red) 0 3px,transparent 3px 6px);height:2px"></i><span>焦点から下ろした目印（図の下の数が焦点の '+T('x')+' 座標）</span></span>';
+    document.getElementById('legend').innerHTML=lg;
+  }
+
+  const PF=Math.abs(s4+p);
+  let lc='<div>移動量 <span class="nw">'+T('a='+fmt(a))+'、</span><span class="nw">'+T('b='+fmt(b))+'</span></div>'+
+    '<div style="color:var(--c-purple)">放物線 '+T(done?C.std:stdTex(a,b))+'</div>'+
+    '<div style="color:var(--c-purple)">展開して整理すると '+T(expTex(a,b))+'</div>';
+  if(done) lc+='<div style="color:var(--c-purple)">'+lab('これはタブの式 $'+C.eq+'$ と同じ方程式です。')+'</div>';
+  lc+='<div><span style="color:var(--c-red);white-space:nowrap">焦点 '+T('\\mathrm{F}('+fmt(xF)+',\\ '+fmt(yF)+')')+'、</span><span style="color:var(--c-orange);white-space:nowrap">準線 '+T('x='+fmt(xd))+'</span></div>';
+  if(done&&C.ansF) lc+='<div>分数で書くと <span style="color:var(--c-red);white-space:nowrap">焦点 '+T(C.ansF)+'、</span><span style="color:var(--c-orange);white-space:nowrap">準線 '+T(C.ansD)+'</span></div>';
+  lc+='<div style="color:var(--c-blue)"><span class="nw">'+T('\\mathrm{P}('+fmt(xP)+',\\ '+fmt(yP)+')')+'、</span><span class="nw">'+T('\\mathrm{H}('+fmt(xd)+',\\ '+fmt(yP)+')')+'</span></div>'+
+    '<div><span class="nw">'+T('\\mathrm{PF}^2='+sq(s4-p)+'+'+sq(t)+'='+sq(PF))+'、</span><span class="nw">'+T('\\mathrm{PF}>0')+' だから '+T('\\mathrm{PF}='+fmt(PF))+'</span></div>'+
+    '<div>'+T('\\mathrm{PH}=\\left|{'+fmt(xP)+'}'+(Math.abs(xd)<1e-12?'':sgn(-xd))+'\\right|='+fmt(PF))+'</div>'+
+    '<div>'+lab('$\\mathrm{PF}$ と $\\mathrm{PH}$ は等しく、$\\mathrm{P}$ は焦点からも準線からも同じ距離にあります。')+'</div>';
+  document.getElementById('live-calc').innerHTML=lc;
+  syncButtons();
+}
+
+function setU(v){
+  uI=Math.round(Math.max(0,Math.min(1,v))*100);
+  document.getElementById('u-slider').value=uI/100;
+  document.getElementById('u-value').textContent=fmt(uI/100);
+}
+function setTI(k){ const M=Math.round(C.tmax*20); tI=Math.max(-M,Math.min(M,Math.round(k))); }
+function stopU(){ if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; } } function stopP(){ if(pAnim){ cancelAnimationFrame(pAnim); pAnim=null; } }
+function syncButtons(){
+  const goingTo=uAnim ? 1-uTo : (uI>=50 ? 0 : 1);
+  const b=document.getElementById('anim-u'), txt=goingTo===1 ? '平行移動する' : 'もとにもどす';
+  if(b.textContent!==txt) b.textContent=txt;
+}
+function sweepU(){
+  const to=uAnim ? 1-uTo : (uI>=50 ? 0 : 1);
+  stopU(); uTo=to;
+  const from=uI/100, dur=Math.max(900,2600*Math.abs(to-from));
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    setU(from+(to-from)*e);
+    uAnim=pr<1 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  uAnim=requestAnimationFrame(frame);
+  syncButtons();
+}
+function sweepP(){
+  stopP();
+  const M=Math.round(C.tmax*20), from=tI, to=tI>=0?-M:M, dur=Math.max(900,3600*Math.abs(to-from)/(2*M));
+  let t0=null, last=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    setTI(from+(to-from)*e);
+    pAnim=pr<1 ? requestAnimationFrame(frame) : null;
+    if(tI!==last||pr===1){ last=tI; draw(); }
+  }
+  pAnim=requestAnimationFrame(frame);
+}
+
+function applyMode(){
+  C=CASES[mode];
+  for(let i=0;i<3;i++) document.getElementById('tab'+i).className='tab'+(mode===i?' active':'');
+  document.getElementById('mode-desc').innerHTML=
+    lab('タブの式 $'+C.eq+'$ は平方完成すると $'+C.std+'$ となり、放物線 $'+C.base+'$ を $x$ 軸方向に $'+C.afT+'$、$y$ 軸方向に $'+C.bfT+'$ だけ平行移動したものです。「平行移動する」をタップすると、もとの放物線が焦点と準線ごと動いてこの式の放物線になります。スライダーで途中の位置にも止められ、下の式と座標はそのときの移動量 $a,\\ b$ での値です。');
+  document.getElementById('drag-hint').innerHTML=
+    lab('点 $\\mathrm{P}$ のまわりに触れるとそのままドラッグできます。ほかの場所では、タップするか横にドラッグすると、動かした放物線のうち頂点との $y$ 座標の差が $'+fmt(C.tmax)+'$ 以下の部分で指にいちばん近い点に $\\mathrm{P}$ が動き、縦になぞると画面がスクロールします。');
+  document.getElementById('note-box').innerHTML=
+    lab('点 $\\mathrm{P}$ も焦点も準線も放物線といっしょに同じだけ動くので、スライダーを動かしても $\\mathrm{PF}$ と $\\mathrm{PH}$ の値は変わりません。準線は $y$ 軸に平行な直線なので、その式 $x=-p+a$ には $x$ 軸方向の移動量 $a$ だけが効きます。また、移動し終えたとき展開した式の定数項は $0$ なので、放物線は原点 $\\mathrm{O}$ を通ります。');
+  setU(0); uTo=1; setTI(C.t0*20); legendKey=null;
+  draw();
+}
+
+function setupControls(){
+  const us=document.getElementById('u-slider');
+  us.addEventListener('input',()=>{ const v=parseFloat(us.value); stopU(); setU(v); draw(); });
+  for(let i=0;i<3;i++) document.getElementById('tab'+i).addEventListener('click',()=>{ stopU(); stopP(); mode=i; applyMode(); });
+  document.getElementById('anim-u').addEventListener('click',sweepU);
+  document.getElementById('anim-p').innerHTML='点 '+T('\\mathrm{P}')+' を動かす';
+  document.getElementById('anim-p').addEventListener('click',sweepP);
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0, tp=null;
+  const hd=document.createElement('div'); hd.className='grab-handle'; hd.id='grab-handle'; hd.setAttribute('aria-hidden','true'); wrap.appendChild(hd);
+  function toS(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W, (cy-r.top)/r.height*H]; }
+  function snap(q){
+    const a=C.af*uI/100, b=C.bf*uI/100, M=Math.round(C.tmax*20); let bd=1e9, bk=tI;
+    for(let k=-M;k<=M;k++){ const t=k/20, d=Math.hypot(px(a+t*t/(4*C.p))-q[0],py(b+t)-q[1]); if(d<bd){ bd=d; bk=k; } }
+    if(bk!==tI){ tI=bk; draw(); }
+  }
+  function startDrag(cx,cy){ const q=toS(cx,cy);
+    if(q[0]<mL-10||q[0]>mL+PW+10||q[1]<TT-10||q[1]>TT+TH+10) return; stopP(); dragging=true; snap(q); }
+  function moveDrag(cx,cy){ if(dragging) snap(toS(cx,cy)); } function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  // round handle around P: drag at once; elsewhere sideways = drag, vertical = scroll, tap = P jumps to the nearest point of the curve
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=null; if(e.touches.length!==1){ endDrag(); return; } const t=e.touches[0];
+    if(e.target===hd) startDrag(t.clientX,t.clientY); else tp={x:t.clientX, y:t.clientY, dir:''}; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ const t=e.touches[0]; if(tp&&!tp.dir){ const dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(Math.abs(dx)<6&&Math.abs(dy)<6) return;
+      tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

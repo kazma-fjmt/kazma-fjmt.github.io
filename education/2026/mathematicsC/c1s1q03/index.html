@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>方眼でかくベクトルの和</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container.static { touch-action: auto; }
+  .grab-handle { position: absolute; border-radius: 50%; touch-action: none; } /* a finger landing near P drags at once */
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, #aaa 0 5px, transparent 5px 10px); }
+  .legend > span > b.ring { border-radius: 50%; background: var(--c-orange); box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c-orange); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>方眼でかくベクトルの和</h1>
+  <p class="subtitle">1 つ目のベクトルの終点に 2 つ目のベクトルの始点をつなぎ、和の矢印を方眼の上にかいてみましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>始点と終点が一致したベクトル <span id="f-AA"></span> は大きさが 0 のベクトルと考え、これを<b>零ベクトル</b>といって <span id="f-zero"></span> で表します。零ベクトルの向きは考えません。</p>
+  <p>ベクトル <span style="white-space:nowrap"><span id="f-a1"></span>、</span><span id="f-b1"></span> に対して、1 つの点 <span id="f-A1"></span> を定め、次のように点 <span style="white-space:nowrap"><span id="f-B1"></span>、</span><span id="f-C1"></span> をとります。このとき <span id="f-AC1"></span> を <span id="f-a2"></span> と <span id="f-b2"></span> の<b>和</b>といい、<span id="f-sum1"></span> と表します。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>つまり「1 つ目の終点に 2 つ目の始点をつなぎ、1 つ目の始点から 2 つ目の終点へ矢印を引く」と和がかけます。ベクトルは向きと大きさだけで決まるので、2 つ目のベクトルは向きと大きさを変えずに（平行移動して）つないでかまいません。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+  <div class="svg-container static">
+    <svg id="prob-fig" viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs" id="tabs"></div>
+  <p id="mode-desc"></p>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-u">つないでみる</button>
+    <button class="btn" id="anim-p"></button>
+  </div>
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="svg-container static">
+    <svg id="ans-fig" viewBox="0 0 600 420" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="formula-box" id="result-box"></div>
+  <p class="note" id="ans-note"></p>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NW(h){return '<span style="white-space:nowrap">'+h+'</span>';}
+function md(s){return s.replace(/([（「(]*)\$([^$]+)\$([、。，,：:）」)]*)/g,(m,a,x,b)=>(a||b)?NW(a+T(x)+b):T(x));}
+// grid units: x to the right, y downward (12 x 7 squares, as in the given figure)
+const NX=12, NY=7;
+const G={ a:{d:[4,0],s:[2,5]}, b:{d:[3,-3],s:[8,6]}, c:{d:[-2,2],s:[3,1]}, d:{d:[2,0],s:[5,2]} };
+const CASES=[{f:'a',s:'b'},{f:'c',s:'a'},{f:'a',s:'d'},{f:'b',s:'c'}];
+const W=600,H=360,SQ=44,OX=36,OY=26, GRAB=30;   // GRAB: radius (SVG units) of the round handle that drags P at once
+const COL={f:'var(--c-blue)',s:'var(--c-green)',sum:'var(--c-red)'};
+let mode=0, P=[2,5], uVal=0, uTo=1, uAnim=null, pAnim=null, dragging=false, legendKey=null;
+const vt=n=>'\\vec{'+n+'}';
+const sumTex=cs=>vt(cs.f)+'+'+vt(cs.s);
+function addv(p,q,k){ k=(k===undefined)?1:k; return [p[0]+q[0]*k, p[1]+q[1]*k]; }
+function words(d){
+  const w=[];
+  if(d[0]) w.push((d[0]>0?'右':'左')+'へ '+Math.abs(d[0])+' マス');
+  if(d[1]) w.push((d[1]<0?'上':'下')+'へ '+Math.abs(d[1])+' マス');
+  return w.join('、');
+}
+function wordsTex(d){
+  const w=[];
+  if(d[0]) w.push('\\text{'+(d[0]>0?'右':'左')+'へ }'+Math.abs(d[0])+'\\text{ マス}');
+  if(d[1]) w.push('\\text{'+(d[1]<0?'上':'下')+'へ }'+Math.abs(d[1])+'\\text{ マス}');
+  return w.join('\\text{、}');
+}
+function sumD(cs){ return addv(G[cs.f].d,G[cs.s].d); }
+function rangeP(cs){
+  const offs=[[0,0],G[cs.f].d,sumD(cs)];
+  const xs=offs.map(o=>o[0]), ys=offs.map(o=>o[1]);
+  const g={x0:-Math.min(...xs), x1:NX-Math.max(...xs), y0:-Math.min(...ys), y1:NY-Math.max(...ys)};
+  // on one horizontal line the sum is drawn shifted aside: keep a free row on both sides for it and the labels
+  const F=G[cs.f].d, S=G[cs.s].d; if(F[1]===0&&S[1]===0){ g.y0++; g.y1--; }
+  return g;
+}
+// ---- label placement: candidates around an anchor, avoiding drawn lines, dots and other labels
+function segBox(x1,y1,x2,y2,b){
+  let t0=0,t1=1; const dx=x2-x1, dy=y2-y1;
+  const p=[-dx,dx,-dy,dy], q=[x1-b[0],b[2]-x1,y1-b[1],b[3]-y1];
+  for(let i=0;i<4;i++){
+    if(p[i]===0){ if(q[i]<0) return false; continue; }
+    const r=q[i]/p[i];
+    if(p[i]<0){ if(r>t1) return false; if(r>t0) t0=r; } else { if(r<t0) return false; if(r<t1) t1=r; }
+  }
+  return true;
+}
+function segDist(px,py,s){
+  const dx=s[2]-s[0], dy=s[3]-s[1], L=dx*dx+dy*dy;
+  const t=L>0?Math.max(0,Math.min(1,((px-s[0])*dx+(py-s[1])*dy)/L)):0;
+  return Math.hypot(px-s[0]-t*dx,py-s[1]-t*dy);
+}
+function placer(bounds){
+  const segs=[], circs=[], boxes=[], shafts=[];
+  return {
+    seg(x1,y1,x2,y2){ segs.push([x1,y1,x2,y2]); },
+    shaft(tag,x1,y1,x2,y2){ shafts.push([x1,y1,x2,y2,tag]); },
+    circ(x,y,r){ circs.push([x,y,r]); },
+    box(b){ boxes.push(b); },
+    place(ax,ay,w,h,pref,tag,alts){
+      let best=null, bestHit=1e9;
+      const angs=[]; for(let k=0;k<16;k++) angs.push(k*Math.PI/8);
+      angs.sort((p,q)=>{ const f=a=>Math.abs(Math.atan2(Math.sin(a-pref),Math.cos(a-pref))); return f(p)-f(q); });
+      // the anchor first; other points along the same arrow only when no free spot is found around it
+      for(const an of [[ax,ay]].concat(alts||[])) for(const r of [5,9,14,20,27,35]) for(const a of angs){
+        const cx=an[0]+Math.cos(a)*(r+w/2), cy=an[1]+Math.sin(a)*(r+h/2);
+        const b=[cx-w/2,cy-h/2,cx+w/2,cy+h/2];
+        let hit=0;
+        if(b[0]<bounds[0]+2||b[1]<bounds[1]+2||b[2]>bounds[2]-2||b[3]>bounds[3]-2) hit+=5;
+        const e=[b[0]-5,b[1]-5,b[2]+5,b[3]+5];
+        for(const s of segs) if(segBox(s[0],s[1],s[2],s[3],e)) hit++;
+        for(const c of circs){ const nx=Math.max(b[0],Math.min(c[0],b[2])), ny=Math.max(b[1],Math.min(c[1],b[3])); if(Math.hypot(nx-c[0],ny-c[1])<c[2]+3) hit++; }
+        for(const o of boxes) if(b[0]<o[2]+3&&o[0]<b[2]+3&&b[1]<o[3]+3&&o[1]<b[3]+3) hit+=2;
+        // a label lying across a colored arrow is worse than one that only comes close to a line
+        for(const sh of shafts) if(sh[4]!=='ghost'&&segBox(sh[0],sh[1],sh[2],sh[3],b)) hit+=3;
+        // a vector label must sit nearer to its own arrow than to any other colored arrow (and, less strictly, than to the gray one)
+        if(tag){ let dOwn=1e9, dCol=1e9, dGh=1e9; for(const sh of shafts){ const d=segDist(cx,cy,sh); if(sh[4]===tag) dOwn=Math.min(dOwn,d); else if(sh[4]==='ghost') dGh=Math.min(dGh,d); else dCol=Math.min(dCol,d); } if(dCol<dOwn) hit+=3; else if(dGh<dOwn) hit+=1; }
+        if(hit===0){ boxes.push(b); return [cx,cy]; }
+        if(hit<bestHit){ bestHit=hit; best=[cx,cy,b]; }
+      }
+      boxes.push(best[2]); return [best[0],best[1]];
+    }
+  };
+}
+function fo(c,w,h,tx,col,fs,vb){
+  const FW=w+16, FH=h+16; let x=c[0]-FW/2, y=c[1]-FH/2, fw=FW, fh=FH, pad='';
+  if(vb){ // cut the blank margin that sticks out of the drawing; padding on the other side keeps the text where it was
+    const l=Math.min(8,Math.max(0,-x)), r=Math.min(8,Math.max(0,x+FW-vb[0])), t=Math.min(8,Math.max(0,-y)), b=Math.min(8,Math.max(0,y+FH-vb[1]));
+    x+=l; y+=t; fw-=l+r; fh-=t+b; if(l||r||t||b) pad='box-sizing:border-box;padding:'+b+'px '+l+'px '+t+'px '+r+'px;';
+  }
+  return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+fw.toFixed(1)+'" height="'+fh.toFixed(1)+'">'+
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;'+pad+'display:flex;align-items:center;justify-content:center;white-space:nowrap;font-size:'+(fs||15)+'px;color:'+col+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(tx)+'</div></foreignObject>';
+}
+function arrow(pl,x1,y1,x2,y2,col,sw,dash,tag){
+  const len=Math.hypot(x2-x1,y2-y1); if(len<1) return '';
+  const ux=(x2-x1)/len, uy=(y2-y1)/len, hd=Math.min(15,len*0.5), hh=hd*0.4;
+  const bx=x2-ux*hd, by=y2-uy*hd, sx=x2-ux*hd*0.7, sy=y2-uy*hd*0.7;
+  const l=[bx-uy*hh,by+ux*hh], r=[bx+uy*hh,by-ux*hh];
+  if(pl){ pl.seg(x1,y1,x2,y2); pl.seg(l[0],l[1],x2,y2); pl.seg(r[0],r[1],x2,y2); if(tag) pl.shaft(tag,x1,y1,x2,y2); }
+  return '<line x1="'+x1.toFixed(1)+'" y1="'+y1.toFixed(1)+'" x2="'+sx.toFixed(1)+'" y2="'+sy.toFixed(1)+'" stroke="'+col+'" stroke-width="'+sw+'"'+(dash?' stroke-dasharray="'+dash+'"':'')+' stroke-linecap="round"/>'+
+    '<polygon points="'+x2.toFixed(1)+','+y2.toFixed(1)+' '+l[0].toFixed(1)+','+l[1].toFixed(1)+' '+r[0].toFixed(1)+','+r[1].toFixed(1)+'" fill="'+col+'"/>';
+}
+function gridSvg(m,gx0,gy0,gx1,gy1){
+  let s='';
+  for(let i=gx0;i<=gx1;i++){ const a=m([i,gy0]), b=m([i,gy1]); s+='<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="#cfe2f3" stroke-width="1"/>'; }
+  for(let j=gy0;j<=gy1;j++){ const a=m([gx0,j]), b=m([gx1,j]); s+='<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" stroke="#cfe2f3" stroke-width="1"/>'; }
+  return s;
+}
+function dirAng(list){ // label goes opposite to the arrows leaving a point
+  let x=0,y=0; list.forEach(v=>{ const l=Math.hypot(v[0],v[1]); if(l>1e-9){ x+=v[0]/l; y+=v[1]/l; } });
+  return Math.hypot(x,y)<1e-6 ? -Math.PI/2 : Math.atan2(-y,-x);
+}
+const LW={pt:[13,15], v:[15,22]};
+function sumW(cs){ return [48,21]; }
+// one construction: first vector from P, second moved by t1 toward the end of the first, sum grown by t2
+function scene(m,cs,p,t1,t2,opt){
+  const pl=placer(opt.bounds), F=G[cs.f], S=G[cs.s], st={ghost:false,sum:false,ring:!!opt.ring};
+  const q=addv(p,F.d), so=S.s, sc=[so[0]+(q[0]-so[0])*t1, so[1]+(q[1]-so[1])*t1], ec=addv(sc,S.d);
+  const P0=m(p), Q0=m(q), Sc=m(sc), Ec=m(ec);
+  let s='', top='';
+  if(opt.title) pl.box(opt.title);
+  if(opt.ghost && t1>0 && (so[0]!==q[0]||so[1]!==q[1])){
+    const g0=m(so), g1=m(addv(so,S.d));
+    s+=arrow(pl,g0[0],g0[1],g1[0],g1[1],'#aaa',2,'6 5','ghost');
+    s+='<line x1="'+g0[0]+'" y1="'+g0[1]+'" x2="'+Sc[0].toFixed(1)+'" y2="'+Sc[1].toFixed(1)+'" stroke="#aaa" stroke-width="1.5" stroke-dasharray="2 4"/>';
+    pl.seg(g0[0],g0[1],Sc[0],Sc[1]); st.ghost=true;
+  }
+  const R=addv(p,sumD(cs)), R0=m(R);
+  let off=[0,0], offS=[0,0];
+  const cr=F.d[0]*S.d[1]-F.d[1]*S.d[0], dot=F.d[0]*S.d[0]+F.d[1]*S.d[1];
+  if(cr===0){ // on one line: shift the sum (and a backward second vector) aside so the arrows stay visible
+    const L=Math.hypot(Q0[0]-P0[0],Q0[1]-P0[1])||1; let nx=-(Q0[1]-P0[1])/L, ny=(Q0[0]-P0[0])/L;
+    if(ny<0||(ny===0&&nx<0)){nx=-nx;ny=-ny;}
+    off=[nx*12,ny*12]; if(dot<0){ offS=[-nx*10*t1,-ny*10*t1]; }
+  }
+  s+=arrow(pl,P0[0],P0[1],Q0[0],Q0[1],COL.f,3.5,null,'f');
+  s+=arrow(pl,Sc[0]+offS[0],Sc[1]+offS[1],Ec[0]+offS[0],Ec[1]+offS[1],COL.s,3.5,null,'s');
+  if(t2>0){
+    const tip=[P0[0]+(R0[0]-P0[0])*t2+off[0], P0[1]+(R0[1]-P0[1])*t2+off[1]];
+    s+=arrow(pl,P0[0]+off[0],P0[1]+off[1],tip[0],tip[1],COL.sum,3.5,null,'sum'); st.sum=true;
+  }
+  // dots
+  if(opt.ring){
+    top+='<circle cx="'+P0[0]+'" cy="'+P0[1]+'" r="9" fill="none" stroke="var(--c-orange)" stroke-width="3"><animate attributeName="r" values="9;15;9" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0.35;1" dur="1.6s" repeatCount="indefinite"/></circle>';
+    pl.circ(P0[0],P0[1],17);
+  }
+  top+='<circle cx="'+P0[0]+'" cy="'+P0[1]+'" r="5" fill="var(--c-orange)" stroke="#fff" stroke-width="1.5"/>';
+  top+='<circle cx="'+Q0[0]+'" cy="'+Q0[1]+'" r="4" fill="#333" stroke="#fff" stroke-width="1.5"/>';
+  pl.circ(P0[0],P0[1],7); pl.circ(Q0[0],Q0[1],6);
+  const joined=t1>=1;
+  if(joined){ top+='<circle cx="'+Ec[0]+'" cy="'+Ec[1]+'" r="4" fill="#333" stroke="#fff" stroke-width="1.5"/>'; pl.circ(Ec[0],Ec[1],6); }
+  // labels: points first, then vectors
+  const lab=(c,w,h,tx,col)=>fo(c,w,h,tx,col,15,opt.vb);
+  const dF=[Q0[0]-P0[0],Q0[1]-P0[1]], dS=[Ec[0]-Sc[0],Ec[1]-Sc[1]], dR=[R0[0]-P0[0],R0[1]-P0[1]];
+  top+=lab(pl.place(P0[0],P0[1],LW.pt[0],LW.pt[1],dirAng(t2>0?[dF,dR]:[dF])),LW.pt[0],LW.pt[1],'\\mathrm{P}','#333');
+  top+=lab(pl.place(Q0[0],Q0[1],LW.pt[0],LW.pt[1],dirAng(joined?[[-dF[0],-dF[1]],dS]:[[-dF[0],-dF[1]]])),LW.pt[0],LW.pt[1],'\\mathrm{Q}','#333');
+  if(joined) top+=lab(pl.place(Ec[0],Ec[1],LW.pt[0],LW.pt[1],dirAng(t2>0?[[-dS[0],-dS[1]],[-dR[0],-dR[1]]]:[[-dS[0],-dS[1]]])),LW.pt[0],LW.pt[1],'\\mathrm{R}','#333');
+  const nrm=d=>Math.atan2(-d[0],d[1]);
+  const along=(x1,y1,x2,y2,o)=>[0.4,0.6,0.3,0.7].map(t=>[x1+(x2-x1)*t+o[0],y1+(y2-y1)*t+o[1]]);
+  if(t2>=1){ const sw=sumW(cs); top+=lab(pl.place((P0[0]+R0[0])/2+off[0],(P0[1]+R0[1])/2+off[1],sw[0],sw[1],nrm(dR)+Math.PI,'sum',along(P0[0],P0[1],R0[0],R0[1],off)),sw[0],sw[1],sumTex(cs),COL.sum); }
+  top+=lab(pl.place((P0[0]+Q0[0])/2,(P0[1]+Q0[1])/2,LW.v[0],LW.v[1],nrm(dF)+Math.PI,'f',along(P0[0],P0[1],Q0[0],Q0[1],[0,0])),LW.v[0],LW.v[1],vt(cs.f),COL.f);
+  top+=lab(pl.place((Sc[0]+Ec[0])/2+offS[0],(Sc[1]+Ec[1])/2+offS[1],LW.v[0],LW.v[1],nrm(dS)+Math.PI,'s',along(Sc[0],Sc[1],Ec[0],Ec[1],offS)),LW.v[0],LW.v[1],vt(cs.s),COL.s);
+  return {svg:s+top, st:st};
+}
+const mainMap=g=>[OX+g[0]*SQ, OY+g[1]*SQ];
+function drawProblem(){
+  const pl=placer([0,0,W,H]);
+  let s=gridSvg(mainMap,0,0,NX,NY), top='';
+  const pref={a:-Math.PI/2,b:0,c:Math.PI*1.25,d:Math.PI/2};
+  ['a','b','c','d'].forEach(n=>{ const p0=mainMap(G[n].s), p1=mainMap(addv(G[n].s,G[n].d)); s+=arrow(pl,p0[0],p0[1],p1[0],p1[1],'#333',3.5); });
+  ['a','b','c','d'].forEach(n=>{ const p0=mainMap(G[n].s), p1=mainMap(addv(G[n].s,G[n].d));
+    top+=fo(pl.place((p0[0]+p1[0])/2,(p0[1]+p1[1])/2,LW.v[0],LW.v[1],pref[n]),LW.v[0],LW.v[1],vt(n),'#333',17,[W,H]); });
+  document.getElementById('prob-fig').innerHTML=s+top;
+}
+function drawAnswers(){
+  let s='';
+  s+='<line x1="300" y1="8" x2="300" y2="412" stroke="#eee" stroke-width="1"/><line x1="8" y1="210" x2="592" y2="210" stroke="#eee" stroke-width="1"/>';
+  CASES.forEach((cs,i)=>{
+    const x0=(i%2)*300, y0=Math.floor(i/2)*210;
+    const p=G[cs.f].s, pts=[p,addv(p,G[cs.f].d),addv(p,sumD(cs))];
+    const gx0=Math.min(...pts.map(v=>v[0]))-1, gx1=Math.max(...pts.map(v=>v[0]))+1;
+    const gy0=Math.min(...pts.map(v=>v[1]))-1, gy1=Math.max(...pts.map(v=>v[1]))+1;
+    const sq=Math.min(34,264/(gx1-gx0),150/(gy1-gy0));
+    const ox=x0+150-(gx1-gx0)*sq/2, oy=y0+40+(160-(gy1-gy0)*sq)/2;
+    const m=g=>[ox+(g[0]-gx0)*sq, oy+(g[1]-gy0)*sq];
+    const tb=[x0+10,y0+8,x0+100,y0+34];
+    s+=gridSvg(m,gx0,gy0,gx1,gy1);
+    s+='<foreignObject x="'+(x0+8)+'" y="'+(y0+6)+'" width="100" height="32"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;white-space:nowrap;font-size:15px;color:#333">'+T('('+(i+1)+')\\ '+sumTex(cs))+'</div></foreignObject>';
+    s+=scene(m,cs,p,1,1,{bounds:[x0,y0,x0+300,y0+210],title:tb,vb:[600,420]}).svg;
+  });
+  document.getElementById('ans-fig').innerHTML=s;
+}
+function draw(){
+  const cs=CASES[mode];
+  const t1=Math.min(1,uVal/0.5), t2=Math.max(0,Math.min(1,(uVal-0.6)/0.4));
+  const r=scene(mainMap,cs,P,t1,t2,{bounds:[0,0,W,H],ghost:true,ring:true,vb:[W,H]});
+  document.getElementById('graph').innerHTML=gridSvg(mainMap,0,0,NX,NY)+r.svg;
+  const hd=document.getElementById('grab-handle'), hc=mainMap(P);
+  if(hd) Object.assign(hd.style,{left:(hc[0]-GRAB)/W*100+'%',top:(hc[1]-GRAB)/H*100+'%',width:2*GRAB/W*100+'%',height:2*GRAB/H*100+'%'});
+  syncButtons();
+  updateLegend(cs,r.st);
+  updateCalc(cs,t1,t2);
+}
+function updateLegend(cs,st){
+  const key=mode+'|'+st.ghost+'|'+st.sum;
+  if(key===legendKey) return; legendKey=key;
+  let h='<span><i style="background:'+COL.f+'"></i><span>1 つ目 '+T(vt(cs.f))+'</span></span>'+
+        '<span><i style="background:'+COL.s+'"></i><span>2 つ目 '+T(vt(cs.s))+'</span></span>';
+  if(st.sum) h+='<span><i style="background:'+COL.sum+'"></i><span>和 '+T(sumTex(cs))+'</span></span>';
+  if(st.ghost) h+='<span><i class="dash"></i><span>'+T(vt(cs.s))+' のもとの位置と動いた道すじ</span></span>';
+  h+='<span><b class="ring"></b><span>ドラッグで動かせる点 '+T('\\mathrm{P}')+'</span></span>';
+  document.getElementById('legend').innerHTML=h;
+}
+let calcKey=null;
+function updateCalc(cs,t1,t2){
+  const st=t1<=0?0:(t1<1?1:(t2<=0?2:(t2<1?3:4)));
+  const def=G[cs.f].s, moved=(P[0]!==def[0]||P[1]!==def[1]);
+  const key=mode+'|'+st+'|'+uTo+'|'+moved+'|'+(pAnim?1:0);
+  if(key===calcKey) return; calcKey=key;
+  const F=vt(cs.f), S=vt(cs.s);
+  let h='<div>'+T(F)+' は '+words(G[cs.f].d)+'、'+T(S)+' は '+words(G[cs.s].d)+' 進むベクトルです。</div>';
+  if(st===0) h+='<div>まだつないでいません。「つないでみる」をタップすると、'+T(S)+' を平行移動して、始点を '+T(F)+' の終点 '+T('\\mathrm{Q}')+' に重ねます。</div>';
+  else if(st===1) h+='<div>'+T(S)+' を向きと大きさを変えずに'+(uTo===1?T('\\mathrm{Q}')+' へ動かしています。':'もとの位置へもどしています。')+'</div>';
+  else h+='<div>'+T(S)+' の始点が '+T(F)+' の終点に重なりました。</div><div>'+T(F+'=\\overrightarrow{\\mathrm{PQ}},\\quad '+S+'=\\overrightarrow{\\mathrm{QR}}')+'</div>';
+  if(st===3) h+='<div>'+T('\\mathrm{P}')+' から '+T('\\mathrm{R}')+' へ矢印を'+(uTo===1?'のばしています。':'もどしています。')+'</div>';
+  if(st===4){
+    h+='<div>'+T(F+'+'+S+'=\\overrightarrow{\\mathrm{PQ}}+\\overrightarrow{\\mathrm{QR}}=\\overrightarrow{\\mathrm{PR}}')+'</div>';
+    h+='<div><b style="color:var(--c-red)">'+T(F+'+'+S)+' は '+words(sumD(cs))+' 進むベクトル</b></div>';
+    if(mode===2) h+='<div>'+T(F)+' と '+T(S)+' は同じ向きなので、和は同じ直線上に重なります（見やすいように少し下にずらしてかいています）。</div>';
+    if(mode===3) h+='<div>'+T(S)+' は '+T(F)+' と逆向きで、来た道を一部もどります。3 本とも同じ直線上に重なるので、少しずつずらしてかいています。</div>';
+    if(pAnim) h+='<div>点 '+T('\\mathrm{P}')+' が動いても、和の矢印の向きと大きさは変わりません。</div>';
+    else if(moved) h+='<div>点 '+T('\\mathrm{P}')+' をほかの場所にとっても、和は同じベクトルです。</div>';
+    else h+='<div>点 '+T('\\mathrm{P}')+' をほかの交点に動かしても、和は同じベクトルです。</div>';   // same row count whether P has moved: the page height stays put under a dragging finger
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+function syncButtons(){
+  const goingTo=uAnim?1-uTo:(uVal>=0.5?0:1);
+  document.getElementById('anim-u').textContent=goingTo===1?'つないでみる':'もとにもどす';
+}
+function stopU(){ if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; uVal=uTo; } }
+function stopP(){ if(pAnim){ cancelAnimationFrame(pAnim); pAnim=null; P=[Math.round(P[0]),Math.round(P[1])]; const g=rangeP(CASES[mode]); P=[Math.max(g.x0,Math.min(g.x1,P[0])),Math.max(g.y0,Math.min(g.y1,P[1]))]; } }
+function sweepU(forceTo,done){
+  const to=forceTo!==undefined?forceTo:(uAnim?1-uTo:(uVal>=0.5?0:1));
+  if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; }
+  uTo=to;
+  const from=uVal, dur=Math.max(900,3000*Math.abs(to-from));
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1), e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    uVal=pr<1?from+(to-from)*e:to;
+    uAnim=pr<1?requestAnimationFrame(frame):null;
+    draw();
+    if(pr>=1&&done) done();
+  }
+  uAnim=requestAnimationFrame(frame);
+  syncButtons();
+}
+function tourP(){
+  stopP();
+  if(uVal<1||uAnim){ sweepU(1,tourP); return; }
+  const g=rangeP(CASES[mode]), p0=P.slice();
+  const cs=[[g.x0,g.y0],[g.x1,g.y0],[g.x1,g.y1],[g.x0,g.y1]];
+  let k=0, bd=1e9; cs.forEach((c,i)=>{ const d=Math.hypot(c[0]-p0[0],c[1]-p0[1]); if(d<bd){bd=d;k=i;} });
+  const path=[p0]; for(let i=0;i<4;i++) path.push(cs[(k+i)%4]); path.push(p0);
+  const lens=[]; let tot=0; for(let i=1;i<path.length;i++){ const l=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]); lens.push(l); tot+=l; }
+  const dur=Math.max(3000,Math.min(7000,tot/4.5*1000));
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1), e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    let d=e*tot, i=0; while(i<lens.length-1&&d>lens[i]){ d-=lens[i]; i++; }
+    const f=lens[i]>0?Math.min(1,d/lens[i]):1;
+    P=pr<1?[path[i][0]+(path[i+1][0]-path[i][0])*f, path[i][1]+(path[i+1][1]-path[i][1])*f]:p0.slice();
+    pAnim=pr<1?requestAnimationFrame(frame):null;
+    draw();
+  }
+  pAnim=requestAnimationFrame(frame);
+}
+function applyMode(){
+  const cs=CASES[mode];
+  document.querySelectorAll('#tabs .tab').forEach((b,i)=>b.classList.toggle('active',i===mode));
+  document.getElementById('mode-desc').innerHTML='1 つ目のベクトル '+T(vt(cs.f))+' を点 '+T('\\mathrm{P}')+' からかき、2 つ目のベクトル '+T(vt(cs.s))+' をその終点につなぎます。';
+  document.getElementById('anim-p').innerHTML='点 '+T('\\mathrm{P}')+' を動かしてみる';
+  document.getElementById('drag-hint').innerHTML='点 '+T('\\mathrm{P}')+' の近くを押すと、そのままドラッグできます。点から離れた所では、横に動かすとドラッグ、縦に動かすと画面がスクロールします。'+T('\\mathrm{P}')+' は方眼の交点にそって動き、'+T(vt(cs.f))+' もいっしょに動きます。';
+  legendKey=null; calcKey=null;
+  draw();
+}
+function setupControls(){
+  let h=''; CASES.forEach((cs,i)=>{ h+='<button class="tab" data-i="'+i+'">'+T('('+(i+1)+')\\ '+sumTex(cs))+'</button>'; });
+  const tb=document.getElementById('tabs'); tb.innerHTML=h;
+  tb.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
+    if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; }
+    if(pAnim){ cancelAnimationFrame(pAnim); pAnim=null; }
+    mode=parseInt(b.dataset.i,10); P=G[CASES[mode].f].s.slice(); uVal=0; uTo=1; applyMode();
+  }));
+  document.getElementById('anim-u').addEventListener('click',()=>{ stopP(); sweepU(); });
+  document.getElementById('anim-p').addEventListener('click',()=>tourP());
+}
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let grab=null, P0=null, lastTouch=0, tp=null;
+  const hd=document.createElement('div'); hd.className='grab-handle'; hd.id='grab-handle'; hd.setAttribute('aria-hidden','true'); wrap.appendChild(hd);   // round handle around P: drag at once; elsewhere sideways = drag, vertical = scroll
+  function toG(cx,cy){ const r=svg.getBoundingClientRect(); return [((cx-r.left)/r.width*W-OX)/SQ, ((cy-r.top)/r.height*H-OY)/SQ]; }
+  function startDrag(cx,cy,onHandle){
+    const g=toG(cx,cy);
+    if(!onHandle&&(g[0]<-0.3||g[0]>NX+0.3||g[1]<-0.3||g[1]>NY+0.3)) return;
+    if(uAnim){ stopU(); }
+    stopP(); dragging=true; P0=P.slice(); draw(); grab=toG(cx,cy);   // after draw(): the layout may have moved under the finger
+  }
+  function moveDrag(cx,cy){
+    if(!dragging) return;
+    const g=toG(cx,cy), rg=rangeP(CASES[mode]);
+    const nx=Math.max(rg.x0,Math.min(rg.x1,P0[0]+Math.round(g[0]-grab[0])));
+    const ny=Math.max(rg.y0,Math.min(rg.y1,P0[1]+Math.round(g[1]-grab[1])));
+    if(nx!==P[0]||ny!==P[1]){ P=[nx,ny]; draw(); }
+  }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); tp=null; if(e.touches.length!==1){ endDrag(); return; } const t=e.touches[0];
+    if(e.target===hd) startDrag(t.clientX,t.clientY,true); else tp={x:t.clientX, y:t.clientY, dir:''}; },{passive:true});
+  wrap.addEventListener('touchmove',e=>{ const t=e.touches[0]; if(tp&&!tp.dir){ const dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(Math.abs(dx)<6&&Math.abs(dy)<6) return;
+      tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } },{passive:false});
+  for(const ev of ['touchend','touchcancel']) wrap.addEventListener(ev,()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 和のかき方を確かめる',
+      formula:'\\vec{a}=\\overrightarrow{\\mathrm{PQ}},\\ \\vec{b}=\\overrightarrow{\\mathrm{QR}}\\text{ となるように点をとると }\\vec{a}+\\vec{b}=\\overrightarrow{\\mathrm{PR}}' },
+    { label:'Step 2: 方眼で $\\vec{a}$ と $\\vec{b}$ の進み方を読む',
+      formula:'\\vec{a}:\\ '+wordsTex(G.a.d)+',\\qquad \\vec{b}:\\ '+wordsTex(G.b.d) },
+    { label:'Step 3: (1) $\\vec{a}$ の終点に $\\vec{b}$ の始点をつなぐ',
+      formula:'\\begin{aligned}&\\vec{a}\\text{ の始点 P から進み、終点 Q から続けて }\\vec{b}\\text{ を進む}\\\\&\\vec{a}+\\vec{b}=\\overrightarrow{\\mathrm{PR}}:\\ '+wordsTex(sumD(CASES[0]))+'\\end{aligned}' },
+    { label:'Step 4: (2) こんどは $\\vec{c}$ が 1 つ目',
+      formula:'\\begin{aligned}&\\vec{c}:\\ '+wordsTex(G.c.d)+'\\text{ の終点に }\\vec{a}\\text{ をつなぐ}\\\\&\\vec{c}+\\vec{a}:\\ '+wordsTex(sumD(CASES[1]))+'\\end{aligned}' },
+    { label:'Step 5: (3) 同じ向きの 2 つのベクトル',
+      formula:'\\begin{aligned}&\\vec{d}:\\ '+wordsTex(G.d.d)+'\\text{ を }\\vec{a}\\text{ の終点につなぐと一直線に並ぶ}\\\\&\\vec{a}+\\vec{d}:\\ '+wordsTex(sumD(CASES[2]))+'\\end{aligned}' },
+    { label:'Step 6: (4) $\\vec{b}$ の終点に $\\vec{c}$ をつなぐ',
+      formula:'\\begin{aligned}&\\vec{c}:\\ '+wordsTex(G.c.d)+'\\text{ で、}\\vec{b}\\text{ の進み方を一部打ち消す}\\\\&\\vec{b}+\\vec{c}:\\ '+wordsTex(sumD(CASES[3]))+'\\end{aligned}' },
+    { label:'Step 7: 始点をどこにとっても同じ',
+      formula:'\\text{点 P を別の交点にとっても、和の矢印は平行移動するだけで同じベクトル}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+function init(){
+  const spans={'f-AA':'\\overrightarrow{\\mathrm{AA}}','f-zero':'\\vec{0}','f-a1':'\\vec{a}','f-b1':'\\vec{b}','f-a2':'\\vec{a}','f-b2':'\\vec{b}',
+    'f-A1':'\\mathrm{A}','f-B1':'\\mathrm{B}','f-C1':'\\mathrm{C}','f-AC1':'\\overrightarrow{\\mathrm{AC}}','f-sum1':'\\vec{a}+\\vec{b}'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\begin{gathered}\\vec{a}=\\overrightarrow{\\mathrm{AB}},\\quad \\vec{b}=\\overrightarrow{\\mathrm{BC}}\\ \\text{ のとき }\\ \\vec{a}+\\vec{b}=\\overrightarrow{\\mathrm{AC}}\\\\[6pt]\\overrightarrow{\\mathrm{AB}}+\\overrightarrow{\\mathrm{BC}}=\\overrightarrow{\\mathrm{AC}}\\end{gathered}',document.getElementById('f-rule'),true);
+  tex('\\begin{gathered}\\text{下の図において、次のベクトルを図示せよ。}\\\\(1)\\ \\vec{a}+\\vec{b}\\qquad (2)\\ \\vec{c}+\\vec{a}\\qquad (3)\\ \\vec{a}+\\vec{d}\\qquad (4)\\ \\vec{b}+\\vec{c}\\end{gathered}',document.getElementById('f-problem'),true);
+  let r='\\begin{aligned}';
+  CASES.forEach((cs,i)=>{ r+=(i?'\\\\':'')+'('+(i+1)+')\\ '+sumTex(cs)+'&:\\ '+wordsTex(sumD(cs))+'\\text{ 進むベクトル}'; });
+  tex(r+'\\end{aligned}',document.getElementById('result-box'),true);
+  document.getElementById('ans-note').innerHTML='(3) と (4) は矢印が同じ直線上に重なるので、見やすいように和の矢印 '+NW(T('\\vec{a}+\\vec{d}')+'、')+NW(T('\\vec{b}+\\vec{c}')+'（')+'(4) では '+T('\\vec{c}')+' も）を少しずらしてかいています。実際の和は、どちらも点 '+T('\\mathrm{P}')+' から点 '+T('\\mathrm{R}')+' への矢印です。';
+  document.getElementById('note-box').innerHTML='ベクトルは向きと大きさだけで決まり、どこにかくかは問いません。だから 2 つ目のベクトルを平行移動してつないでよく、点 '+T('\\mathrm{P}')+' をどの交点にとっても和は同じベクトルになります。図示の答えは、1 つ目の始点から 2 つ目の終点へ引いた矢印です。';
+  drawProblem(); drawAnswers();
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

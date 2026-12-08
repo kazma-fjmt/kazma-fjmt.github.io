@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>正八面体の面の塗り分け</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  /* tap-only figure: let a vertical swipe scroll the page, and keep repeated taps from zooming */
+  #svg-wrap { touch-action: manipulation; cursor: pointer; -webkit-user-select: none; user-select: none; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents while the solid turns; keep hit-testing on the
+     wrapper so a tap still lands there */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .nw { white-space: nowrap; }
+  .tap-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .6rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, #aaa 0 5px, transparent 5px 9px); height: 2px; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.box { border: 1px solid #bbb; }
+  .legend > span > b.ring { border-radius: 50%; background: transparent; border: 2.5px solid; width: 14px; height: 14px; }
+  .legend > span > b.dot { border-radius: 50%; width: 14px; height: 14px; border: 2px solid #555; background: #fff; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>正八面体の面の塗り分け</h1>
+  <p class="subtitle">正八面体の 8 つの面の関係をグラフに表し、そのグラフを使って、隣り合う面が同じ色にならないように塗り分けるには何色あればよいかを調べましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>立方体のときと同じように、多面体の面を頂点とし、2 つの面が立体の辺を共有して隣り合うことをグラフの辺で表します。すると、隣り合う面を違う色で塗ることは、グラフの辺で結ばれた 2 つの頂点を違う色で塗ることと同じになります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>立方体では、1 つの頂点に集まる 3 つの面がどの 2 つも隣り合うので、グラフに互いに結ばれた 3 つの頂点ができ、3 色が必要でした。正八面体ではどうなるかを、グラフを作って考えます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">面の関係をグラフに</button>
+    <button class="tab" id="tab2">色を塗り分ける</button>
+  </div>
+  <p id="mode-desc"></p>
+  <div class="slider-row">
+    <label for="phi-slider">立体を回す</label>
+    <input type="range" id="phi-slider" min="0" max="360" step="5" value="350">
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="btn-build">グラフに表す</button>
+    <button class="btn" id="btn-reset">やり直す</button>
+    <button class="btn primary" id="btn-paint">2 色で塗ってみる</button>
+    <button class="btn" id="btn-erase">色を消す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="tap-hint" id="tap-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="adj-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=400,SC=[160,212],SS=122,TILT=22*Math.PI/180;
+// octahedron vertices: top, bottom, +x, +z, -x, -z (y is up)
+const VX=[[0,1,0],[0,-1,0],[1,0,0],[0,0,1],[-1,0,0],[0,0,-1]];
+const FN=['A','B','C','D','E','F','G','H'];
+// A-D meet at the top vertex, E-H at the bottom; E is directly below A, and so on
+const FV={A:[0,2,3],B:[0,3,4],C:[0,4,5],D:[0,5,2],E:[1,2,3],F:[1,3,4],G:[1,4,5],H:[1,5,2]};
+const GE=[['A','B'],['B','C'],['C','D'],['D','A'],['A','E'],['B','F'],['C','G'],['D','H'],['E','F'],['F','G'],['G','H'],['H','E']];
+const SE=GE.map(([a,b])=>FV[a].filter(i=>FV[b].includes(i)));   // the solid's edge shared by faces a and b
+const GP={A:[345,88],B:[575,88],C:[575,318],D:[345,318],E:[410,153],F:[510,153],G:[510,253],H:[410,253]};
+const NB={}; FN.forEach(f=>{NB[f]=[];}); GE.forEach(([a,b])=>{NB[a].push(b);NB[b].push(a);}); FN.forEach(f=>NB[f].sort());
+const CN=['','赤','青','緑'], CC=['','var(--c-red)','var(--c-blue)','var(--c-green)'];
+const ang=(x,z)=>((Math.atan2(-x,z)*180/Math.PI)%360+360)%360;
+const PHF={},PHE=[];
+FN.forEach(f=>{const c=[0,1,2].map(k=>FV[f].reduce((s,i)=>s+VX[i][k],0));PHF[f]=ang(c[0],c[2]);});
+SE.forEach((p,e)=>{PHE[e]=ang(VX[p[0]][0]+VX[p[1]][0],VX[p[0]][2]+VX[p[1]][2]);});
+const STG=FN.map(f=>({t:'v',f})).concat(GE.map((g,e)=>({t:'e',e})));
+const VDUR=850,EDUR=750,PDUR=900,ROT=0.35,VDONE=0.8,EDONE=0.75,PAT=0.45;
+const PAINT=[['A',1],['B',2],['D',2],['E',2],['C',1],['F',1],['H',1],['G',2]];
+
+let mode=1,phi=350,k=0,anim=null,paint=null,spin=null,sel=null,raf=null;
+let col={}; FN.forEach(f=>{col[f]=0;});
+const cache={}, LB={};
+const f2=v=>v.toFixed(1);
+const ease=p=>p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+const cl=v=>Math.max(0,Math.min(1,v));
+function nm(f){return LB[f];}
+function cs(c){return '<span style="color:'+CC[c]+';font-weight:700">'+CN[c]+'</span>';}
+// each name keeps the comma after it on the same line
+function list(a){return a.map((f,i)=>'<span class="nw">'+nm(f)+(i<a.length-1?'、':'')+'</span>').join('');}
+function tl(a){return T(a.map(f=>'\\mathrm{'+f+'}').join(','));}
+
+function proj(v){
+  const r=phi*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+  const x=v[0]*c+v[2]*s,z=-v[0]*s+v[2]*c;
+  const y=v[1]*Math.cos(TILT)-z*Math.sin(TILT),zz=z*Math.cos(TILT)+v[1]*Math.sin(TILT);
+  return [SC[0]+SS*x,SC[1]-SS*y,zz];
+}
+// label spot inside a face that keeps clear of every drawn edge of the solid (front and dashed)
+function dseg(px,py,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy,t=L?cl(((px-a[0])*dx+(py-a[1])*dy)/L):0;return Math.hypot(px-a[0]-t*dx,py-a[1]-t*dy);}
+function labPos(f,P){
+  const q=FV[f].map(i=>P[i]),c=[0,1].map(j=>(q[0][j]+q[1][j]+q[2][j])/3),N=20;let best=[c[0],c[1],0],bs=-1e9;
+  for(let i=1;i<N;i++)for(let j=1;i+j<N;j++){const l=N-i-j,x=(i*q[0][0]+j*q[1][0]+l*q[2][0])/N,y=(i*q[0][1]+j*q[1][1]+l*q[2][1])/N;
+    let m=1e9;SE.forEach(p=>{m=Math.min(m,dseg(x,y,P[p[0]],P[p[1]]));});
+    const sc=Math.min(m,14)-0.15*Math.hypot(x-c[0],y-c[1]);if(sc>bs){bs=sc;best=[x,y,m];}}
+  return best;
+}
+function rotTo(a0,t,p){const d=((t-a0)%360+540)%360-180;return ((a0+d*ease(cl(p)))%360+360)%360;}
+function setPhi(v){phi=((v%360)+360)%360;const sl=document.getElementById('phi-slider');sl.value=Math.round(phi/5)*5;}
+function stageP(i){if(i<k) return 1;if(anim&&anim.i===i) return anim.p;return 0;}
+function vShown(f){return mode===2||stageP(FN.indexOf(f))>=VDONE;}
+function eShown(e){return mode===2||stageP(8+e)>=EDONE;}
+function conflicts(){return GE.map((g,e)=>e).filter(e=>col[GE[e][0]]&&col[GE[e][0]]===col[GE[e][1]]);}
+
+function kick(){if(!raf) raf=requestAnimationFrame(loop);}
+function loop(){
+  raf=null;const now=performance.now();
+  if(anim){const st=STG[anim.i],dur=st.t==='v'?VDUR:EDUR;anim.p=Math.min(1,(now-anim.t0)/dur);
+    setPhi(rotTo(anim.a0,st.t==='v'?PHF[st.f]:PHE[st.e],anim.p/ROT));
+    if(anim.p>=1){k=anim.i+1;if(k<STG.length) startStage(k,now);else anim=null;}}
+  if(paint){const [f,c]=PAINT[paint.i];paint.p=Math.min(1,(now-paint.t0)/PDUR);
+    setPhi(rotTo(paint.a0,PHF[f],paint.p/ROT));
+    if(paint.p>=PAT) col[f]=c;
+    if(paint.p>=1){paint.i++;if(paint.i<PAINT.length){paint.t0=now;paint.p=0;paint.a0=phi;}else paint=null;}}
+  if(spin){const q=Math.min(1,(now-spin.t0)/600);setPhi(rotTo(spin.a0,spin.t,q));if(q>=1) spin=null;}
+  draw();if(anim||paint||spin) kick();
+}
+function startStage(i,now){anim={i,t0:now,p:0,a0:phi};}
+function stopAnim(){
+  spin=null;
+  if(anim){const st=STG[anim.i];k=anim.i+(anim.p>=(st.t==='v'?VDONE:EDONE)?1:0);anim=null;}
+  if(paint){if(paint.p>=PAT) col[PAINT[paint.i][0]]=PAINT[paint.i][1];paint=null;}
+}
+
+function draw(){
+  const fl={};let s='';
+  const P=VX.map(proj);
+  const cz={},vis={};
+  FN.forEach(f=>{cz[f]=FV[f].reduce((a,i)=>a+P[i][2],0)/3*Math.sqrt(3);vis[f]=cz[f]>0.02;});
+  const st=anim?STG[anim.i]:null, pf=paint?PAINT[paint.i][0]:null;
+  const conf=mode===2?conflicts():[];
+  // face fills for this state
+  const fill={},fop={},Lf={};
+  FN.forEach(f=>{
+    if(mode===2&&col[f]){fill[f]=CC[col[f]];fop[f]=0.85;fl['c'+col[f]]=true;return;}
+    Lf[f]=84+12*cl(cz[f]);fill[f]='hsl(220,35%,'+Lf[f].toFixed(1)+'%)';fop[f]=1;
+  });
+  if(mode===1){
+    if(st&&st.t==='v'){fill[st.f]='var(--c-purple)';fop[st.f]=0.45;}
+    if(st&&st.t==='e'){GE[st.e].forEach(f=>{fill[f]='var(--c-purple)';fop[f]=0.3;});}
+    if(sel){fill[sel]='var(--c-purple)';fop[sel]=0.5;NB[sel].forEach(f=>{fill[f]='var(--c-orange)';fop[f]=0.45;});}
+  }
+  s+='<line x1="300" y1="44" x2="300" y2="384" stroke="#eee" stroke-width="1.5"/>';
+  s+='<text x="160" y="30" text-anchor="middle" font-size="14" fill="#888">正八面体</text>';
+  s+='<text x="460" y="30" text-anchor="middle" font-size="14" fill="#888">グラフ</text>';
+  // solid: front faces, hidden edges (dashed, seen through), front edges
+  const hiE=SE.map((p,e)=>!vis[GE[e][0]]&&!vis[GE[e][1]]);
+  const hotE=e=>(mode===1&&st&&st.t==='e'&&st.e===e)||conf.includes(e);
+  FN.forEach(f=>{if(!vis[f]) return;
+    if(fop[f]===1&&!(mode===2&&col[f])){fl.face=true;fl.lo=Math.min(fl.lo??Lf[f],Lf[f]);fl.hi=Math.max(fl.hi??Lf[f],Lf[f]);}
+    // legend items for highlighted faces follow the fills actually drawn (back faces are not drawn)
+    if(mode===1){if(st&&st.t==='v'&&st.f===f) fl.stF=true;if(st&&st.t==='e'&&GE[st.e].includes(f)) fl.stE=true;
+      if(sel===f) fl.selF=true;else if(sel&&NB[sel].includes(f)) fl.nbF=true;}
+    const pts=FV[f].map(i=>f2(P[i][0])+','+f2(P[i][1])).join(' ');
+    s+='<polygon points="'+pts+'" fill="#fff" stroke="none"/><polygon points="'+pts+'" fill="'+fill[f]+'" fill-opacity="'+fop[f]+'" stroke="none"/>';});
+  SE.forEach((p,e)=>{if(!hiE[e]) return;const a=P[p[0]],b=P[p[1]],h=hotE(e);fl.hidden=true;
+    s+='<line x1="'+f2(a[0])+'" y1="'+f2(a[1])+'" x2="'+f2(b[0])+'" y2="'+f2(b[1])+'" stroke="'+(h?'var(--c-purple)':'#aaa')+'" stroke-width="'+(h?3:1.5)+'" stroke-dasharray="5 4"/>';});
+  SE.forEach((p,e)=>{if(hiE[e]) return;const a=P[p[0]],b=P[p[1]],h=hotE(e);
+    s+='<line x1="'+f2(a[0])+'" y1="'+f2(a[1])+'" x2="'+f2(b[0])+'" y2="'+f2(b[1])+'" stroke="'+(h?'var(--c-purple)':'#333')+'" stroke-width="'+(h?5:2)+'" stroke-linecap="round"/>';});
+  // name every front face that leaves room for the letter clear of the edges
+  FN.forEach(f=>{if(!vis[f]) return;
+    if(mode===1&&st&&st.t==='v'&&st.f===f&&anim.p>ROT&&anim.p<VDONE) return;
+    const c=labPos(f,P);if(c[2]<10) return;
+    s+='<foreignObject x="'+f2(c[0]-13)+'" y="'+f2(c[1]-13)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:15px;text-align:center;line-height:26px;font-weight:700;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+nm(f)+'</div></foreignObject>';});
+  // graph edges
+  // each edge stops at the rim of its two vertex circles, clear of the letters
+  GE.forEach(([a,b],e)=>{const P0=GP[a],P1=GP[b],L=Math.hypot(P1[0]-P0[0],P1[1]-P0[1]),ux=(P1[0]-P0[0])/L*15,uy=(P1[1]-P0[1])/L*15;
+    const A=[P0[0]+ux,P0[1]+uy],B=[P1[0]-ux,P1[1]-uy];
+    if(eShown(e)){const c=conf.includes(e),o=mode===1&&sel&&(a===sel||b===sel);
+      if(c) fl.conf=true;else if(o) fl.selE=true;else fl.gedge=true;
+      s+='<line x1="'+f2(A[0])+'" y1="'+f2(A[1])+'" x2="'+f2(B[0])+'" y2="'+f2(B[1])+'" stroke="'+(c?'var(--c-purple)':o?'var(--c-orange)':'#555')+'" stroke-width="'+(c||o?5:2.5)+'"/>';}
+    else if(mode===1&&st&&st.t==='e'&&st.e===e&&anim.p>ROT){const t=ease(cl((anim.p-ROT)/(EDONE-ROT)));fl.grow=true;
+      s+='<line x1="'+f2(A[0])+'" y1="'+f2(A[1])+'" x2="'+f2(A[0]+(B[0]-A[0])*t)+'" y2="'+f2(A[1]+(B[1]-A[1])*t)+'" stroke="var(--c-purple)" stroke-width="5" stroke-linecap="round"/>';}
+  });
+  // graph vertices
+  FN.forEach(f=>{if(!vShown(f)) return;const p=GP[f],c=mode===2?col[f]:0;fl.vtx=true;
+    s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="15" fill="'+(c?CC[c]:'#fff')+'" stroke="'+(c?CC[c]:'#555')+'" stroke-width="2"/>';
+    const ring=(mode===1&&sel===f)?'var(--c-purple)':(mode===1&&sel&&NB[sel].includes(f))?'var(--c-orange)':(mode===2&&pf===f)?'var(--c-purple)':null;
+    if(ring){s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="21" fill="none" stroke="'+ring+'" stroke-width="3"/>';if(pf===f) fl.paintV=true;
+      if(mode===1&&sel===f) fl.selF=true;else if(mode===1&&sel) fl.nbF=true;}
+    s+='<foreignObject x="'+(p[0]-15)+'" y="'+(p[1]-15)+'" width="30" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:15px;text-align:center;line-height:30px;font-weight:700;color:'+(c?'#fff':'#333')+'">'+nm(f)+'</div></foreignObject>';});
+  // a face lifting off the solid and flying to its place in the graph
+  if(mode===1&&st&&st.t==='v'&&anim.p>ROT&&anim.p<VDONE){const c=labPos(st.f,P),g=GP[st.f],t=ease((anim.p-ROT)/(VDONE-ROT));
+    const x=c[0]+(g[0]-c[0])*t,y=c[1]+(g[1]-c[1])*t;fl.fly=true;
+    s+='<circle cx="'+f2(x)+'" cy="'+f2(y)+'" r="15" fill="#fff" stroke="var(--c-purple)" stroke-width="3"/>';
+    s+='<foreignObject x="'+f2(x-15)+'" y="'+f2(y-15)+'" width="30" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:15px;text-align:center;line-height:30px;font-weight:700">'+nm(st.f)+'</div></foreignObject>';}
+  document.getElementById('graph').innerHTML=s;
+  drawLegend(fl,st);syncButtons();drawInfo(conf,vis,st);
+}
+
+function drawLegend(fl,st){
+  const it=[];
+  // the faces are shaded by depth: the swatch runs from the darkest to the lightest face now drawn
+  if(fl.face){const lo=Math.round(fl.lo),hi=Math.round(fl.hi);
+    it.push('<b class="box" style="background:'+(lo===hi?'hsl(220,35%,'+lo+'%)':'linear-gradient(135deg,hsl(220,35%,'+lo+'%),hsl(220,35%,'+hi+'%))')+'"></b><span>正八面体の面（奥ほど濃い色）</span>');}
+  if(fl.hidden) it.push('<i class="dash"></i><span>裏側にかくれた立体の辺</span>');
+  if(fl.stF) it.push('<b class="box" style="background:var(--c-purple);opacity:.45"></b><span>頂点にしている面</span>');
+  if(fl.stE) it.push('<b class="box" style="background:var(--c-purple);opacity:.3"></b><span>隣り合う 2 つの面</span>');
+  if(mode===1&&st&&st.t==='e') it.push('<i style="background:var(--c-purple)"></i><span>2 つの面が共有する立体の辺と、結んでいるグラフの辺</span>');
+  if(fl.selF) it.push('<b class="box" style="background:var(--c-purple);opacity:.5"></b><span>選んだ面</span>');
+  if(fl.nbF) it.push('<b class="box" style="background:var(--c-orange);opacity:.45"></b><span>選んだ面と隣り合う面</span>');
+  [1,2,3].forEach(c=>{if(fl['c'+c]) it.push('<b class="box" style="background:'+CC[c]+'"></b><span>'+CN[c]+'で塗った面</span>');});
+  if(fl.vtx) it.push('<b class="dot"></b><span>グラフの頂点（面を表す）</span>');
+  if(fl.gedge) it.push('<i style="background:#555"></i><span>グラフの辺（隣り合う面の組）</span>');
+  if(fl.selE) it.push('<i style="background:var(--c-orange)"></i><span>選んだ頂点から出るグラフの辺</span>');
+  if(fl.conf) it.push('<i style="background:var(--c-purple)"></i><span>同じ色で隣り合う組（立体の辺とグラフの辺）</span>');
+  if(fl.paintV) it.push('<b class="ring" style="border-color:var(--c-purple)"></b><span>いま塗っている面の頂点</span>');
+  const h=it.map(x=>'<span>'+x+'</span>').join('');
+  if(cache.lg!==h){cache.lg=h;document.getElementById('legend').innerHTML=h;}
+}
+
+function syncButtons(){
+  const b=document.getElementById('btn-build');b.disabled=!!anim;
+  document.getElementById('btn-reset').disabled=!anim&&k===0&&!sel;
+  document.getElementById('btn-paint').disabled=!!paint;
+  document.getElementById('btn-erase').disabled=!paint&&FN.every(f=>!col[f]);
+}
+
+function drawInfo(conf,vis,st){
+  let lc='',tb='<tr><th class="rowhead">面</th>'+FN.map(f=>'<th>'+nm(f)+'</th>').join('')+'</tr>';
+  if(mode===1){
+    const nv=FN.filter(f=>vShown(f)).length,ne=GE.filter((g,e)=>eShown(e)).length;
+    if(sel){lc='<div>面 '+nm(sel)+' と隣り合う面は '+list(NB[sel])+' の 3 つです。</div>';
+      const hid=NB[sel].filter(f=>!vis[f]);
+      if(hid.length) lc+='<div>そのうち '+list(hid)+' は裏側にあります。立体を回すと見えます。</div>';
+      if(k<STG.length) lc+='<div>グラフには、できあがった辺だけをかいています。</div>';}
+    else if(st&&st.t==='v') lc='<div>面 '+nm(st.f)+' を、グラフの頂点 '+nm(st.f)+' にします。</div>';
+    else if(st&&st.t==='e'){const [a,b]=GE[st.e];
+      lc='<div>面 '+nm(a)+' と面 '+nm(b)+' は立体の辺を 1 本共有して隣り合うので、頂点 '+nm(a)+' と '+nm(b)+' をグラフの辺で結びます。</div>';}
+    else if(k===0) lc='<div>「グラフに表す」をタップすると、面を 1 つずつ頂点にしてから、隣り合う面の組をグラフの辺で結んでいきます。</div>';
+    else if(k<STG.length) lc='<div>途中で止めました。「グラフに表す」でもう一度始めから作れます。</div>';
+    if(!sel&&k===STG.length&&!anim){lc='<div>頂点 8 個、辺 12 本のグラフができました。</div><div>どの面も 3 つの面と隣り合うので、どの頂点からも 3 本の辺が出ています。</div><div>'+T('\\text{辺の本数}=\\dfrac{8\\times 3}{2}=12')+'</div>';}
+    else lc+='<div>グラフの頂点 '+nv+' 個（全部で 8 個）、グラフの辺 '+ne+' 本（全部で 12 本）</div>';
+    tb+='<tr><td class="rowhead">隣り合う面</td>'+FN.map(f=>'<td'+(sel===f?' class="mark"':'')+'>'+tl(NB[f])+'</td>').join('')+'</tr>';
+  }else{
+    const n=FN.filter(f=>col[f]).length,used=[1,2,3].filter(c=>FN.some(f=>col[f]===c));
+    if(paint){const [f,c]=PAINT[paint.i],done=NB[f].filter(g=>col[g]&&g!==f);
+      lc='<div>'+(paint.i===0?'まず、面 '+nm(f)+' を'+cs(c)+'で塗ります。':'面 '+nm(f)+' と隣り合う面のうち、塗ってある面は '+done.map((g,i)=>'<span class="nw">'+nm(g)+'（'+cs(col[g])+'）'+(i<done.length-1?'、':'')+'</span>').join('')+'です。')+'</div>';
+      if(paint.i>0) lc+='<div>'+(paint.p>=PAT?'そこで、面 '+nm(f)+' は'+cs(c)+'で塗りました。':'それとちがう色で塗ります。')+'</div>';}
+    else if(n===0) lc='<div>面か頂点をタップして色を塗るか、「2 色で塗ってみる」をタップしましょう。</div>';
+    lc+='<div>塗った面 '+n+' 個（全部で 8 個）、使った色 '+used.length+' 色</div>';
+    if(conf.length) lc+='<div>同じ色で隣り合う組: '+conf.map((e,i)=>{const q=GE[e].slice().sort().map(nm);return q[0]+' と <span class="nw">'+q[1]+(i<conf.length-1?'、':'')+'</span>';}).join('')+'</div>';
+    else if(n===8&&!paint) lc+='<div>どの隣り合う面も違う色です。'+used.length+' 色で塗り分けられました。</div>'+(used.length===2?'<div>隣り合う面があるので 1 色では塗り分けられず、2 色が最低です。</div>':'<div>色を減らせないか、「2 色で塗ってみる」で確かめましょう。</div>');
+    tb+='<tr><td class="rowhead">色</td>'+FN.map(f=>'<td>'+(col[f]?cs(col[f]):'まだ')+'</td>').join('')+'</tr>';
+    tb+='<tr><td class="rowhead">同じ色の隣</td>'+FN.map(f=>{const b=NB[f].filter(g=>col[f]&&col[g]===col[f]);return '<td'+(b.length?' class="mark"':'')+'>'+(b.length?tl(b):(col[f]?'なし':''))+'</td>';}).join('')+'</tr>';
+  }
+  if(cache.lc!==lc){cache.lc=lc;document.getElementById('live-calc').innerHTML=lc;}
+  if(cache.tb!==tb){cache.tb=tb;document.getElementById('adj-table').innerHTML=tb;}
+}
+
+function tapAt(cx,cy){
+  const svg=document.getElementById('graph'),r=svg.getBoundingClientRect();
+  const x=(cx-r.left)/r.width*W,y=(cy-r.top)/r.height*H;
+  if(x<0||x>W||y<0||y>H) return;
+  stopAnim();
+  let hit=null,fromG=false;
+  FN.forEach(f=>{if(vShown(f)&&Math.hypot(x-GP[f][0],y-GP[f][1])<24){hit=f;fromG=true;}});
+  if(!hit){const P=VX.map(proj);
+    FN.forEach(f=>{const q=FV[f].map(i=>P[i]),z=q.reduce((a,p)=>a+p[2],0);if(z<=0.06) return;
+      const sg=[0,1,2].map(j=>{const a=q[j],b=q[(j+1)%3];return (b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0]);});
+      if(sg.every(v=>v>=0)||sg.every(v=>v<=0)) hit=f;});}
+  if(mode===1) sel=(hit&&sel!==hit)?hit:null;
+  else if(hit) col[hit]=(col[hit]+1)%4;
+  // a face picked in the graph that is hard to see on the solid: turn the solid toward it
+  if(fromG&&(mode===2||sel===hit)){const q=proj(FV[hit].reduce((a,i)=>a.map((v,j)=>v+VX[i][j]/3),[0,0,0]));
+    if(q[2]*Math.sqrt(3)<0.3){spin={a0:phi,t:PHF[hit],t0:performance.now()};kick();}}
+  draw();
+}
+
+function initWalkthrough(){
+  const N=f=>'\\mathrm{'+f+'}';
+  const steps=[
+    {label:'Step 1: 面に名前をつける',formula:'\\begin{aligned}&\\text{上の頂点のまわりの面を順に }'+N('A')+','+N('B')+','+N('C')+','+N('D')+'\\text{、}\\\\ &\\text{その真下の面を }'+N('E')+','+N('F')+','+N('G')+','+N('H')+'\\text{ とする}\\end{aligned}'},
+    {label:'Step 2: それぞれの面と隣り合う面を調べる',formula:'\\begin{aligned}&'+FN.slice(0,4).map(f=>N(f)+':'+NB[f].map(N).join(',')).join('\\qquad ')+'\\\\ &'+FN.slice(4).map(f=>N(f)+':'+NB[f].map(N).join(',')).join('\\qquad ')+'\\end{aligned}'},
+    {label:'Step 3: (1) 面を頂点、隣り合う面の組を辺としてグラフに表す',formula:'\\begin{aligned}&\\text{頂点 }8\\text{ 個},\\qquad \\text{辺 }\\dfrac{8\\times 3}{2}=12\\text{ 本}\\\\ &\\text{外側の四角形 }\\mathrm{ABCD}\\text{ と内側の四角形 }\\mathrm{EFGH}\\text{ の対応する頂点を結ぶ形}\\end{aligned}'},
+    {label:'Step 4: (2) 1 色では足りない',formula:'\\text{辺で結ばれた頂点（例えば }'+N('A')+'\\text{ と }'+N('B')+'\\text{）があるので、少なくとも }2\\text{ 色必要}'},
+    {label:'Step 5: 頂点 $A$ を赤で塗る',formula:N('A')+'\\text{ と辺で結ばれた }'+N('B')+','+N('D')+','+N('E')+'\\text{ は赤以外なので、青で塗る}'},
+    {label:'Step 6: 青の頂点と結ばれた頂点',formula:'\\begin{aligned}&'+N('C')+'\\text{ は青の }'+N('B')+','+N('D')+'\\text{ と、}'+N('F')+'\\text{ は青の }'+N('B')+','+N('E')+'\\text{ と、}'+N('H')+'\\text{ は青の }'+N('D')+','+N('E')+'\\text{ と結ばれている}\\\\ &\\text{ので、赤で塗る（}'+N('G')+'\\text{ はまだ塗っていない）}\\end{aligned}'},
+    {label:'Step 7: 残りの頂点 $G$',formula:N('G')+'\\text{ は赤の }'+N('C')+','+N('F')+','+N('H')+'\\text{ と結ばれているので、青で塗る}'},
+    {label:'Step 8: すべての辺の両端が違う色になっている',formula:'\\begin{aligned}&\\text{赤: }'+['A','C','F','H'].map(N).join(',')+',\\qquad \\text{青: }'+['B','D','E','G'].map(N).join(',')+'\\\\ &\\text{よって、最低 }2\\text{ 色で塗り分けられる}\\end{aligned}'}
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'),cn=document.getElementById('counter');
+  const pv=document.getElementById('prev'),nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label.replace(/\$([A-H])\$/g,(m,f)=>nm(f))+'</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html;cn.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0;nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{if(c>0){c--;render();}});
+  nx.addEventListener('click',()=>{if(c<steps.length-1){c++;render();}});
+  render();
+}
+
+function applyMode(){
+  stopAnim();sel=null;
+  document.getElementById('tab1').classList.toggle('active',mode===1);
+  document.getElementById('tab2').classList.toggle('active',mode===2);
+  ['btn-build','btn-reset'].forEach(id=>{document.getElementById(id).style.display=mode===1?'':'none';});
+  ['btn-paint','btn-erase'].forEach(id=>{document.getElementById(id).style.display=mode===2?'':'none';});
+  document.getElementById('mode-desc').innerHTML=mode===1
+    ?'「グラフに表す」をタップすると、立体を回しながら、面を 1 つずつグラフの頂点にし、続いて立体の辺を共有する 2 つの面の組をグラフの辺で結んでいきます。面か頂点をタップすると、その面と隣り合う面が分かります。'
+    :'面かグラフの頂点をタップするたびに、色が赤、青、緑、塗っていない状態の順に変わります。「2 色で塗ってみる」では、面 '+nm('A')+' から順に、隣り合う面と違う色を選んで塗ります。裏側の面は、スライダーで立体を回すと見えます。';
+  document.getElementById('tap-hint').innerHTML=mode===1
+    ?'面かグラフの頂点をタップして選びます。もう一度タップすると選ぶのをやめます。'
+    :'面かグラフの頂点をタップすると、色が変わります。';
+  document.getElementById('note-box').innerHTML=mode===1
+    ?'グラフの辺の本数 12 は、正八面体の辺の本数と同じです。立体の辺 1 本ごとに、それを共有して隣り合う面の組が 1 つずつあるからです。'
+    :'このグラフの頂点は、'+list(['A','C','F','H'])+' の組と '+list(['B','D','E','G'])+' の組に分けられ、同じ組の頂点どうしは辺で結ばれていません。だから 2 色で塗り分けられます。立体では、正八面体の 1 つの頂点のまわりの 4 つの面が、赤と青で交互に並びます。';
+  draw();
+}
+
+function setupControls(){
+  document.getElementById('tab1').addEventListener('click',()=>{mode=1;applyMode();});
+  document.getElementById('tab2').addEventListener('click',()=>{mode=2;applyMode();});
+  const sl=document.getElementById('phi-slider');
+  sl.addEventListener('input',()=>{const v=parseFloat(sl.value);stopAnim();setPhi(v);draw();});
+  document.getElementById('btn-build').addEventListener('click',()=>{stopAnim();sel=null;k=0;startStage(0,performance.now());kick();draw();});
+  document.getElementById('btn-reset').addEventListener('click',()=>{stopAnim();sel=null;k=0;draw();});
+  document.getElementById('btn-paint').addEventListener('click',()=>{stopAnim();FN.forEach(f=>{col[f]=0;});paint={i:0,t0:performance.now(),p:0,a0:phi};kick();draw();});
+  document.getElementById('btn-erase').addEventListener('click',()=>{stopAnim();FN.forEach(f=>{col[f]=0;});draw();});
+  const wrap=document.getElementById('svg-wrap');
+  // a tap arrives as one click (a finger that scrolled the page sends none)
+  wrap.addEventListener('click',e=>{tapAt(e.clientX,e.clientY);});
+}
+
+function init(){
+  FN.forEach(f=>{LB[f]=T('\\mathrm{'+f+'}');});
+  tex('\\begin{gathered}\\text{面} \\;\\to\\; \\text{グラフの頂点},\\qquad \\text{隣り合う }2\\text{ つの面} \\;\\to\\; \\text{グラフの辺}\\\\ \\text{隣り合うどの }2\\text{ つの面も違う色} \\iff \\text{辺で結ばれたどの }2\\text{ つの頂点も違う色}\\end{gathered}',document.getElementById('f-rule'),true);
+  tex('\\begin{gathered}\\text{正八面体（下の「動かして確かめよう」の図の多面体）について、}\\\\ \\text{次の問に答えよ。}\\\\ (1)\\ \\text{多面体の面を頂点、面が隣り合うことを辺として、}\\\\ \\text{各面の関係をグラフに表せ。}\\\\ (2)\\ \\text{多面体の各面を、隣り合う面が同じ色にならないように塗り分けるには}\\\\ \\text{最低で何色必要か。(1) のグラフを利用して考えよ。}\\end{gathered}',document.getElementById('f-problem'),true);
+  tex('\\begin{gathered}(1)\\ \\text{頂点 }\\mathrm{A},\\mathrm{B},\\cdots,\\mathrm{H}\\ (8\\text{ 個})\\text{、辺 }12\\text{ 本で、次の組を結んだグラフ}\\\\ \\mathrm{AB},\\ \\mathrm{BC},\\ \\mathrm{CD},\\ \\mathrm{DA},\\ \\mathrm{EF},\\ \\mathrm{FG},\\ \\mathrm{GH},\\ \\mathrm{HE},\\ \\mathrm{AE},\\ \\mathrm{BF},\\ \\mathrm{CG},\\ \\mathrm{DH}\\\\ (2)\\ 2\\text{ 色}\\quad (\\text{例えば }\\mathrm{A},\\mathrm{C},\\mathrm{F},\\mathrm{H}\\text{ を赤、}\\mathrm{B},\\mathrm{D},\\mathrm{E},\\mathrm{G}\\text{ を青})\\end{gathered}',document.getElementById('result-box'),true);
+  initWalkthrough();
+  setupControls();
+  setPhi(350);
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

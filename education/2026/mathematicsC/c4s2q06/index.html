@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>不良品の理由のパレート図</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents; keep hit-testing on the wrapper */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; overflow-y: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table tr.cur-s td { background: #f1edff; } .compare-table tr.cur-c td { background: #fff4e6; } .compare-table tr.major td { background: #e6efff; font-weight: 600; }
+  .formula-box .compare-table { margin: .5rem auto; } .prob { text-align: left; margin: .25rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { height: 2px; background: repeating-linear-gradient(90deg, var(--c-red) 0 5px, transparent 5px 9px); }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ring { background: none; border: 2.5px solid var(--c-red); border-radius: 50%; width: 14px; height: 14px; }
+  .legend > span > b.ghost { background: rgba(230,126,34,.18); border: 1.5px dashed var(--c-orange); }
+  .nw { white-space: nowrap; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>不良品の理由のパレート図</h1>
+  <p class="subtitle">不良の理由ごとの件数を多い順に並べて棒グラフにし、累積相対度数の折れ線を重ねてパレート図を作り、上位 <span class="nw">70 %</span> を占める主要な理由を読み取りましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>「欠け」「汚れ」のように、数値に表すことが難しい、分類や状態を表すデータを<strong>質的データ</strong>といいます。対して、件数のように数値で表すことができるデータを<strong>量的データ</strong>といいます。適したグラフを考えるときは、データが質的データか量的データかにも注目します。</p>
+  <p>項目を度数の大きい順に並べ替え、各項目の棒グラフと累積相対度数折れ線を組み合わせたグラフを<strong>パレート図</strong>といいます。累積度数と累積相対度数は次のように求めます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>パレート図を使うと、「全体に対して占める割合が大きい項目は何か」や「主要な項目に度数がどの程度集中しているか」が読み取りやすくなります。「その他」はいくつかの項目をまとめたものなので、件数によらず最後に置きます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">パレート図をかく</button>
+    <button class="tab" id="tab2">上位の割合を読み取る</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="row-n">
+    <label>並べた理由の数</label>
+    <input type="range" id="n-slider" min="0" max="11" step="1" value="0">
+    <span class="slider-val" id="n-value">0</span>
+  </div>
+  <div class="slider-row" id="row-k">
+    <label>点を打った理由の数</label>
+    <input type="range" id="k-slider" min="0" max="11" step="1" value="0">
+    <span class="slider-val" id="k-value">0</span>
+  </div>
+  <div class="slider-row" id="row-p">
+    <label>読み取る割合（%）</label>
+    <input type="range" id="p-slider" min="10" max="100" step="5" value="70">
+    <span class="slider-val" id="p-value">70</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-sort">多い順に並べる</button>
+    <button class="btn" id="anim-cum">累積の点を打つ</button>
+    <button class="btn primary" id="anim-read">線をたどって読む</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 404" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="sort-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+const $=id=>document.getElementById(id);
+
+const ORIG=[['欠け',87],['ゆがみ',42],['汚れ',124],['へこみ',11],['色落ち',49],['さび',30],
+  ['染み',74],['傷',165],['異物混入',8],['強度不足',12],['その他',37]];
+const TOTAL=639, NI=11, OTHER=10;
+// descending order of counts, with "other" placed last
+const ORDER=ORIG.map((d,i)=>i).filter(i=>i!==OTHER).sort((a,b)=>ORIG[b][1]-ORIG[a][1]).concat([OTHER]);
+const NAME=ORDER.map(i=>ORIG[i][0]), CNT=ORDER.map(i=>ORIG[i][1]);
+const POS=[]; ORDER.forEach((i,j)=>{ POS[i]=j; });
+const CUM=[]; CNT.reduce((s,c,j)=>(CUM[j]=s+c),0);
+
+const W=600,H=404,mL=48,mR=48,PW=W-mL-mR,TT=84,TH=290,DX=PW/NI,BW=DX*0.78,SORT_MS=600,CUM_MS=850,RDUR=3200;
+function py(v){ return TT+TH-v/TOTAL*TH; }
+function X(k){ return mL+k*DX; }
+function cx(k){ return X(k)+DX/2; }
+function cl(x){ return Math.max(0,Math.min(1,x)); }
+function ease(x){ x=cl(x); return x<0.5?2*x*x:1-Math.pow(-2*x+2,2)/2; }
+function f2(v){ return v.toFixed(2); }
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12; let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// cumulative relative frequency: 639 = 9 x 71, so only the full total divides exactly
+function rel(j){ return CUM[j]===TOTAL ? '= 1' : '\\fallingdotseq '+apx(CUM[j]/TOTAL); }
+function relLine(j){ return T(CUM[j]+' \\div '+TOTAL+' '+rel(j)); }
+function pct(j){ if(CUM[j]===TOTAL) return '100'; const v=CUM[j]/TOTAL*100; let d=1, t=v.toFixed(d); while(/0$/.test(t) && d<4){ d++; t=v.toFixed(d); } return t; }
+function nw(h){ return '<span class="nw">'+h+'</span>'; }
+// first item whose cumulative count reaches p % of the total (integer comparison)
+function kOf(p){ for(let j=0;j<NI;j++) if(CUM[j]*100>=TOTAL*p) return j; return NI-1; }
+
+let mode=1, q=0, qTo=11, qAnim=null, qLast=0, pVal=70, rVal=0, rAnim=null, legKey=null, calcKey=null, tblKey=null;
+
+function init(){
+  tex('\\begin{aligned}&\\text{累積度数} = \\text{1 番目からその項目までの度数の和}\\\\[12pt] &\\text{累積相対度数} = \\dfrac{\\text{累積度数}}{\\text{度数の合計}}\\end{aligned}', $('f-rule'), true);
+  const row=(a,b,c)=>'<tr><th class="rowhead">理由</th>'+a.map(d=>'<td>'+d[0]+'</td>').join('')+b+'</tr><tr><th class="rowhead">件数</th>'+a.map(d=>'<td>'+d[1]+'</td>').join('')+c+'</tr>';
+  $('f-problem').innerHTML='<p class="prob">次の表は、ある製品の不良品における不良の理由と、その発生件数についてのデータである。次の問に答えよ。</p>'+
+    '<div class="table-wrap"><table class="compare-table">'+row(ORIG.slice(0,6),'','')+'</table></div>'+
+    '<div class="table-wrap"><table class="compare-table">'+row(ORIG.slice(6),'<td class="rowhead">合計</td>','<td class="rowhead">'+TOTAL+'</td>')+'</table></div>'+
+    '<p class="prob">(1) 上の表のデータをパレート図に表せ。</p>'+
+    '<p class="prob">(2) (1) で作成したパレート図を用いて、不良品において上位 '+nw('70 %')+' を占める主要な理由が何であるか答えよ。</p>';
+  const half=(a,b)=>{ let r1='<tr><th class="rowhead">理由</th>', r2='<tr><th class="rowhead">件数</th>', r3='<tr><th class="rowhead">累積相対度数</th>';
+    for(let j=a;j<b;j++){ r1+='<td>'+NAME[j]+'</td>'; r2+='<td>'+CNT[j]+'</td>'; r3+='<td>'+T(rel(j))+'</td>'; }
+    return '<div class="table-wrap"><table class="compare-table">'+r1+'</tr>'+r2+'</tr>'+r3+'</tr></table></div>'; };
+  $('result-box').innerHTML='<p class="prob">(1) 件数の多い順（「その他」は最後）に、左の目盛り（件数、0 から 639）で棒をかきます。右の目盛り（<span class="nw">0 %</span> から <span class="nw">100 %）</span>で、各棒の中央の真上に累積相対度数の点を打ち、左から順に折れ線で結びます。</p>'+
+    half(0,6)+half(6,NI)+
+    '<p class="prob">(2) 累積相対度数が初めて 0.7 以上になるのは 4 番目の「染み」まで（'+nw(T('639 \\times 0.7 = 447.3')+'、')+nw(T('376 < 447.3 < 450')+'）')+'なので、上位 '+nw('70 %')+' を占める主要な理由は</p>'+
+    '<div>'+T('\\text{傷、汚れ、欠け、染み}')+'</div>';
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const r=j=>CUM[j]+' \\div 639 '+rel(j);
+  const steps=[
+    { label:'Step 1: データの種類を確かめる',
+      formula:'\\begin{aligned}&\\text{不良の理由：分類を表す質的データ（大小の順がない）}\\\\ &\\text{件数：数値で表す量的データ}\\\\ &\\text{理由の順は、件数の多い順に並べかえてよい}\\end{aligned}' },
+    { label:'Step 2: 件数の多い順に並べる（「その他」は最後に置く）',
+      formula:'\\begin{aligned}&\\text{傷 }165,\\ \\text{汚れ }124,\\ \\text{欠け }87,\\ \\text{染み }74,\\ \\text{色落ち }49,\\ \\text{ゆがみ }42,\\\\ &\\text{さび }30,\\ \\text{強度不足 }12,\\ \\text{へこみ }11,\\ \\text{異物混入 }8,\\ \\text{その他 }37\\end{aligned}' },
+    { label:'Step 3: 上から順に件数を足して累積度数を求める',
+      formula:'\\begin{aligned}&165,\\quad 165+124=289,\\quad 289+87=376,\\quad 376+74=450,\\\\ &450+49=499,\\quad 499+42=541,\\quad 541+30=571,\\quad 571+12=583,\\\\ &583+11=594,\\quad 594+8=602,\\quad 602+37=639 \\ \\text{（合計と一致）}\\end{aligned}' },
+    { label:'Step 4: 累積度数を合計の 639 で割って累積相対度数を求める',
+      formula:'\\begin{aligned}&'+[0,1,2,3].map(r).join(',\\quad ')+',\\\\ &'+[4,5,6,7].map(r).join(',\\quad ')+',\\\\ &'+[8,9,10].map(r).join(',\\quad ')+'\\end{aligned}' },
+    { label:'Step 5: 左の目盛りに件数をとり、並べた順に左から棒をかく',
+      formula:'\\text{左の目盛りは 0 から合計の 639 まで。棒の高さ = その理由の件数}' },
+    { label:'Step 6: 右の目盛りに累積相対度数をとり、折れ線をかく',
+      formula:'\\begin{aligned}&\\text{右の目盛りは 0 \\% から 100 \\%（639 件の高さを 100 \\% にそろえる）}\\\\ &\\text{各棒の中央の真上に累積相対度数の点を打ち、左から順に結ぶ}\\end{aligned}' },
+    { label:'Step 7: (2) 右の目盛りの <span class="nw">70 %</span> から横に線を引き、折れ線と交わるところを読む',
+      formula:'\\begin{aligned}&\\text{欠けの点（約 58.8 \\%）と染みの点（約 70.4 \\%）の間で交わる}\\\\ &\\text{初めて 70 \\% 以上になる点は、4 番目の染みの点}\\end{aligned}' },
+    { label:'Step 8: 件数で確かめる',
+      formula:'\\begin{aligned}&639 \\times 0.7 = 447.3\\\\ &\\text{欠けまで：} 376 < 447.3,\\qquad \\text{染みまで：} 450 > 447.3\\end{aligned}' },
+    { label:'Step 9: 主要な理由をまとめる',
+      formula:'\\text{上位 70 \\% を占める主要な理由：傷、汚れ、欠け、染み}' }
+  ];
+  let c=0;
+  const box=$('walkthrough'), cnt=$('counter'), pv=$('prev'), nx=$('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html; box.scrollTop=box.scrollHeight;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  // fix the box at the height of all steps stacked (capped at 400px so Step 1 leaves little blank; the box scrolls to the current step) so the buttons below do not move
+  function fixHeight(){ const keep=c; let mx=0; box.style.minHeight=box.style.maxHeight='';
+    for(c=0;c<steps.length;c++){ render(); mx=Math.max(mx,box.offsetHeight); }
+    c=keep; box.style.minHeight=box.style.maxHeight=Math.min(mx,Math.max(320,Math.min(400,window.innerHeight-220)))+'px'; render(); }
+  fixHeight(); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fixHeight); let rw=window.innerWidth; window.addEventListener('resize',()=>{ if(window.innerWidth!==rw){ rw=window.innerWidth; fixHeight(); } });
+}
+
+function st(){
+  const qq=mode===2?22:q, sq=Math.min(qq,11), cq=Math.max(0,qq-11);
+  const nDone=Math.floor(sq+1e-9), kDone=Math.floor(cq+1e-9);
+  const sPh=sq<11?sq-nDone:0, cPh=cq<11?cq-kDone:0;
+  const K=kOf(pVal), r=mode===2?rVal:0;
+  return { nDone, kDone, sPh, cPh, sMov:sPh>1e-9, cMov:cPh>1e-9, K, r,
+    a:cl(r/0.35), b:cl((r-0.35)/0.15), c:cl((r-0.55)/0.25), d:cl((r-0.8)/0.2) };
+}
+function grow(S,j){ return j<S.nDone ? 1 : (j===S.nDone && S.sMov ? ease((S.sPh-0.3)/0.7) : 0); }
+
+function draw(){
+  const S=st(), HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  let s='';
+  // the reasons in the order of the table
+  for(let i=0;i<NI;i++){
+    const j=POS[i], x=14+i*52;
+    let fill='#fff', stroke='#d4dbeb', sw=1, tc='#333';
+    if(mode===1){
+      if(j<S.nDone){ fill='#f4f4f4'; tc='#bbb'; }
+      else if(j===S.nDone && S.sMov){ fill='#f1edff'; stroke='var(--c-purple)'; sw=2.5; }
+    } else if(S.d>0 && j<=S.K){ fill='#e6efff'; stroke='var(--c-blue)'; sw=2; }
+    s+='<rect x="'+x+'" y="6" width="50" height="40" rx="6" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>';
+    s+='<text x="'+(x+25)+'" y="22" text-anchor="middle" font-size="10.5" fill="'+tc+'">'+ORIG[i][0]+'</text>';
+    s+='<text x="'+(x+25)+'" y="39" text-anchor="middle" font-size="11" font-weight="600" fill="'+tc+'">'+ORIG[i][1]+' 件</text>';
+  }
+  s+='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff"/>';
+  for(let p=10;p<=100;p+=10) s+='<line x1="'+mL+'" y1="'+f2(py(TOTAL*p/100))+'" x2="'+(mL+PW)+'" y2="'+f2(py(TOTAL*p/100))+'" stroke="#eee"/>';
+  // bars
+  const gs=[];
+  for(let j=0;j<NI;j++){
+    const g=mode===2?1:grow(S,j); gs.push(g);
+    if(g<=0) continue;
+    const cur=mode===1 && j===S.nDone && S.sMov;
+    const op=mode===2 && j>S.K ? 0.7-0.5*S.d : 0.7;
+    const yt=py(CNT[j]*g);
+    s+='<rect x="'+f2(cx(j)-BW/2)+'" y="'+f2(yt)+'" width="'+f2(BW)+'" height="'+f2(py(0)-yt)+'" fill="'+(cur?'var(--c-purple)':'var(--c-blue)')+
+       '" fill-opacity="'+(cur?0.35:op).toFixed(3)+'"'+(cur?' stroke="var(--c-purple)" stroke-width="2"':'')+'/>';
+  }
+  if(mode===1 && S.sMov){ // leave the card sideways first so the curve clears the unit labels above the axes
+    const i=ORDER[S.nDone], x0=14+i*52+25, x1=cx(S.nDone), y1=py(CNT[S.nDone])-16, D=Math.sign(x1-x0)*Math.max(80,Math.abs(x1-x0)*0.6);
+    s+='<path d="M '+x0+' 47 C '+f2(x0+D)+' 47 '+f2(x1)+' '+(TT+10)+' '+f2(x1)+' '+f2(y1)+'" fill="none" stroke="var(--c-purple)" stroke-width="1.8" stroke-dasharray="5 4" opacity="'+cl(S.sPh/0.25).toFixed(3)+'"/>';
+  }
+  // bar lifted onto the previous cumulative height; the point goes above its center
+  let lp=0;
+  if(mode===1 && S.cMov){
+    const k=S.kDone, prev=k>0?CUM[k-1]:0, y0=prev*ease(S.cPh/0.55);
+    s+='<rect x="'+f2(cx(k)-BW/2)+'" y="'+f2(py(y0+CNT[k]))+'" width="'+f2(BW)+'" height="'+f2(py(y0)-py(y0+CNT[k]))+'" fill="var(--c-orange)" fill-opacity="0.18" stroke="var(--c-orange)" stroke-width="1.5" stroke-dasharray="4 3"/>';
+    lp=cl((S.cPh-0.6)/0.4);
+  }
+  // cumulative relative frequency polyline
+  const nPts=mode===2?NI:S.kDone;
+  if(nPts>0 || lp>0){
+    const pa=[], k=S.kDone; let dots='';
+    const pt=(x,y,r)=>{ pa.push(f2(x)+','+f2(y)); dots+='<circle cx="'+f2(x)+'" cy="'+f2(y)+'" r="'+r+'" fill="var(--c-orange)" stroke="#fff" stroke-width="1.5"/>'; };
+    for(let j=0;j<nPts;j++) pt(cx(j),py(CUM[j]),4);
+    if(lp>0) k===0 ? pt(cx(0),py(CUM[0]),(1.5+2.5*lp).toFixed(2)) : pt(cx(k-1)+DX*lp,py(CUM[k-1]+CNT[k]*lp),lp>=1?4:3);
+    if(pa.length>1) s+='<polyline points="'+pa.join(' ')+'" fill="none" stroke="var(--c-orange)" stroke-width="2.5"/>';
+    s+=dots;
+  }
+  // reading the given percentage (tab 2)
+  const K=S.K, P=TOTAL*pVal/100, yP=py(P), xR=mL+PW;
+  const xc=K>0 ? cx(K-1)+DX*(P-CUM[K-1])/CNT[K] : cx(0), xk=cx(K), yk=py(CUM[K]), yStop=Math.max(yk,py(CNT[K])-18);
+  if(S.r>0){
+    s+='<line x1="'+xR+'" y1="'+f2(yP)+'" x2="'+f2(xR-(xR-xc)*S.a)+'" y2="'+f2(yP)+'" stroke="var(--c-red)" stroke-width="2" stroke-dasharray="6 4"/>';
+    if(S.c>0 && yStop>yk) s+='<line x1="'+f2(xk)+'" y1="'+f2(yk)+'" x2="'+f2(xk)+'" y2="'+f2(yk+(yStop-yk)*S.c)+'" stroke="var(--c-red)" stroke-width="2" stroke-dasharray="6 4"/>';
+    if(S.b>=1){
+      s+='<circle cx="'+f2(xk)+'" cy="'+f2(yk)+'" r="9" fill="none" stroke="var(--c-red)" stroke-width="2.5"/>';
+      s+='<circle cx="'+f2(xk)+'" cy="'+f2(yk)+'" r="9" fill="none" stroke="var(--c-red)" stroke-width="2" opacity="0.5"><animate attributeName="r" values="9;13;9" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+    } else if(S.a>=1){
+      const e=ease(S.b);
+      s+='<circle cx="'+f2(xc+(xk-xc)*e)+'" cy="'+f2(yP+(yk-yP)*e)+'" r="5" fill="var(--c-red)" stroke="#fff" stroke-width="1.5"/>';
+    }
+  }
+  s+='<path d="M '+mL+' '+TT+' V '+(TT+TH)+' H '+xR+' V '+TT+'" fill="none" stroke="#999" stroke-width="1.5"/>';
+  for(let v=0;v<=600;v+=100) s+='<text x="'+(mL-6)+'" y="'+f2(py(v)+4)+'" text-anchor="end" font-size="10.5" fill="#888"'+HALO+'>'+v+'</text>';
+  s+='<text x="'+(mL-6)+'" y="'+f2(py(TOTAL)+4)+'" text-anchor="end" font-size="10.5" font-weight="700" fill="#666"'+HALO+'>'+TOTAL+'</text>';
+  const hot=mode===2 && S.r>0;
+  for(let p=0;p<=100;p+=10){
+    const on=hot && p===pVal;
+    s+='<text x="'+(xR+6)+'" y="'+f2(py(TOTAL*p/100)+4)+'" font-size="10.5"'+(on?' font-weight="700" fill="var(--c-red)"':' fill="#888"')+HALO+'>'+p+'</text>';
+  }
+  if(hot && pVal%10!==0) s+='<text x="'+(xR+6)+'" y="'+f2(yP+4)+'" font-size="10.5" font-weight="700" fill="var(--c-red)"'+HALO+'>'+pVal+'</text>';
+  const cntY=j=>{ const y=py(CNT[j])-5; return S.r>0 && cx(j)+12>xc && yP>y-12 && yP<y+3 ? yP-6 : y; }; // a count label the red line would cross sits just above it
+  for(let j=0;j<NI;j++){
+    if(gs[j]<=0) continue;
+    const cur=mode===1 && j===S.nDone && S.sMov;
+    if(gs[j]>=1) s+=j===0 ? '<text x="'+f2(cx(0))+'" y="'+f2(py(0)-12)+'" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">'+CNT[0]+'</text>'
+      : '<text x="'+f2(cx(j))+'" y="'+f2(cntY(j))+'" text-anchor="middle" font-size="10.5" fill="#555"'+HALO+'>'+CNT[j]+'</text>';
+    s+='<text x="'+f2(cx(j))+'" y="'+(TT+TH+17)+'" text-anchor="middle" font-size="10" fill="'+(cur?'var(--c-purple)':'#555')+'"'+(cur?' font-weight="700"':'')+HALO+'>'+NAME[j]+'</text>';
+  }
+  s+='<text x="'+mL+'" y="'+(TT-16)+'" text-anchor="middle" font-size="11" fill="#888">（件）</text>';
+  s+='<text x="'+xR+'" y="'+(TT-16)+'" text-anchor="middle" font-size="11" fill="#888">（%）</text>';
+  $('graph').innerHTML=s;
+  legend(S, nPts>0||lp>0, mode===2||S.nDone>0);
+  calc(S);
+  table(S);
+  syncUI(S);
+}
+
+function legend(S,line,bars){
+  const key=[mode,line,bars,S.sMov,S.nDone>0,S.cMov,S.r>0,S.b>=1,S.d>0,pVal].join('|');
+  if(key===legKey) return;
+  legKey=key;
+  const it=(m,t)=>'<span>'+m+'<span>'+t+'</span></span>';
+  let h='';
+  if(mode===1){
+    if(S.nDone<NI) h+=it('<b style="background:#fff;border:1px solid #d4dbeb"></b>','上の列：表の順に並べた理由');
+    if(S.nDone>0) h+=it('<b style="background:#f4f4f4;border:1px solid #d4dbeb"></b>','上の列で並べ終えた理由');
+    if(S.sMov) h+=it('<b style="background:rgba(123,97,255,.35);border:2px solid var(--c-purple)"></b>','いま取り出してかいている棒');
+    if(bars) h+=it('<b style="background:var(--c-blue);opacity:.7"></b>','件数の棒（左の目盛り）');
+    if(S.cMov) h+=it('<b class="ghost"></b>','1 つ前の点の高さまで持ち上げた棒');
+    if(line) h+=it('<i style="background:var(--c-orange)"></i>','累積相対度数の折れ線と点（右の目盛り）');
+  } else {
+    h+=it('<b style="background:var(--c-blue);opacity:.7"></b>',S.d>0?'主要な理由の棒':'件数の棒（左の目盛り）');
+    if(S.d>0) h+=it('<b style="background:var(--c-blue);opacity:'+(0.7-0.5*S.d).toFixed(2)+'"></b>','それ以外の理由の棒');
+    h+=it('<i style="background:var(--c-orange)"></i>','累積相対度数の折れ線と点（右の目盛り）');
+    if(S.r>0) h+=it('<i class="dash"></i>','右の目盛りの '+nw(pVal+' %')+' から引いた線');
+    if(S.b>=1) h+=it('<b class="ring"></b>','初めて '+nw(pVal+' %')+' 以上になる点');
+  }
+  $('legend').innerHTML=h;
+}
+
+function calcLine(k){
+  return k===0 ? '1 番目の傷までの累積度数は件数の '+nw(T('165'))+' のまま、累積相対度数は '+nw(relLine(0))+'（右の目盛りで約 '+nw(pct(0)+' %）')+'です。'
+    : (k+1)+' 番目の'+NAME[k]+'までの累積度数は '+nw(T(CUM[k-1]+'+'+CNT[k]+'='+CUM[k])+'、')+'累積相対度数は '+nw(relLine(k))+'（右の目盛りで'+(CUM[k]===TOTAL?' ':'約 ')+nw(pct(k)+' %）')+'です。';
+}
+function calc(S){
+  const ph=mode===1 ? [S.nDone,S.kDone,S.sMov,S.cMov].join(',') : [pVal,S.r===0?0:S.a<1?1:S.b<1?2:S.r<1?3:4].join(',');
+  const key=mode+'|'+ph;
+  if(key===calcKey) return;
+  calcKey=key;
+  let h='';
+  if(mode===1){
+    const n=S.nDone, k=S.kDone;
+    if(S.sMov){
+      if(n===NI-1) h='<div>残りは「その他」（37 件）だけです。いくつかの理由をまとめたものなので、件数によらず最後の 11 番目に置きます。</div>';
+      else h='<div>'+(n===0?'11 個の理由':'残りの理由（「その他」を除く）')+'のうち、件数が最も多いのは'+NAME[n]+'（'+CNT[n]+' 件）です。'+(n+1)+' 番目の棒としてかきます。</div>';
+    } else if(n===0) h='<div>「多い順に並べる」をタップすると、上の列に表の順で並んだ理由から、件数の最も多いものを順に取り出して左から棒をかきます。</div>';
+    else if(n<NI) h='<div>'+n+' 番目の'+NAME[n-1]+'まで並べました。残りの理由は '+(NI-n)+' 個です。</div>';
+    else if(S.cMov) h='<div>'+calcLine(k)+'</div><div style="color:var(--muted);font-size:.9rem">'+(k===0?'1 番目の棒の上端の高さが、そのまま最初の点の高さです。棒の中央の真上に点を打ちます。':NAME[k]+'の棒を 1 つ前の点の高さ '+T(String(CUM[k-1]))+' まで持ち上げて積み上げ、その上の中央に点を打って、1 つ前の点と結びます。')+'</div>';
+    else if(k===0) h='<div>多い順に並べ終わりました。次は「累積の点を打つ」で、件数を上から順に足した累積度数の高さに、各棒の中央の真上の点を打ちます。</div>';
+    else if(k<NI) h='<div>'+calcLine(k-1)+'</div><div>ここまで '+k+' 個の理由の点を打ちました。</div>';
+    else h='<div>'+calcLine(NI-1)+'</div><div>最後の点は合計の 639 件、つまり <span class="nw">100 %</span> の高さです。これでパレート図ができあがりました。</div>';
+  } else {
+    const K=S.K, P=fmt(TOTAL*pVal/100), lead=nw(K+1+' 番目の'+NAME[K]), exact=CUM[K]*100===TOTAL*pVal;
+    if(S.r===0) h='<div>「線をたどって読む」をタップすると、右の目盛りの '+nw(pVal+' %')+' の位置から横に線を引き、累積相対度数の折れ線と交わったところから主要な理由を読み取ります。</div>';
+    else if(S.a<1) h='<div>右の目盛りの '+nw(pVal+' %')+' から、左へ横に線を引いています。</div>';
+    else if(S.b<1) h= K===0 ? '<div>'+nw(pVal+' %')+' の高さは最初の点（傷、約 '+nw(pct(0)+' %）')+'より低いので、線は折れ線と交わりません。最初の点の真下まで線を引き、そこから上の傷の点（初めて '+nw(pVal+' %')+' 以上になる点）へ進みます。</div>'
+      : exact ? '<div>線は '+lead+'の点にちょうど届きました。この点の高さがちょうど '+nw(pVal+' %')+' です。</div>'
+      : '<div>線が折れ線と交わりました。交わったところから折れ線に沿って、すぐ右の点（初めて '+nw(pVal+' %')+' 以上になる点）へ進みます。</div>';
+    else if(S.r<1) h='<div>'+lead+'の点です。'+(K===0?'この点は傷の棒の真上にあります。':'ここから棒の上まで線を下ろします。')+(K===OTHER?'この棒とそれより左の棒、つまりすべての理由が入ります。':'この棒'+(K>0?'とそれより左の棒':'')+'の理由を主要な理由とします。')+'</div>';
+    else {
+      const names=NAME.slice(0,K+1).join('、');
+      h='<div>累積相対度数が初めて '+nw(pVal+' %')+' 以上になるのは、'+lead+'までです。</div>'+
+        '<div>'+nw(T('639 \\times '+fmt(pVal/100)+' = '+P)+'、')+(K>0?NAME[K-1]+'までは '+nw(T(CUM[K-1]+' < '+P)+'、'):'')+NAME[K]+'までは '+nw(T(CUM[K]+(CUM[K]*100===TOTAL*pVal?' = ':' > ')+P)+'。')+'</div>'+
+        (K===OTHER ? '<div>'+(pVal===100?'全体（<span class="nw">100 %）</span>':'全体の '+nw(pVal+' %')+' 以上')+'を占めるには、いくつかの理由をまとめた「その他」まで含めた <strong>'+(K+1)+' 項目すべて</strong>が必要です（'+nw(T(CUM[K]+' \\div 639 '+rel(K))+'）')+'。</div>'
+        : '<div>上位 '+nw(pVal+' %')+' を占める主要な理由：<strong>'+names+'</strong>（'+(K+1)+' 項目で '+nw(T(CUM[K]+' \\div 639 '+rel(K))+'）')+'</div>');
+    }
+  }
+  $('live-calc').innerHTML=h;
+}
+
+function table(S){
+  const key=[mode,S.nDone,S.kDone,S.sMov,S.cMov,S.d>0,S.K].join('|');
+  if(key===tblKey) return;
+  tblKey=key;
+  let h='<tr><th class="rowhead">順位</th><th class="rowhead">理由</th><th class="rowhead">件数</th><th class="rowhead">累積度数</th><th class="rowhead">累積相対度数</th></tr>';
+  for(let j=0;j<NI;j++){
+    const put=mode===2||j<S.nDone, cum=mode===2||j<S.kDone;
+    let cls='';
+    if(mode===1 && S.sMov && j===S.nDone) cls='cur-s';
+    else if(mode===1 && S.cMov && j===S.kDone) cls='cur-c';
+    else if(mode===2 && S.d>0 && j<=S.K) cls='major';
+    h+='<tr'+(cls?' class="'+cls+'"':'')+'><td>'+(j+1)+'</td><td>'+(put?NAME[j]:'')+'</td><td>'+(put?CNT[j]:'')+'</td><td>'+(cum?CUM[j]:'')+'</td><td>'+(cum?T(rel(j)):'')+'</td></tr>';
+  }
+  $('sort-table').innerHTML=h;
+}
+
+function syncUI(S){
+  const n=mode===2?NI:S.nDone, k=mode===2?NI:S.kDone;
+  $('n-slider').value=n; $('n-value').textContent=n; $('k-slider').value=k; $('k-value').textContent=k;
+  $('p-slider').value=pVal; $('p-value').textContent=pVal;
+  const ta=qAnim&&qTo===11 ? '止める' : (q>=11-1e-9 ? 'もう一度並べる' : (q>0 ? '続きを並べる' : '多い順に並べる'));
+  const tb=qAnim&&qTo===22 ? '止める' : (q>=22-1e-9 ? 'もう一度点を打つ' : (q>11+1e-9 ? '続きの点を打つ' : '累積の点を打つ'));
+  const tr=rAnim ? '最初からたどる' : (rVal>=1 ? 'もう一度たどる' : '線をたどって読む');
+  [['anim-sort',ta],['anim-cum',tb],['anim-read',tr]].forEach(a=>{ if($(a[0]).textContent!==a[1]) $(a[0]).textContent=a[1]; });
+}
+
+function stopQ(snap){ if(qAnim){ cancelAnimationFrame(qAnim); qAnim=null; if(snap) q=Math.min(qTo,Math.ceil(q-1e-9)); } }
+function runQ(to){
+  stopQ(false); qTo=to; qLast=performance.now();
+  function frame(){
+    const now=performance.now(), dt=now-qLast; qLast=now;
+    q+=dt/(q<11?SORT_MS:CUM_MS);
+    if(q>=qTo-1e-9){ q=qTo; qAnim=null; draw(); return; }
+    qAnim=requestAnimationFrame(frame); draw();
+  }
+  qAnim=requestAnimationFrame(frame); draw();
+}
+function stopR(){ if(rAnim){ cancelAnimationFrame(rAnim); rAnim=null; } }
+function runR(){
+  stopR(); rVal=0;
+  const t0=performance.now();
+  function frame(){ rVal=cl((performance.now()-t0)/RDUR); rAnim=rVal<1 ? requestAnimationFrame(frame) : null; draw(); }
+  rAnim=requestAnimationFrame(frame); draw();
+}
+
+function applyMode(){
+  stopQ(false); stopR();
+  $('tab1').className='tab'+(mode===1?' active':'');
+  $('tab2').className='tab'+(mode===2?' active':'');
+  ['row-n','row-k','anim-sort','anim-cum'].forEach(id=>{ $(id).style.display=mode===1?'':'none'; });
+  ['row-p','anim-read'].forEach(id=>{ $(id).style.display=mode===2?'':'none'; });
+  if(mode===1){
+    q=0;
+    $('mode-desc').innerHTML='図の上の列は、表の順に並べた理由と件数です。「多い順に並べる」をタップすると、件数の多いものから順に取り出して左から棒をかきます（「その他」は最後）。「累積の点を打つ」をタップすると、各棒を 1 つ前の点の高さまで持ち上げて積み上げ、その上の中央に累積相対度数の点を打って折れ線で結びます。スライダーで、並べた数や点を打った数を選ぶこともできます（点を打つときは、並べかえを一度に最後まで進めます。並べた数のスライダーを動かすと、打った点は消えます）。';
+    $('note-box').innerHTML='理由のような質的データには大小の順がないので、件数の多い順に並べかえて表せます。左の目盛りの 639（合計）と右の目盛りの <span class="nw">100 %</span> を同じ高さにそろえてあるので、各点の高さは、その棒までの件数を積み上げた高さ（累積度数）と同じです。';
+  } else {
+    pVal=70; rVal=0;
+    $('mode-desc').innerHTML='できあがったパレート図で、右の目盛りの割合から横に線を引いて主要な理由を読み取ります。「線をたどって読む」をタップすると、線を引いて折れ線と交わるところ（最初の点より低い割合では、最初の点の真下）を探し、初めてその割合以上になる点から棒の上まで線を下ろします。「読み取る割合」を変えると、その割合での結果がすぐに出ます。';
+    $('note-box').innerHTML='線を下ろした棒と、それより左にある棒の理由が、全体のその割合を占める主要な理由です。<span class="nw">70 %</span> の線は欠けの点（約 <span class="nw">58.8 %）</span>と染みの点（約 <span class="nw">70.4 %）</span>の間で折れ線と交わるので、染みまでの 4 つの理由が上位 <span class="nw">70 %</span> を占めます。';
+  }
+  legKey=null; calcKey=null; tblKey=null;
+  draw();
+}
+
+function setupControls(){
+  const ns=$('n-slider'), ks=$('k-slider'), ps=$('p-slider');
+  ns.addEventListener('input',()=>{ const v=parseInt(ns.value,10); stopQ(false); q=v; draw(); });
+  ks.addEventListener('input',()=>{ const v=parseInt(ks.value,10); stopQ(false); q=11+v; draw(); });
+  ps.addEventListener('input',()=>{ const v=parseInt(ps.value,10); stopR(); pVal=v; rVal=1; draw(); });
+  // tapping the running button stops it; at the end it starts over
+  $('anim-sort').addEventListener('click',()=>{ if(qAnim && qTo===11){ stopQ(true); draw(); return; } if(q>=11-1e-9) q=0; runQ(11); });
+  $('anim-cum').addEventListener('click',()=>{ if(qAnim && qTo===22){ stopQ(true); draw(); return; } if(q>=22-1e-9 || q<11) q=11; runQ(22); });
+  $('anim-read').addEventListener('click',runR);
+  $('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  $('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

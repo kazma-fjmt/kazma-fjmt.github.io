@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>なす角から求める内積</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container > .drag-top { position: absolute; touch-action: none; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+  .tabs.presets { flex-wrap: wrap; }
+  .tabs.presets > .tab { min-width: 92px; }
+  .tabs-label { font-size: .95rem; font-weight: 600; margin: .75rem 0 .25rem; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.band { height: 9px; opacity: .35; }
+  .legend > span > i.dash { height: 2px; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>なす角から求める内積</h1>
+  <p class="subtitle">大きさが <span data-t="3"></span> と <span data-t="2"></span> の 2 つのベクトルについて、なす角 <span data-t="\theta"></span> を変えると内積がどう変わるかを、図とグラフで確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p><span data-t="\vec{0}"></span> でない 2 つのベクトル <span style="white-space:nowrap"><span data-t="\vec{a}"></span>、</span><span data-t="\vec{b}"></span> に対して、1 点 <span data-t="\mathrm{O}"></span> を決め、<span style="white-space:nowrap"><span data-t="\vec{a}=\overrightarrow{\mathrm{OA}}"></span>、</span><span data-t="\vec{b}=\overrightarrow{\mathrm{OB}}"></span> となるように点 <span style="white-space:nowrap"><span data-t="\mathrm{A}"></span>、</span><span data-t="\mathrm{B}"></span> をとります。半直線 <span style="white-space:nowrap"><span data-t="\mathrm{OA}"></span>、</span><span data-t="\mathrm{OB}"></span> のなす角 <span data-t="\theta"></span> のうち <span data-t="0^\circ \leqq \theta \leqq 180^\circ"></span> であるものを、<span data-t="\vec{a}"></span> と <span data-t="\vec{b}"></span> の<strong>なす角</strong>といいます。このなす角を使って、内積を次のように定めます。</p>
+  <div class="formula-box" id="f-def"></div>
+  <p><span data-t="\vec{a}=\vec{0}"></span> または <span data-t="\vec{b}=\vec{0}"></span> のときは <span data-t="\vec{a}\cdot\vec{b}=0"></span> と定めます。内積 <span data-t="\vec{a}\cdot\vec{b}"></span> はベクトルではなく実数です。たとえば <span style="white-space:nowrap"><span data-t="|\vec{a}|=3"></span>、</span><span data-t="|\vec{b}|=2"></span> のとき、なす角ごとに内積は次のようになります。</p>
+  <div class="formula-box" id="f-example"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p>下の図の上の段では <span data-t="\vec{a}"></span> を右向きに置き、<span data-t="\vec{b}"></span> の始点も <span data-t="\mathrm{O}"></span> にそろえて、なす角 <span data-t="\theta"></span> を弧で示しています。下の段のグラフは、内積 <span data-t="\vec{a}\cdot\vec{b}=3\times 2\times\cos\theta"></span> の値が <span data-t="\theta"></span> とともにどう変わるかを表します。<span data-t="\theta"></span> はスライダー、角のボタン、図のドラッグで変えられます。</p>
+  <div class="slider-row">
+    <label>なす角 <span data-t="\theta"></span> =</label>
+    <input type="range" id="th-slider" min="0" max="180" step="1" value="60">
+    <span class="slider-val" id="th-value">60°</span>
+  </div>
+  <p class="tabs-label">角をえらぶ（いまの角からなめらかに回ります）</p>
+  <div class="tabs presets" id="presets"></div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-th"></button>
+    <button class="btn" id="anim-u"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 500" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図の上の段（枠の中）をドラッグすると <span data-t="\vec{b}"></span> の向きが指の方へ回ります。下の段のグラフを横にドラッグするかタップすると、<span data-t="\theta"></span> がその位置の角になります。上の段の枠の外やグラフの上を縦になぞると、画面がスクロールします。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=500,OX=260,OY=196,U=76,TP={x:14,y:10,w:572,h:236};
+const GX0=72,GX1=522,GYM=377,VS=13.2,GY0=284,GY1=470,ARC=34,SOFF=[-0.5,0.3];
+const pxv=x=>OX+x*U, pyv=y=>OY-y*U, gx=t=>GX0+t*2.5, gy=v=>GYM-v*VS;
+const VA='\\vec{a}', VB='\\vec{b}', DOT=VA+'\\cdot'+VB;
+// exact cosine and inner product (|a|=3, |b|=2) at the angles whose values are known
+const EX={0:{c:'1',v:'6'},30:{c:'\\dfrac{\\sqrt{3}}{2}',v:'3\\sqrt{3}'},45:{c:'\\dfrac{1}{\\sqrt{2}}',v:'3\\sqrt{2}'},
+  60:{c:'\\dfrac{1}{2}',v:'3'},90:{c:'0',v:'0'},120:{c:'-\\dfrac{1}{2}',v:'-3'},135:{c:'-\\dfrac{1}{\\sqrt{2}}',v:'-3\\sqrt{2}'},
+  150:{c:'-\\dfrac{\\sqrt{3}}{2}',v:'-3\\sqrt{3}'},180:{c:'-1',v:'-6'}};
+const PRESETS=[[150,'(1) '],[0,'(2) '],[30,''],[90,''],[135,''],[180,'']];
+let th=60, u=0, thAnim=null, thKind=null, thTo=180, uAnim=null, uTo=1, legendKey=null, calcKey=null, btnKey=null;
+
+const cosv=t=>{ const c=Math.cos(t*Math.PI/180); return Math.abs(c)<1e-12?0:c; };
+const sinv=t=>{ const s=Math.sin(t*Math.PI/180); return Math.abs(s)<1e-12?0:s; };
+const par=c=>c.charAt(0)==='-'?'\\left('+c+'\\right)':c;
+const nw=h=>'<span style="white-space:nowrap">'+h+'</span>';
+const minus=s=>String(s).replace('-','−');
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+const valTex=t=>EX[t]?EX[t].v:'\\fallingdotseq '+apx(6*cosv(t));
+
+function arrow(x1,y1,x2,y2,col,w,dash){
+  const len=Math.hypot(x2-x1,y2-y1); if(len<0.5) return '';
+  const ux=(x2-x1)/len, uy=(y2-y1)/len, hd=Math.min(w>2.5?14:9,len*0.6), hh=hd*0.45, bx=x2-ux*hd, by=y2-uy*hd;
+  return '<line x1="'+x1.toFixed(1)+'" y1="'+y1.toFixed(1)+'" x2="'+(bx+ux).toFixed(1)+'" y2="'+(by+uy).toFixed(1)+'" stroke="'+col+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="5 4"':'')+'/>'+
+    '<polygon points="'+x2.toFixed(1)+','+y2.toFixed(1)+' '+(bx-uy*hh).toFixed(1)+','+(by+ux*hh).toFixed(1)+' '+(bx+uy*hh).toFixed(1)+','+(by-ux*hh).toFixed(1)+'" fill="'+col+'"/>';
+}
+function fo(x,y,w,h,l,css){
+  return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;'+css+'">'+l+'</div></foreignObject>';
+}
+// label search: the first candidate box that touches no segment, point or placed box
+function hitsBox(bx,segs,P,boxes){
+  let h=0;
+  for(const s of segs){
+    const L=Math.hypot(s[2]-s[0],s[3]-s[1]), m=Math.max(2,Math.ceil(L/2)), e=s[4]||2;
+    for(let i=0;i<=m;i++){ const x=s[0]+(s[2]-s[0])*i/m, y=s[1]+(s[3]-s[1])*i/m;
+      if(x>bx.x-e&&x<bx.x+bx.w+e&&y>bx.y-e&&y<bx.y+bx.h+e){ h++; break; } }
+  }
+  for(const p of P){ const cx=Math.max(bx.x,Math.min(p[0],bx.x+bx.w)), cy=Math.max(bx.y,Math.min(p[1],bx.y+bx.h)); if(Math.hypot(p[0]-cx,p[1]-cy)<p[2]+2) h++; }
+  for(const b of boxes){ if(bx.x<b.x+b.w+2&&b.x<bx.x+bx.w+2&&bx.y<b.y+b.h+2&&b.y<bx.y+bx.h+2) h+=3; }
+  return h;
+}
+function placeBox(cands,w,h,segs,P,boxes,strict){
+  let best=null,bh=1e9;
+  for(const c of cands){
+    const bx={x:c[0]-w/2,y:c[1]-h/2,w:w,h:h};
+    if(bx.x<TP.x+2||bx.x+w>TP.x+TP.w-2||bx.y<TP.y+2||bx.y+h>TP.y+TP.h-2) continue;
+    const k=hitsBox(bx,segs,P,boxes);
+    if(k===0){ boxes.push(bx); return bx; }
+    if(k<bh){ bh=k; best=bx; }
+  }
+  if(strict) return null;
+  if(!best) best={x:cands[0][0]-w/2,y:cands[0][1]-h/2,w:w,h:h};
+  boxes.push(best); return best;
+}
+function around(x,y){
+  const c=[];
+  for(const r of [14,19,25,32]) for(let i=0;i<16;i++){ const t=-Math.PI*3/4+i*Math.PI/8; c.push([x+r*Math.cos(t),y-r*Math.sin(t)]); }
+  return c;
+}
+function legItem(kind,col,txt){
+  if(kind==='dot') return '<span><b style="background:'+col+'"></b><span>'+txt+'</span></span>';
+  if(kind==='dash') return '<span><i class="dash" style="background:repeating-linear-gradient(90deg,'+col+' 0 5px,transparent 5px 9px)"></i><span>'+txt+'</span></span>';
+  return '<span><i class="'+kind+'" style="background:'+col+'"></i><span>'+txt+'</span></span>';
+}
+
+function draw(){
+  const c=cosv(th), s=sinv(th), al=u<1e-6;
+  const Sx=pxv(SOFF[0]*u), Sy=pyv(SOFF[1]*u), Bx=Sx+2*c*U, By=Sy-2*s*U, Hx=pxv(2*c);
+  const showBand=al&&th!==90, showPerp=al&&th!==0&&th!==90&&th!==180, showArc=al&&th>0, showMove=u>0.02;
+  const segs=[], P=[[OX,OY,4]], boxes=[];
+  let o='<rect x="'+TP.x+'" y="'+TP.y+'" width="'+TP.w+'" height="'+TP.h+'" fill="none" stroke="#e3e3e3"/>';
+  if(showBand){ o+='<line x1="'+OX+'" y1="'+OY+'" x2="'+Hx.toFixed(1)+'" y2="'+OY+'" stroke="var(--c-orange)" stroke-width="9" opacity=".35"/>'; segs.push([OX,OY,Hx,OY,5]); }
+  o+='<line x1="'+(TP.x+4)+'" y1="'+OY+'" x2="'+(TP.x+TP.w-4)+'" y2="'+OY+'" stroke="#bbb" stroke-width="1.2" stroke-dasharray="6 5"/>';
+  segs.push([TP.x+4,OY,TP.x+TP.w-4,OY,1]);
+  // scale along the line of a: one unit per tick
+  for(let k=-2;k<=3;k++){
+    if(k===0) continue;
+    const X=pxv(k);
+    o+='<line x1="'+X+'" y1="'+(OY-4)+'" x2="'+X+'" y2="'+(OY+4)+'" stroke="#bbb"/>';
+    o+='<text x="'+X+'" y="'+(OY+17)+'" text-anchor="middle" font-size="11" fill="#999" stroke="#fff" stroke-width="3" paint-order="stroke">'+minus(k)+'</text>';
+    boxes.push({x:X-(k<0?8:4),y:OY+7,w:k<0?16:8,h:12});
+  }
+  const ROW={x:TP.x,y:OY+6,w:TP.w,h:13};   // keep vector and angle labels off the tick-number row
+  boxes.push(ROW);
+  if(showPerp){ o+='<line x1="'+Bx.toFixed(1)+'" y1="'+By.toFixed(1)+'" x2="'+Hx.toFixed(1)+'" y2="'+OY+'" stroke="#999" stroke-width="1.4" stroke-dasharray="4 4"/>'; segs.push([Bx,By,Hx,OY,1]); }
+  if(showArc){
+    const ex=OX+ARC*c, ey=OY-ARC*s;
+    o+='<path d="M '+(OX+ARC)+' '+OY+' A '+ARC+' '+ARC+' 0 0 0 '+ex.toFixed(2)+' '+ey.toFixed(2)+'" fill="none" stroke="var(--c-purple)" stroke-width="2.2"/>';
+    for(let i=0;i<12;i++){ const a0=th*i/12*Math.PI/180, a1=th*(i+1)/12*Math.PI/180; segs.push([OX+ARC*Math.cos(a0),OY-ARC*Math.sin(a0),OX+ARC*Math.cos(a1),OY-ARC*Math.sin(a1),2]); }
+  }
+  if(showMove){ o+=arrow(Sx,Sy,OX,OY,'#999',1.6,true); segs.push([Sx,Sy,OX,OY,1]); }
+  o+=arrow(OX,OY,pxv(3),OY,'var(--c-blue)',4.2); segs.push([OX,OY,pxv(3),OY,3]);
+  o+=arrow(Sx,Sy,Bx,By,'var(--c-red)',3); segs.push([Sx,Sy,Bx,By,3]);
+  if(showPerp){ o+='<circle cx="'+Hx.toFixed(1)+'" cy="'+OY+'" r="3.5" fill="var(--c-orange)"/>'; P.push([Hx,OY,4]); }
+  o+='<circle cx="'+OX+'" cy="'+OY+'" r="3.5" fill="#555"/>';
+  if(!al){ o+='<circle cx="'+Sx.toFixed(1)+'" cy="'+Sy.toFixed(1)+'" r="3" fill="var(--c-red)"/>'; P.push([Sx,Sy,4]); }
+  P.push([Bx,By,5],[pxv(3),OY,5]);
+  // labels: the angle first (it has the fewest good places), then the vectors and the points
+  const LS='font-size:15px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;';
+  if(showArc){
+    const h2=th/2*Math.PI/180, cs=[];
+    for(const r of [ARC+13,ARC+20,ARC+28]) cs.push([OX+r*Math.cos(h2),OY-r*Math.sin(h2)]);
+    // a narrow angle has no room on the bisector near the arc: try just outside b, next to the end of the arc
+    const t1=th*Math.PI/180;
+    for(const r of [ARC+4,ARC+10,ARC+18,ARC+28]) for(const d of [14,18,23]){ const g=t1+Math.asin(Math.min(1,d/r)); cs.push([OX+r*Math.cos(g),OY-r*Math.sin(g)]); }
+    for(const r of [ARC+38,ARC+50,ARC+64]) cs.push([OX+r*Math.cos(h2),OY-r*Math.sin(h2)]);
+    const b=placeBox(cs,14,16,segs,P,boxes,true);
+    if(b) o+=fo(b.x-2,b.y-3,18,22,T('\\theta'),LS+'color:var(--c-purple)');
+  }
+  { const ln=Math.hypot(Bx-Sx,By-Sy), ux=(Bx-Sx)/ln, uy=(By-Sy)/ln, cs=[];
+    for(const d of [18,25,33]) for(const sd of [1,-1]) for(const t of [0.5,0.62,0.38,0.74,0.26]) cs.push([Sx+(Bx-Sx)*t+sd*d*uy,Sy+(By-Sy)*t-sd*d*ux]);
+    const b=placeBox(cs,20,22,segs,P,boxes); o+=fo(b.x-2,b.y-2,24,26,T(VB),LS+'color:var(--c-red);font-weight:700'); }
+  { const cs=[]; for(const d of [-18,-25,18]) for(const t of [2.6,2.45,2.75,2.3]) cs.push([pxv(t),OY+d]);
+    const b=placeBox(cs,20,22,segs,P,boxes); o+=fo(b.x-2,b.y-2,24,26,T(VA),LS+'color:var(--c-blue);font-weight:700'); }
+  boxes.splice(boxes.indexOf(ROW),1);
+  { const b=placeBox(around(OX,OY),14,16,segs,P.slice(1),boxes); o+=fo(b.x-3,b.y-3,20,22,T('\\mathrm{O}'),LS+'color:#555'); }
+  if(showPerp){ const b=placeBox(around(Hx,OY),14,16,segs,P.filter(p=>p[0]!==Hx||p[1]!==OY),boxes); o+=fo(b.x-3,b.y-3,20,22,T('\\mathrm{H}'),LS+'color:var(--c-orange)'); }
+  o+=graphPanel(c);
+  document.getElementById('graph').innerHTML=o;
+  const lg=[legItem('',  'var(--c-blue)',nw(T(VA)+'（大きさ '+T('3')+'）')),
+    legItem('','var(--c-red)',th===0&&al ? nw(T(VB)+'（大きさ '+T('2')+'。')+'いまは '+nw(T(VA)+' と重なる）') : nw(T(VB)+'（大きさ '+T('2')+'）'))];
+  if(showArc) lg.push(legItem('','var(--c-purple)','なす角 '+T('\\theta')+' の弧'));
+  if(showMove) lg.push(legItem('dash','#999',T(VB)+' の始点を '+T('\\mathrm{O}')+' へ移す向き'));
+  if(showPerp) lg.push(legItem('dash','#999',T(VB)+' の終点から下ろした垂線'));
+  const onLine=th===0||th===180;   // H is the tip of b itself, so it gets no letter of its own
+  if(showBand) lg.push(legItem('band','var(--c-orange)',(onLine?T(VB)+' に重ねた帯（':nw(T('\\mathrm{OH}')+'（'))+'向きつきの長さ '+nw(T('2\\cos\\theta')+'）')));
+  lg.push(legItem('','var(--c-green)',T(DOT+'=6\\cos\\theta')+' のグラフ'));
+  lg.push(legItem('dot','var(--c-orange)','いまの内積'+(showBand?(onLine?'（帯の':nw('（'+T('\\mathrm{OH}'))+' の')+'向きつきの長さの '+nw(T('3')+' 倍）'):'')));
+  const key=lg.join('');
+  if(key!==legendKey){ legendKey=key; document.getElementById('legend').innerHTML=key; }
+  updateCalc(); syncButtons();
+}
+
+function graphPanel(c){
+  const TS='font-size="11" fill="#999" stroke="#fff" stroke-width="3" paint-order="stroke"';
+  let o='<rect x="'+GX0+'" y="'+GY0+'" width="'+(gx(90)-GX0)+'" height="'+(GY1-GY0)+'" fill="var(--c-green)" opacity=".06"/>';
+  o+='<rect x="'+gx(90)+'" y="'+GY0+'" width="'+(GX1-gx(90))+'" height="'+(GY1-GY0)+'" fill="var(--c-red)" opacity=".06"/>';
+  o+='<rect x="'+GX0+'" y="'+GY0+'" width="'+(GX1-GX0)+'" height="'+(GY1-GY0)+'" fill="none" stroke="#e3e3e3"/>';
+  for(let t=30;t<180;t+=30) o+='<line x1="'+gx(t)+'" y1="'+GY0+'" x2="'+gx(t)+'" y2="'+GY1+'" stroke="#eee"/>';
+  for(const v of [-6,-3,3,6]) o+='<line x1="'+GX0+'" y1="'+gy(v)+'" x2="'+GX1+'" y2="'+gy(v)+'" stroke="#eee"/>';
+  o+='<line x1="'+GX0+'" y1="'+GYM+'" x2="'+GX1+'" y2="'+GYM+'" stroke="#aaa" stroke-width="1.4"/>';
+  let d='';
+  for(let i=0;i<=180;i++) d+=(i?'L':'M')+' '+gx(i).toFixed(2)+' '+gy(6*cosv(i)).toFixed(2)+' ';
+  o+='<path d="'+d.trim()+'" fill="none" stroke="var(--c-green)" stroke-width="2.6"/>';
+  const X=gx(th), Y=gy(6*c);
+  o+='<line x1="'+X+'" y1="'+Y.toFixed(1)+'" x2="'+X+'" y2="'+GY1+'" stroke="#999" stroke-width="1.2" stroke-dasharray="3 4"/>';
+  o+='<line x1="'+X+'" y1="'+Y.toFixed(1)+'" x2="'+GX1+'" y2="'+Y.toFixed(1)+'" stroke="var(--c-orange)" stroke-width="1.4" stroke-dasharray="5 4"/>';
+  o+='<circle cx="'+X+'" cy="'+Y.toFixed(1)+'" r="6" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+  o+='<circle cx="'+X+'" cy="'+Y.toFixed(1)+'" r="6" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity=".5"><animate attributeName="r" values="6;13;6" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.5;0;0.5" dur="1.6s" repeatCount="indefinite"/></circle>';
+  for(let t=0;t<=180;t+=30) o+='<text x="'+gx(t)+'" y="'+(GY1+16)+'" text-anchor="middle" '+TS+'>'+t+'°</text>';
+  for(const v of [-6,-3,0,3,6]) o+='<text x="'+(GX0-16)+'" y="'+(gy(v)+4)+'" text-anchor="end" '+TS+'>'+minus(v)+'</text>';
+  const ly=Math.max(GY0-6,Math.min(GY1-20,Y-13));
+  const lx=Math.max(GX1+5,X+15);   // clear of the pulsing ring (radius up to 13)
+  o+=fo(lx,ly,W-lx,26,T(valTex(th)),'font-size:12px;font-weight:700;color:var(--c-orange);justify-content:flex-start;text-shadow:0 0 3px #fff,0 0 3px #fff');
+  const BL='font-size="12" font-weight="600" stroke="#fff" stroke-width="3" paint-order="stroke" text-anchor="middle"';
+  o+='<text x="'+gx(42)+'" y="273" fill="var(--c-green)" '+BL+'>鋭角なら内積は正</text>';
+  o+='<text x="'+gx(90)+'" y="273" fill="#777" '+BL+'>直角で 0</text>';
+  o+='<text x="'+gx(138)+'" y="273" fill="var(--c-red)" '+BL+'>鈍角なら内積は負</text>';
+  o+=fo(2,258,66,24,T(DOT),'font-size:13px;color:#999');
+  o+=fo(GX1+4,GY1+3,26,22,T('\\theta'),'font-size:14px;color:#999');
+  return o;
+}
+
+function updateCalc(){
+  const al=u<1e-6, key=th+'|'+al; if(key===calcKey) return; calcKey=key;
+  const E=EX[th], c=cosv(th), out=[];
+  out.push(T('\\theta='+th+'^\\circ')+'　'+nw(T('\\cos '+th+'^\\circ'+(E?'='+E.c:'\\fallingdotseq '+apx(c)))));
+  out.push(T(DOT+'=|'+VA+'||'+VB+'|\\cos\\theta=3\\times 2\\times\\cos '+th+'^\\circ'+(E?'=6\\times '+par(E.c)+'='+E.v:'\\fallingdotseq '+apx(6*c))));
+  if(E&&E.v.indexOf('sqrt')>=0) out.push(T(E.v+'\\fallingdotseq '+apx(6*c))+'（図の下の段のグラフで読む値）');
+  let m;
+  if(th===0) m=T('\\theta=0^\\circ')+' なので '+T(VB)+' は '+T(VA)+' と同じ向きで、'+nw(T('\\cos 0^\\circ=1')+'。')+'内積は '+nw(T('|'+VA+'||'+VB+'|=6')+' で、')+'いちばん大きくなります。';
+  else if(th<90) m=T('\\theta')+' は鋭角なので '+nw(T('\\cos\\theta>0')+'、')+'内積は正の数です。';
+  else if(th===90) m=T('\\theta')+' は直角なので '+nw(T('\\cos 90^\\circ=0')+'、')+'内積は '+nw(T('0')+' です。');
+  else if(th<180) m=T('\\theta')+' は鈍角なので '+nw(T('\\cos\\theta<0')+'、')+'内積は負の数です。';
+  else m=T('\\theta=180^\\circ')+' なので '+T(VB)+' は '+T(VA)+' と逆向きで、'+nw(T('\\cos 180^\\circ=-1')+'。')+'内積は '+nw(T('-|'+VA+'||'+VB+'|=-6')+' で、')+'いちばん小さくなります。';
+  out.push(m);
+  if(!al) out.push('いまは '+T(VB)+' の始点が '+T('\\mathrm{O}')+' からずれています。なす角は始点を '+T('\\mathrm{O}')+' にそろえてから測ります。平行移動しても同じベクトルなので、内積は変わりません。');
+  document.getElementById('live-calc').innerHTML=out.map(t=>'<div>'+t+'</div>').join('');
+}
+
+function nextTh(){ return (thAnim&&thKind==='sweep') ? (thTo===180?0:180) : (th>=90?0:180); }
+function syncButtons(){
+  const goU = uAnim ? 1-uTo : (u>=0.5?0:1);
+  const key=nextTh()+'|'+goU+'|'+th;
+  if(key===btnKey) return; btnKey=key;
+  document.getElementById('anim-th').innerHTML=nextTh()===180?'なす角を '+T('180^\\circ')+' まで広げる':'なす角を '+T('0^\\circ')+' までせばめる';
+  document.getElementById('anim-u').innerHTML=goU===1?'始点をずらしてみる':'始点を '+T('\\mathrm{O}')+' にそろえる';
+  document.querySelectorAll('#presets .tab').forEach(b=>b.classList.toggle('active',parseInt(b.dataset.t,10)===th));
+}
+function setTh(v){
+  th=Math.round(Math.max(0,Math.min(180,v)));
+  document.getElementById('th-slider').value=th;
+  document.getElementById('th-value').textContent=th+'°';
+}
+function stopTh(){ if(thAnim){ cancelAnimationFrame(thAnim); thAnim=null; } thKind=null; }
+function stopU(){ if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; } }
+const ease=p=>p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+function animTh(to,kind){
+  stopTh(); thTo=to; thKind=kind;
+  const from=th, dur=Math.max(500,3200*Math.abs(to-from)/180);
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    setTh(from+(to-from)*ease(pr));
+    thAnim = pr<1 ? requestAnimationFrame(frame) : null;
+    if(!thAnim) thKind=null;
+    draw();
+  }
+  thAnim=requestAnimationFrame(frame);
+  draw();
+}
+function sweepU(){
+  const to = uAnim ? 1-uTo : (u>=0.5?0:1);
+  stopU(); uTo=to;
+  const from=u, dur=Math.max(700,1800*Math.abs(to-from));
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    u=pr>=1?to:from+(to-from)*ease(pr);
+    uAnim = pr<1 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  uAnim=requestAnimationFrame(frame);
+  draw();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 内積の定義を確かめる',
+      formula:DOT+'=|'+VA+'||'+VB+'|\\cos\\theta\\quad(0^\\circ\\leqq\\theta\\leqq 180^\\circ)' },
+    { label:'Step 2: 2 つのベクトルの大きさを入れる',
+      formula:'|'+VA+'|=3,\\ |'+VB+'|=2\\text{ だから }'+DOT+'=3\\times 2\\times\\cos\\theta' },
+    { label:'Step 3: (1) $\\cos 150^\\circ$ の値を求める',
+      formula:'\\cos 150^\\circ=\\cos(180^\\circ-30^\\circ)=-\\cos 30^\\circ=-\\dfrac{\\sqrt{3}}{2}' },
+    { label:'Step 4: (1) 内積を計算する',
+      formula:DOT+'=3\\times 2\\times\\cos 150^\\circ=3\\times 2\\times\\left(-\\dfrac{\\sqrt{3}}{2}\\right)=-3\\sqrt{3}' },
+    { label:'Step 5: (2) なす角が $0^\\circ$ のときの $\\cos$ の値',
+      formula:'\\theta=0^\\circ\\text{ のとき }'+VA+'\\text{ と }'+VB+'\\text{ は同じ向きで、}\\cos 0^\\circ=1' },
+    { label:'Step 6: (2) 内積を計算する',
+      formula:DOT+'=3\\times 2\\times\\cos 0^\\circ=3\\times 2\\times 1=6' },
+    { label:'Step 7: 図の上での意味（下の「動かして確かめよう」で (1) と (2) のボタンをタップ）',
+      html:'<div>(1) なす角が鈍角なので、内積は負の数になります。</div><div>(2) 同じ向きなので、内積は '+nw(T('|'+VA+'||'+VB+'|=6'))+' でいちばん大きくなります。</div>' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label.replace(/\$([^$]+)\$/g,(m,x)=>T(x))+
+            '</div><div class="formula-line">'+(steps[i].html||T(steps[i].formula))+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function setupControls(){
+  const sl=document.getElementById('th-slider');
+  sl.addEventListener('input',()=>{ const v=parseFloat(sl.value); stopTh(); setTh(v); draw(); });
+  document.getElementById('anim-th').addEventListener('click',()=>animTh(nextTh(),'sweep'));
+  document.getElementById('anim-u').addEventListener('click',sweepU);
+  const box=document.getElementById('presets');
+  box.innerHTML=PRESETS.map(p=>'<button class="tab" data-t="'+p[0]+'">'+p[1]+T(p[0]+'^\\circ')+'</button>').join('');
+  box.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>animTh(parseInt(b.dataset.t,10),'preset')));
+}
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let zone=null, lastTouch=0, tp=null;
+  // only the upper panel (any direction) blocks scrolling; the graph uses a horizontal-first gesture
+  const face=document.createElement('div');
+  face.className='drag-top';
+  face.style.left=(TP.x/W*100)+'%'; face.style.top=(TP.y/H*100)+'%';
+  face.style.width=(TP.w/W*100)+'%'; face.style.height=(TP.h/H*100)+'%';
+  wrap.appendChild(face);
+  function toSvg(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  const inTop=p=>p[1]>=TP.y&&p[1]<=TP.y+TP.h&&p[0]>=TP.x&&p[0]<=TP.x+TP.w;
+  const inGraph=p=>p[1]>=GY0-10&&p[1]<=H&&p[0]>=GX0-14&&p[0]<=GX1+14;
+  function angleAt(p){
+    if(zone==='g') return (p[0]-GX0)/2.5;
+    const sx=pxv(SOFF[0]*u), sy=pyv(SOFF[1]*u), a=Math.atan2(sy-p[1],p[0]-sx)*180/Math.PI;
+    return a>=0 ? a : (p[0]<sx ? 180 : 0);
+  }
+  function startDrag(cx,cy){
+    const p=toSvg(cx,cy);
+    if(inTop(p)) zone='v';
+    else if(inGraph(p)) zone='g';
+    else return;
+    stopTh(); setTh(angleAt(p)); draw();
+  }
+  function moveDrag(cx,cy){ if(zone){ setTh(angleAt(toSvg(cx,cy))); draw(); } }
+  function endDrag(){ zone=null; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(zone){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  wrap.addEventListener('touchstart',e=>{
+    lastTouch=Date.now(); tp=null;
+    if(e.touches.length!==1) return;
+    const t=e.touches[0], p=toSvg(t.clientX,t.clientY);
+    if(inTop(p)) startDrag(t.clientX,t.clientY);
+    else if(inGraph(p)) tp={x:t.clientX, y:t.clientY, dir:''};
+  },{passive:true});
+  wrap.addEventListener('touchmove',e=>{
+    const t=e.touches[0];
+    if(zone==='v'){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); return; }
+    if(!tp) return;
+    const dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&zone){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); }
+  },{passive:false});
+  wrap.addEventListener('touchend',e=>{
+    lastTouch=Date.now();
+    if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(zone&&e.cancelable) e.preventDefault(); }
+    tp=null; endDrag();
+  },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+function init(){
+  document.querySelectorAll('[data-t]').forEach(e=>{ if(e.tagName!=='BUTTON') e.innerHTML=T(e.dataset.t); });
+  tex(DOT+'=|'+VA+'||'+VB+'|\\cos\\theta', document.getElementById('f-def'), true);
+  const ex=t=>'\\theta='+t+'^\\circ&:\\quad '+DOT+'=3\\times 2\\times\\cos '+t+'^\\circ='+EX[t].v;
+  tex('\\begin{aligned}'+[30,90,135,180].map(ex).join('\\\\')+'\\end{aligned}', document.getElementById('f-example'), true);
+  document.getElementById('f-problem').innerHTML='<div>'+nw(T('|'+VA+'|=3')+'、')+nw(T('|'+VB+'|=2'))+' である '+nw(T(VA)+'、')+T(VB)+' について、'+T(VA)+' と '+T(VB)+' のなす角が次のとき、内積 '+T(DOT)+' を求めよ。</div><div style="margin-top:.5rem">'+T('(1)\\ 150^\\circ\\qquad (2)\\ 0^\\circ')+'</div>';
+  tex('(1)\\ '+DOT+'=-3\\sqrt{3}\\qquad (2)\\ '+DOT+'=6', document.getElementById('result-box'), true);
+  document.getElementById('note-box').innerHTML='始点をそろえた図で、'+T(VB)+' の終点から '+T(VA)+' を含む直線に下ろした垂線の足を '+T('\\mathrm{H}')+' とします。半径 '+T('2')+' の円の上の点として座標で考えると、'+T('\\mathrm{H}')+' は '+T('\\mathrm{O}')+' から '+T(VA)+' の向きに '+nw(T('2\\cos\\theta')+' だけ')+'進んだ点です'+nw('（'+T('\\theta'))+' が鈍角なら '+T('2\\cos\\theta<0')+' で、逆向きに進みます）。だから内積 '+nw(T(DOT+'=3\\times 2\\cos\\theta')+' は、')+'この向きつきの長さの '+T('3')+' 倍です。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  draw();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

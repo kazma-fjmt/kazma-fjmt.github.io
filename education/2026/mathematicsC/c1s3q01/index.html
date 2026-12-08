@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>座標空間の点と直方体の頂点</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn { appearance: none; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: 1rem; font-weight: 600; padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer; min-height: 48px; min-width: 110px; font-family: inherit; user-select: none; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; min-width: 7.5rem; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .table-cap { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.sq { width: 16px; height: 16px; border-radius: 2px; border: 2px solid; }
+  .legend > span > b.ring { width: 16px; height: 16px; border-radius: 50%; border: 3px solid; background: transparent; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>座標空間の点と直方体の頂点</h1>
+  <p class="subtitle" id="subtitle"></p>
+
+  <h2>基本の考え方</h2>
+  <p id="p-axes"></p>
+  <p id="p-def"></p>
+  <div class="formula-box" id="f-rule"></div>
+  <p id="p-perp"></p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc"></p>
+  <div class="slider-row"><label id="lbl-a"></label><input type="range" id="s-a" min="1" max="5" step="1" value="2"><span class="slider-val" id="v-a">2</span></div>
+  <div class="slider-row"><label id="lbl-b"></label><input type="range" id="s-b" min="1" max="5" step="1" value="5"><span class="slider-val" id="v-b">5</span></div>
+  <div class="slider-row"><label id="lbl-c"></label><input type="range" id="s-c" min="1" max="5" step="1" value="4"><span class="slider-val" id="v-c">4</span></div>
+  <div class="slider-row"><label>作った点の数</label><input type="range" id="s-u" min="0" max="4" step="1" value="0"><span class="slider-val" id="v-u">0</span></div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-u"></button>
+    <button class="btn" id="anim-v"></button>
+    <button class="btn" id="btn-prob"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="space" viewBox="0 0 600 470" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を左右にドラッグすると、見る向きが変わります（点の座標は変わりません）。<br>図の上で上下に動かすと、画面がスクロールします。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="coord-table"></table></div>
+  <p class="table-cap" id="table-cap"></p>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// each formula goes into one nowrap span together with an opening bracket just before it
+// and the punctuation or closing bracket just after it, so a line never breaks between them
+function lab(s){
+  const ps=s.split('$');
+  for(let i=1;i<ps.length;i+=2){
+    const m=ps[i-1].match(/[（「]+$/), pre=m?m[0]:'';
+    if(pre) ps[i-1]=ps[i-1].slice(0,-pre.length);
+    const n=(i+1<ps.length)?ps[i+1].match(/^[、。）」：・,，]+/):null, post=n?n[0]:'';
+    if(post) ps[i+1]=ps[i+1].slice(post.length);
+    ps[i]='<span style="white-space:nowrap">'+pre+T(ps[i])+post+'</span>';
+  }
+  return ps.join('');
+}
+
+const W=600,H=470,MG=26,EL=20*Math.PI/180;
+const TMIN=12,TMAX=60,T0=28,TFAR=56;            // horizontal viewing angle in degrees
+const VMAX=5,AX=6.2,NEG=0.5,POS=0.8;
+const PROB=[2,5,4];
+const COL=['var(--c-orange)','var(--c-green)','var(--c-blue)'];
+const LGT=['#fcefe2','#dff2e3','#dfe9fd'];
+const PLN=['yz','zx','xy'], AXN=['x','y','z'], PTN=['A','B','C'];
+let P=PROB.slice(), u=0, theta=T0, vTo=T0, animU=null, animV=null, FR=null;
+let calcKey=null, legendKey=null, btnKey=null;
+
+const ease=q=>q<0.5?2*q*q:1-Math.pow(-2*q+2,2)/2;
+const ptT=(n,p)=>'\\mathrm{'+n+'}('+p.join(',\\,')+')';
+const isProb=()=>P[0]===PROB[0]&&P[1]===PROB[1]&&P[2]===PROB[2];
+function proj(p,th){
+  const r=th*Math.PI/180, st=Math.sin(r), ct=Math.cos(r);
+  return [-p[0]*st+p[1]*ct, p[2]*Math.cos(EL)-(p[0]*ct+p[1]*st)*Math.sin(EL)];
+}
+// one scale for every viewing angle and every P, so that dragging never rescales the figure
+function prepareFrame(){
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  const pts=[[AX+0.6,0,0],[0,AX+0.6,0],[0,0,AX+0.6],[0,0,0]], hi=VMAX+POS;
+  for(let k=0;k<3;k++) for(const p of [-NEG,hi]) for(const q of [-NEG,hi]){ const v=[0,0,0]; v[k]=VMAX; v[(k+1)%3]=p; v[(k+2)%3]=q; pts.push(v); }
+  for(let th=TMIN;th<=TMAX;th++) pts.forEach(p=>{ const q=proj(p,th);
+    x0=Math.min(x0,q[0]); x1=Math.max(x1,q[0]); y0=Math.min(y0,q[1]); y1=Math.max(y1,q[1]); });
+  const U=Math.min((W-2*MG)/(x1-x0),(H-2*MG)/(y1-y0));
+  FR={u:U, ox:MG+((W-2*MG)-(x1-x0)*U)/2-x0*U, oy:MG+((H-2*MG)-(y1-y0)*U)/2+y1*U};
+}
+function S(p){ const q=proj(p,theta); return [FR.ox+FR.u*q[0], FR.oy-FR.u*q[1]]; }
+
+function segDist(p,a,b){
+  const vx=b[0]-a[0], vy=b[1]-a[1], L=vx*vx+vy*vy;
+  const t=Math.max(0,Math.min(1,L>0?((p[0]-a[0])*vx+(p[1]-a[1])*vy)/L:0));
+  return Math.hypot(p[0]-(a[0]+vx*t),p[1]-(a[1]+vy*t));
+}
+function spots(p){
+  const out=[];
+  [20,28,38,48].forEach(r=>{ for(let k=0;k<16;k++){ const g=-Math.PI*3/4+k*Math.PI/8; out.push([p[0]+Math.cos(g)*r,p[1]+Math.sin(g)*r]); } });
+  return out;
+}
+// the candidate farthest from every drawn line (up to 15px) that overlaps no label or dot
+// and is not nearer to another point than to its own point
+function placeLabel(own,segs,boxes,w,h,pts){
+  let best=null, bs=-1e9;
+  spots(own).forEach(c=>{
+    const x=Math.max(w/2+2,Math.min(W-w/2-2,c[0])), y=Math.max(h/2+2,Math.min(H-h/2-2,c[1]));
+    let dm=99; segs.forEach(g=>{ const v=segDist([x,y],g[0],g[1]); if(v<dm) dm=v; });
+    let sc=Math.min(dm,15);
+    boxes.forEach(q=>{ if(Math.abs(q[0]-x)<(q[2]+w)/2+2 && Math.abs(q[1]-y)<(q[3]+h)/2+2) sc-=40; });
+    const d0=Math.hypot(x-own[0],y-own[1]);
+    pts.forEach(q=>{ if(q&&q!==own&&Math.hypot(x-q[0],y-q[1])<d0+6) sc-=30; });
+    if(sc>bs+0.5){ bs=sc; best=[x,y]; }
+  });
+  boxes.push([best[0],best[1],w-4,h-4]);
+  return best;
+}
+function fo(p,w,h,l,color,fs){
+  return '<foreignObject x="'+(p[0]-w/2).toFixed(2)+'" y="'+(p[1]-h/2).toFixed(2)+'" width="'+w+'" height="'+h+'">'+
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:'+(fs||15)+'px;white-space:nowrap;color:'+color+
+    ';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(l)+'</div></foreignObject>';
+}
+
+// stage k (0, 1, 2): the plane parallel to the k-th coordinate plane slides from 0 to P[k]; stage 3: drop P to H
+function stageOf(){
+  const n=Math.floor(u+1e-9), moving=u-n>1e-9?n:-1;
+  return {n:Math.min(n,4), moving};
+}
+
+function draw(){
+  const [a,b,c]=P, O=S([0,0,0]), segs=[], boxes=[], st=stageOf();
+  const L=(p,q,sty)=>'<line x1="'+p[0].toFixed(2)+'" y1="'+p[1].toFixed(2)+'" x2="'+q[0].toFixed(2)+'" y2="'+q[1].toFixed(2)+'" '+sty+'/>';
+  const poly=(pts,sty)=>{ const sp=pts.map(S); for(let i=0;i<sp.length;i++) segs.push([sp[i],sp[(i+1)%sp.length]]);
+    return '<polygon points="'+sp.map(q=>q[0].toFixed(2)+','+q[1].toFixed(2)).join(' ')+'" '+sty+'/>'; };
+  // rectangle on the plane (k-th coordinate = v), the other two coordinates from lo to P's value + hi
+  const rect=(k,v,lo,hi)=>{ const j=(k+1)%3, l=(k+2)%3, out=[];
+    for(const [p,q] of [[lo,lo],[P[j]+hi,lo],[P[j]+hi,P[l]+hi],[lo,P[l]+hi]]){ const r=[0,0,0]; r[k]=v; r[j]=p; r[l]=q; out.push(r); }
+    return out; };
+  let s='', dots='';
+  const ax=[0,1,2].map(k=>{ const e=[0,0,0]; e[k]=1; return e; });
+  // finished faces and the moving plane
+  const drawn={plane:[0,0,0], ph:0, ring:-1, mv:[], hid:false};
+  for(let k=0;k<3;k++){
+    const f=Math.max(0,Math.min(1,u-k));
+    if(f>=1-1e-9){
+      drawn.plane[k]=2;
+      s+=poly(rect(k,P[k],0,0),'fill="'+COL[k]+'" fill-opacity="0.12" stroke="'+COL[k]+'" stroke-width="2" stroke-linejoin="round"');
+      const q=S(ax[k].map(v=>v*P[k]));
+      dots+='<circle cx="'+q[0].toFixed(2)+'" cy="'+q[1].toFixed(2)+'" r="5.5" fill="'+COL[k]+'" stroke="#fff" stroke-width="1.5"/>';
+      boxes.push([q[0],q[1],11,11]);
+    }else if(f>1e-9){
+      drawn.plane[k]=1; drawn.ring=k;
+      const t=P[k]*f, q=S(ax[k].map(v=>v*t));
+      s+=poly(rect(k,t,-NEG,POS),'fill="'+COL[k]+'" fill-opacity="0.18" stroke="'+COL[k]+'" stroke-width="1.5"');
+      dots+='<circle cx="'+q[0].toFixed(2)+'" cy="'+q[1].toFixed(2)+'" r="9" fill="none" stroke="'+COL[k]+'" stroke-width="3"/>';
+      boxes.push([q[0],q[1],22,22]); drawn.mv.push(q);
+    }
+  }
+  // coordinate axes with arrowheads; once the three faces are made, the edges OA, OB, OC
+  // of the box lie behind it, so those parts of the axes are dashed
+  const tips=ax.map(e=>S(e.map(v=>v*AX))), box=drawn.plane.every(v=>v===2);
+  drawn.hid=box;
+  tips.forEach((tp,k)=>{
+    if(box){ const q=S(ax[k].map(v=>v*P[k])); s+=L(O,q,'stroke="#777" stroke-width="1.5" stroke-dasharray="5 4"')+L(q,tp,'stroke="#777" stroke-width="1.5"'); }
+    else s+=L(O,tp,'stroke="#777" stroke-width="1.5"');
+    const g=[O,tp]; g.ax=k; segs.push(g);
+    const dx=tp[0]-O[0], dy=tp[1]-O[1], d=Math.hypot(dx,dy), ux=dx/d, uy=dy/d;
+    s+='<polygon points="'+tp[0].toFixed(2)+','+tp[1].toFixed(2)+' '+(tp[0]-ux*11-uy*4.5).toFixed(2)+','+(tp[1]-uy*11+ux*4.5).toFixed(2)+' '+
+      (tp[0]-ux*11+uy*4.5).toFixed(2)+','+(tp[1]-uy*11-ux*4.5).toFixed(2)+'" fill="#777"/>'; });
+  // perpendicular from P to the xy-plane
+  const f4=Math.max(0,Math.min(1,u-3)), Ps=S(P), Hp=[a,b,0];
+  if(f4>1e-9){
+    drawn.ph=f4>=1-1e-9?2:1;
+    const Q=S([a,b,c*(1-f4)]);
+    s+=L(Ps,Q,'stroke="var(--c-red)" stroke-width="3" stroke-linecap="round"'); segs.push([Ps,Q]);
+    if(drawn.ph===2){
+      const k=0.4, m=[[a,b-k,0],[a,b-k,k],[a,b,k]].map(S);
+      s+='<polyline points="'+m.map(q=>q[0].toFixed(2)+','+q[1].toFixed(2)).join(' ')+'" fill="none" stroke="var(--c-red)" stroke-width="1.8"/>';
+      segs.push([m[0],m[1]],[m[1],m[2]]);
+      dots+='<circle cx="'+Q[0].toFixed(2)+'" cy="'+Q[1].toFixed(2)+'" r="5.5" fill="var(--c-red)" stroke="#fff" stroke-width="1.5"/>';
+      boxes.push([Q[0],Q[1],11,11]);
+    }else{
+      dots+='<circle cx="'+Q[0].toFixed(2)+'" cy="'+Q[1].toFixed(2)+'" r="9" fill="none" stroke="var(--c-red)" stroke-width="3"/>';
+      boxes.push([Q[0],Q[1],22,22]); drawn.mv.push(Q);
+    }
+  }
+  const pts=[O,Ps].concat([0,1,2].map(k=>drawn.plane[k]===2?S(ax[k].map(v=>v*P[k])):null),[drawn.ph===2?S(Hp):null],drawn.mv);
+  // ticks: x and y numbers on the side away from the xy-plane quadrant, z numbers away from both
+  const dirs=tips.map(tp=>{ const d=Math.hypot(tp[0]-O[0],tp[1]-O[1]); return [(tp[0]-O[0])/d,(tp[1]-O[1])/d]; });
+  // the axis names, O and P go first; the tick numbers give way to them
+  boxes.push([Ps[0],Ps[1],16,16],[O[0],O[1],8,8]);
+  let lb='';
+  tips.forEach((tp,k)=>{ const q=[tp[0]+dirs[k][0]*15,tp[1]+dirs[k][1]*15]; lb+=fo(q,26,26,AXN[k],'#777',15); boxes.push([q[0],q[1],16,18]); });
+  lb+=fo(placeLabel(O,segs,boxes,26,26,pts),26,26,'\\mathrm{O}','#555',15);
+  lb+=fo(placeLabel(Ps,segs,boxes,28,28,pts),28,28,'\\mathrm{P}','var(--c-purple)',17);
+  let tk='';
+  for(let k=0;k<3;k++){
+    const rf=k===0?dirs[1]:(k===1?dirs[0]:[dirs[0][0]+dirs[1][0],dirs[0][1]+dirs[1][1]]), sg=(-dirs[k][1]*rf[0]+dirs[k][0]*rf[1])>0?-1:1;
+    const ox=-dirs[k][1]*sg, oy=dirs[k][0]*sg;
+    for(let i=1;i<=VMAX;i++){
+      const q=S(ax[k].map(v=>v*i)), dk=dirs[k];
+      // the usual side first, then slid along the axis, farther out, then the other side;
+      // a number blocked by a label or a dot is left out unless it is one of P's coordinates
+      const cands=[];
+      for(const r of [14,21]) for(const sl of [0,9,-9]) cands.push([ox*r+dk[0]*sl,oy*r+dk[1]*sl]);
+      cands.push([-ox*14,-oy*14]);
+      let best=null, bh=1e9;
+      for(const cd of cands){ const x=q[0]+cd[0], y=q[1]+cd[1];
+        const h=10*boxes.filter(b=>Math.abs(b[0]-x)<(b[2]+10)/2&&Math.abs(b[1]-y)<(b[3]+13)/2).length+
+          segs.filter(g=>g.ax!==k&&segDist([x,y],g[0],g[1])<8).length;
+        if(h<bh){ bh=h; best=[x,y]; } if(h===0) break; }
+      const tx=best[0], ty=best[1], show=bh<10||i===P[k];
+      s+=L([q[0]-ox*3.5,q[1]-oy*3.5],[q[0]+ox*3.5,q[1]+oy*3.5],'stroke="#777" stroke-width="1.5"');
+      if(!show) continue;
+      tk+='<text x="'+tx.toFixed(2)+'" y="'+(ty+4).toFixed(2)+'" text-anchor="middle" font-size="12" fill="#888" stroke="#fff" stroke-width="3" paint-order="stroke">'+i+'</text>';
+      boxes.push([tx,ty,10,13]);
+    }
+  }
+  // dots above the numbers, P with a pulse ring, then the labels
+  s+=tk+dots+'<circle cx="'+Ps[0].toFixed(2)+'" cy="'+Ps[1].toFixed(2)+'" r="6" fill="var(--c-purple)" stroke="#fff" stroke-width="1.5"/>'+
+    '<circle cx="'+Ps[0].toFixed(2)+'" cy="'+Ps[1].toFixed(2)+'" r="8" fill="none" stroke="var(--c-purple)" stroke-width="2" opacity="0.5"><animate attributeName="r" values="8;14;8" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>'+
+    '<circle cx="'+O[0].toFixed(2)+'" cy="'+O[1].toFixed(2)+'" r="3.5" fill="#555"/>'+lb;
+  for(let k=0;k<3;k++) if(drawn.plane[k]===2){ s+=fo(placeLabel(pts[2+k],segs,boxes,28,28,pts),28,28,'\\mathrm{'+PTN[k]+'}',COL[k],17); }
+  if(drawn.ph===2){ s+=fo(placeLabel(pts[5],segs,boxes,28,28,pts),28,28,'\\mathrm{H}','var(--c-red)',17); }
+  document.getElementById('space').innerHTML=s;
+  updateLegend(drawn);
+  updateInfo(st);
+  syncButtons();
+}
+
+function updateLegend(dr){
+  const key=dr.plane.join('')+dr.ph+dr.ring+dr.hid;
+  if(key===legendKey) return; legendKey=key;
+  let lg='<span><i style="background:#777"></i><span>座標軸</span></span>'+
+    '<span><b class="dot" style="background:var(--c-purple)"></b><span>点 '+T('\\mathrm{P}')+'</span></span>';
+  for(let k=0;k<3;k++){
+    const sq='<b class="sq" style="border-color:'+COL[k]+';background:'+LGT[k]+'"></b>';
+    if(dr.plane[k]===1) lg+='<span>'+sq+'<b class="ring" style="border-color:'+COL[k]+'"></b><span>'+lab('$'+PLN[k]+'$ 平面に平行な平面と、$'+AXN[k]+'$ 軸との交わり')+'</span></span>';
+    if(dr.plane[k]===2) lg+='<span>'+sq+'<b class="dot" style="background:'+COL[k]+'"></b><span>'+lab('$\\mathrm{P}$ を通り $'+PLN[k]+'$ 平面に平行な平面と、$'+AXN[k]+'$ 軸との交点 $\\mathrm{'+PTN[k]+'}$')+'</span></span>';
+  }
+  if(dr.hid) lg+='<span><i style="background:repeating-linear-gradient(90deg,#777 0 5px,transparent 5px 9px)"></i><span>'+lab('直方体のかくれている辺 $\\mathrm{OA}$, $\\mathrm{OB}$, $\\mathrm{OC}$')+'</span></span>';
+  if(dr.ph===1) lg+='<span><i style="background:var(--c-red)"></i><b class="ring" style="border-color:var(--c-red)"></b><span>'+lab('$\\mathrm{P}$ から下ろしている垂線')+'</span></span>';
+  if(dr.ph===2) lg+='<span><i style="background:var(--c-red)"></i><b class="dot" style="background:var(--c-red)"></b><span>'+lab('垂線 $\\mathrm{PH}$ と、$xy$ 平面との交点 $\\mathrm{H}$')+'</span></span>'+
+    '<span><b style="background:#fff;border:2px solid var(--c-red)"></b><span>直角の印</span></span>';
+  document.getElementById('legend').innerHTML=lg;
+}
+
+function pointsDone(n){
+  const [a,b,c]=P, out=[];
+  if(n>=1) out.push(['A',[a,0,0],lab('$x$ 軸上の点なので、$y$ 座標と $z$ 座標は $0$')]);
+  if(n>=2) out.push(['B',[0,b,0],lab('$y$ 軸上の点なので、$z$ 座標と $x$ 座標は $0$')]);
+  if(n>=3) out.push(['C',[0,0,c],lab('$z$ 軸上の点なので、$x$ 座標と $y$ 座標は $0$')]);
+  if(n>=4) out.push(['H',[a,b,0],lab('$xy$ 平面上の点なので $z$ 座標は $0$')]);
+  return out;
+}
+
+function updateInfo(st){
+  const key=P.join(',')+'|'+st.n+'|'+st.moving;
+  if(key===calcKey) return; calcKey=key;
+  let msg;
+  if(st.moving>=0&&st.moving<3) msg=lab('$'+PLN[st.moving]+'$ 平面に平行な平面を、$'+AXN[st.moving]+'$ 軸に沿って $\\mathrm{P}$ を通るところまで動かしています。');
+  else if(st.moving===3) msg=lab('$\\mathrm{P}$ から $xy$ 平面に垂線を下ろしています。');
+  else if(st.n===0) msg='「平面を動かして作る」を押すか、作った点の数のスライダーを動かしましょう。';
+  else if(st.n<3) msg=lab('次は $'+PLN[st.n]+'$ 平面に平行な平面を、$'+AXN[st.n]+'$ 軸に沿って動かします。');
+  else if(st.n===3) msg=lab('次は $\\mathrm{P}$ から $xy$ 平面に垂線を下ろします。');
+  else msg=lab('$\\mathrm{O}$, $\\mathrm{A}$, $\\mathrm{H}$, $\\mathrm{B}$ と $\\mathrm{C}$, $\\mathrm{P}$ は、色をぬった 3 つの面をもつ直方体の頂点です。');
+  let rows='<div>'+T(ptT('P',P))+(isProb()?'　（解く問題の点）':'')+'</div><div>'+msg+'</div>';
+  const done=pointsDone(st.n);
+  done.forEach(d=>{ rows+='<div>'+T(ptT(d[0],d[1]))+'　'+d[2]+'</div>'; });
+  document.getElementById('live-calc').innerHTML=rows;
+  let tb='<tr><th class="rowhead">点</th><th class="rowhead">'+T('x')+' 座標</th><th class="rowhead">'+T('y')+' 座標</th><th class="rowhead">'+T('z')+' 座標</th></tr>'+
+    '<tr><td class="rowhead">'+T('\\mathrm{P}')+'</td>'+P.map(v=>'<td>'+T(String(v))+'</td>').join('')+'</tr>';
+  done.forEach(d=>{ tb+='<tr><td class="rowhead">'+T('\\mathrm{'+d[0]+'}')+'</td>'+d[1].map(v=>'<td'+(v!==0?' class="mark"':'')+'>'+T(String(v))+'</td>').join('')+'</tr>'; });
+  document.getElementById('coord-table').innerHTML=tb;
+  document.getElementById('table-cap').innerHTML=done.length?lab('色のついた欄は $\\mathrm{P}$ の座標と同じ値、ほかは $0$ です。'):'';
+}
+
+function syncButtons(){
+  const atT0=Math.abs(theta-T0)<1e-9, vNext=animV?(vTo===T0?TFAR:T0):(atT0?TFAR:T0);
+  const key=(animU?'s':(u>=4-1e-9?'r':'g'))+'|'+vNext+'|'+isProb();
+  if(key===btnKey) return; btnKey=key;
+  document.getElementById('anim-u').textContent=animU?'止める':(u>=4-1e-9?'もう一度作る':'平面を動かして作る');
+  document.getElementById('anim-v').textContent=vNext===T0?'もとの向きにもどす':'向きを変えてみる';
+  const bp=document.getElementById('btn-prob');
+  bp.innerHTML=lab('問の点 $\\mathrm{P}(2,\\,5,\\,4)$ にもどす'); bp.disabled=isProb();
+}
+
+function setU(v){
+  u=Math.max(0,Math.min(4,v)); const n=Math.floor(u+1e-9);
+  const sl=document.getElementById('s-u'); if(+sl.value!==n) sl.value=n;
+  document.getElementById('v-u').textContent=n;
+}
+function stopU(){ if(animU){ cancelAnimationFrame(animU); animU=null; setU(Math.floor(u+1e-9)); } }
+function stopV(){ if(animV){ cancelAnimationFrame(animV); animV=null; } }
+function setTheta(v){ theta=Math.max(TMIN,Math.min(TMAX,v)); if(Math.abs(theta-T0)<0.5) theta=T0; }
+
+// one stage after another from the current state; each finished point is held for a moment
+function runU(){
+  if(animU){ stopU(); draw(); return; }
+  const from=u>=4-1e-9?0:u, MOVE=1500, HOLD=650, plan=[]; let t=0, cur=from;
+  setU(from);
+  while(cur<4-1e-9){ const nxt=Math.min(4,Math.floor(cur+1e-9)+1);
+    plan.push({t0:t,t1:t+MOVE*(nxt-cur),a:cur,b:nxt}); t+=MOVE*(nxt-cur)+HOLD; cur=nxt; }
+  let s0=null;
+  function frame(ts){
+    if(s0===null) s0=ts; const el=ts-s0;
+    let v=4; for(const p of plan){ if(el<p.t0){ v=p.a; break; } if(el<=p.t1){ v=p.a+(p.b-p.a)*ease((el-p.t0)/(p.t1-p.t0)); break; } v=p.b; }
+    u=v; setU(v);
+    animU=el<t?requestAnimationFrame(frame):null;
+    draw();
+  }
+  animU=requestAnimationFrame(frame);
+  draw();
+}
+function sweepV(){
+  const to=animV?(vTo===T0?TFAR:T0):(Math.abs(theta-T0)<1e-9?TFAR:T0);
+  stopV(); vTo=to;
+  const from=theta, dur=Math.max(700,2200*Math.abs(to-from)/(TFAR-T0)); let s0=null;
+  function frame(ts){
+    if(s0===null) s0=ts; const pr=Math.min((ts-s0)/dur,1);
+    theta=pr>=1?to:from+(to-from)*ease(pr);
+    animV=pr<1?requestAnimationFrame(frame):null;
+    draw();
+  }
+  animV=requestAnimationFrame(frame);
+  draw();
+}
+
+function setupControls(){
+  ['a','b','c'].forEach((id,k)=>{
+    const sl=document.getElementById('s-'+id);
+    sl.addEventListener('input',()=>{ P[k]=parseInt(sl.value,10); document.getElementById('v-'+id).textContent=P[k]; draw(); });
+  });
+  const su=document.getElementById('s-u');
+  su.addEventListener('input',()=>{ const v=parseInt(su.value,10); if(animU){ cancelAnimationFrame(animU); animU=null; } setU(v); draw(); });
+  document.getElementById('anim-u').addEventListener('click',runU);
+  document.getElementById('anim-v').addEventListener('click',sweepV);
+  document.getElementById('btn-prob').addEventListener('click',()=>{
+    P=PROB.slice(); ['a','b','c'].forEach((id,k)=>{ document.getElementById('s-'+id).value=P[k]; document.getElementById('v-'+id).textContent=P[k]; });
+    draw();
+  });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('space'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, gx=0, gt=0, tp=null, lastTouch=0;
+  function sx(cx){ const r=svg.getBoundingClientRect(); return (cx-r.left)/r.width*W; }
+  // the change from where the finger went down turns the view; a tap alone changes nothing
+  function startDrag(cx){ stopV(); dragging=true; gx=sx(cx); gt=theta; draw(); }
+  function moveDrag(cx){ if(!dragging) return; const old=theta; setTheta(gt-(sx(cx)-gx)*0.2); if(theta!==old) draw(); }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ if(Date.now()-lastTouch<800) return; e.preventDefault(); startDrag(e.clientX); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  // a mainly horizontal move turns the view; a mainly vertical one is left to the page scroll
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return;
+    const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ stopV(); if(e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 点 $\\mathrm{P}$ の座標の意味を読む',
+      formula:'\\mathrm{P}(2,\\,5,\\,4)\\ \\text{だから、点 A, B, C の各座標軸上での座標は}\\ 2,\\ 5,\\ 4' },
+    { label:'Step 2: 点 $\\mathrm{A}$ は $x$ 軸上の点',
+      formula:'\\begin{aligned}&\\text{A は P を通り }yz\\text{ 平面に平行な平面と }x\\text{ 軸の交点で、}x\\text{ 軸上での座標は }2\\\\ &x\\text{ 軸上の点は }y\\text{ 座標と }z\\text{ 座標が }0\\text{ なので }\\ \\mathrm{A}(2,\\,0,\\,0)\\end{aligned}' },
+    { label:'Step 3: 点 $\\mathrm{B}$ は $y$ 軸上の点',
+      formula:'\\begin{aligned}&\\text{B は P を通り }zx\\text{ 平面に平行な平面と }y\\text{ 軸の交点で、}y\\text{ 軸上での座標は }5\\\\ &y\\text{ 軸上の点は }z\\text{ 座標と }x\\text{ 座標が }0\\text{ なので }\\ \\mathrm{B}(0,\\,5,\\,0)\\end{aligned}' },
+    { label:'Step 4: 点 $\\mathrm{C}$ は $z$ 軸上の点',
+      formula:'\\begin{aligned}&\\text{C は P を通り }xy\\text{ 平面に平行な平面と }z\\text{ 軸の交点で、}z\\text{ 軸上での座標は }4\\\\ &z\\text{ 軸上の点は }x\\text{ 座標と }y\\text{ 座標が }0\\text{ なので }\\ \\mathrm{C}(0,\\,0,\\,4)\\end{aligned}' },
+    { label:'Step 5: 点 $\\mathrm{H}$ の $x$ 座標と $y$ 座標',
+      formula:'\\begin{aligned}&\\text{垂線 PH は、P を通り }yz\\text{ 平面に平行な平面の上にある}\\\\ &\\text{この平面は }x\\text{ 軸と A で交わるので、H の }x\\text{ 座標は }2\\\\ &\\text{PH は P を通り }zx\\text{ 平面に平行な平面の上にもあり、}\\\\ &\\text{この平面は }y\\text{ 軸と B で交わるので、H の }y\\text{ 座標は }5\\end{aligned}' },
+    { label:'Step 6: 点 $\\mathrm{H}$ の $z$ 座標',
+      formula:'\\text{H は }xy\\text{ 平面上の点なので }z\\text{ 座標は }0\\text{。よって }\\ \\mathrm{H}(2,\\,5,\\,0)' },
+    { label:'Step 7: 直方体の頂点として確かめる',
+      formula:'\\begin{aligned}&\\text{O, A, H, B は }xy\\text{ 平面上の長方形の頂点で、P は H の真上 }4\\text{ のところ}\\\\ &\\mathrm{O}(0,\\,0,\\,0),\\ \\mathrm{A}(2,\\,0,\\,0),\\ \\mathrm{H}(2,\\,5,\\,0),\\ \\mathrm{B}(0,\\,5,\\,0),\\ \\mathrm{C}(0,\\,0,\\,4),\\ \\mathrm{P}(2,\\,5,\\,4)\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+
+      '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function init(){
+  document.getElementById('subtitle').innerHTML=lab('点 $\\mathrm{P}$ を通り各座標平面に平行な平面を動かして、座標軸との交点 $\\mathrm{A}$, $\\mathrm{B}$, $\\mathrm{C}$ と、$xy$ 平面に下ろした垂線の足 $\\mathrm{H}$ の座標を求めましょう。');
+  document.getElementById('p-axes').innerHTML=lab('空間の座標は、1 点 $\\mathrm{O}$ で互いに直交する 3 本の座標軸 $x$ 軸、$y$ 軸、$z$ 軸で定めます。$\\mathrm{O}$ を原点といいます。$x$ 軸と $y$ 軸で定められる平面を $xy$ 平面、$y$ 軸と $z$ 軸では $yz$ 平面、$z$ 軸と $x$ 軸では $zx$ 平面といい、まとめて座標平面といいます。');
+  document.getElementById('p-def').innerHTML=lab('空間の点 $\\mathrm{P}$ を通り、$yz$ 平面、$zx$ 平面、$xy$ 平面に平行な平面が、$x$ 軸、$y$ 軸、$z$ 軸と交わる点をそれぞれ $\\mathrm{A}$, $\\mathrm{B}$, $\\mathrm{C}$ とします。$\\mathrm{A}$, $\\mathrm{B}$, $\\mathrm{C}$ の各座標軸上での座標が $a$, $b$, $c$ のとき、組 $(a,\\,b,\\,c)$ を点 $\\mathrm{P}$ の座標といい、次のように表します。');
+  tex('\\mathrm{P}(a,\\,b,\\,c)\\qquad\\begin{pmatrix}a:\\ x\\text{ 座標},\\ \\ b:\\ y\\text{ 座標},\\ \\ c:\\ z\\text{ 座標}\\end{pmatrix}', document.getElementById('f-rule'), true);
+  document.getElementById('p-perp').innerHTML=lab('点 $\\mathrm{P}$ を通り $xy$ 平面に垂直な直線と $xy$ 平面との交点を $\\mathrm{H}$ とするとき、直線 $\\mathrm{PH}$ を $\\mathrm{P}$ から $xy$ 平面に下ろした垂線といいます。');
+  tex('\\begin{gathered}\\text{点 P を通り、}yz\\text{ 平面、}zx\\text{ 平面、}xy\\text{ 平面に平行な平面が}\\\\ x\\text{ 軸、}y\\text{ 軸、}z\\text{ 軸と交わる点をそれぞれ A, B, C とし、}\\\\ \\text{P から }xy\\text{ 平面に下ろした垂線を PH とする。}\\\\ \\mathrm{P}(2,\\,5,\\,4)\\text{ のとき、点 H, A, B, C の座標を答えよ。}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('\\mathrm{H}(2,\\,5,\\,0),\\quad \\mathrm{A}(2,\\,0,\\,0),\\quad \\mathrm{B}(0,\\,5,\\,0),\\quad \\mathrm{C}(0,\\,0,\\,4)', document.getElementById('result-box'), true);
+  document.getElementById('mode-desc').innerHTML=lab('スライダーで点 $\\mathrm{P}$ の座標を変えられます。「平面を動かして作る」を押すと、$yz$ 平面、$zx$ 平面、$xy$ 平面に平行な平面が順に $\\mathrm{P}$ を通るところまで動いて、$x$ 軸、$y$ 軸、$z$ 軸との交点 $\\mathrm{A}$, $\\mathrm{B}$, $\\mathrm{C}$ ができます。最後に $\\mathrm{P}$ から $xy$ 平面に垂線を下ろして $\\mathrm{H}$ を作ります。');
+  ['a','b','c'].forEach((id,k)=>{ document.getElementById('lbl-'+id).innerHTML=lab('$\\mathrm{P}$ の $'+AXN[k]+'$ 座標'); });
+  document.getElementById('note-box').innerHTML=lab('一般に、点 $\\mathrm{P}(a,\\,b,\\,c)$ について $\\mathrm{A}(a,\\,0,\\,0)$、$\\mathrm{B}(0,\\,b,\\,0)$、$\\mathrm{C}(0,\\,0,\\,c)$、$\\mathrm{H}(a,\\,b,\\,0)$ です。座標軸上の点は、その軸のほかの 2 つの座標が $0$ で、$xy$ 平面上の点は $z$ 座標が $0$ です。見る向きを変えても、点の座標は変わりません。');
+  prepareFrame();
+  initWalkthrough(); setupControls(); setupDrag();
+  setU(0); draw();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

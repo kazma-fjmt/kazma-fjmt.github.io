@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>二色で塗り分けられる白地図</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* the coloring map only takes taps, so a swipe on it still scrolls */
+  .svg-container.tapmap { touch-action: manipulation; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the tap survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; overflow-y: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .live-calc > .ok { color: var(--c-green); font-weight: 600; }
+  .live-calc > .ng { color: var(--c-red); font-weight: 600; }
+  .live-calc > .now { color: var(--c-orange); font-weight: 600; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.hl { height: 12px; opacity: .5; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; width: 14px; height: 14px; background: #fff; border: 2.5px solid #333; }
+  .legend > span > b.frame { width: 16px; height: 16px; background: transparent; border: 3px solid var(--c-orange); }
+  .legend > span > b.frame.fail { border-color: var(--c-purple); }
+  .legend:empty { display: none; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>二色で塗り分けられる白地図</h1>
+  <p class="subtitle tx">赤と青の $2$ 色だけで塗り分けられる白地図をグラフに表すと、頂点が色で $2$ つの集合に分かれる $2$ 部グラフになることを、塗って分けて確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>白地図の塗り分けでは、地域の形や大きさではなく、どの地域とどの地域が境界線で接しているかだけが大事です。そこで、次のようにグラフに置きかえます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p class="tx">すると「隣り合う地域が同じ色にならない」は「辺で結ばれた $2$ つの頂点が同じ色にならない」と言いかえられます。地図の塗り分け問題は $19$ 世紀に提案されてからおよそ $100$ 年にわたって数学者たちを悩ませましたが、実際にはどんな白地図も最大で $4$ 色あれば塗り分けられることが知られていて、「四色定理」とよばれています。ここでは、より簡単な $2$ 色の場合を考えます。そのとき役に立つのが、次の $2$ 部グラフです。</p>
+  <div class="formula-box" id="f-bip"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">碁盤の目</button>
+    <button class="tab" id="tab2">直線で区切る</button>
+    <button class="tab" id="tab3">2 色で塗れない地図</button>
+  </div>
+  <p id="mode-desc"></p>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="btn-graph">グラフに表す</button>
+    <button class="btn" id="btn-paint">2 色で順に塗る</button>
+    <button class="btn" id="btn-sep">2 つの集合に分ける</button>
+    <button class="btn" id="btn-clear">色を消す</button>
+  </div>
+  <div class="anim-btn-row" id="line-row">
+    <button class="btn" id="btn-add">直線を 1 本ふやす</button>
+    <button class="btn" id="btn-pop">1 本前にもどす</button>
+  </div>
+  <div class="svg-container tapmap" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">地域（グラフのときは頂点）をタップするたびに、色が 赤、青、色なし の順に変わります。</p>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+  <p id="ans-desc"></p>
+  <div class="svg-container still">
+    <svg id="answer" viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function lab(s){return s.split('$').map((t,i)=>i%2?T(t):t).join('');}
+
+const W=600,H=360,STEP_P=650;
+const COLORS=[{n:'赤',c:'var(--c-red)',rgb:[217,83,79]},{n:'青',c:'var(--c-blue)',rgb:[42,109,244]}];
+// straight lines across the rectangle 60..540 x 30..330; both ends lie on the frame
+const LINES=[[[540,90],[60,240]],[[60,110],[420,330]],[[70,30],[480,330]],[[110,330],[170,30]],[[540,260],[60,280]]];
+const FRAME={1:[150,30,450,330],2:[60,30,540,330],3:[90,30,510,330]};
+const SEPX=[170,430];
+
+let mode=1, nL=2, regs=[], edges=[], NB=[], bord=[], col=[], hist=[];
+let va=0, gA=null, u=0, sA=null, paint=null, failV=-1, msg='', lAn=null, legKey='', calcKey='', btnKey='';
+const f2=v=>v.toFixed(2);
+const ease=p=>p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+const lerp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+const rect=(x0,y0,x1,y1)=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+const ptsStr=a=>a.map(q=>f2(q[0])+','+f2(q[1])).join(' ');
+function area(P){ let s=0; for(let i=0;i<P.length;i++){ const A=P[i],B=P[(i+1)%P.length]; s+=A[0]*B[1]-B[0]*A[1]; } return s/2; }
+function centroid(P){ let s=0,x=0,y=0; for(let i=0;i<P.length;i++){ const A=P[i],B=P[(i+1)%P.length],k=A[0]*B[1]-B[0]*A[1]; s+=k; x+=(A[0]+B[0])*k; y+=(A[1]+B[1])*k; } return [x/3/s,y/3/s]; }
+// keep the part of a convex polygon on one side of line L (Sutherland-Hodgman)
+function clip(P,L,keep){ const p=L[0],q=L[1],a=q[1]-p[1],b=p[0]-q[0],c=-(a*p[0]+b*p[1]),f=v=>(a*v[0]+b*v[1]+c)*(keep?1:-1), out=[];
+  for(let i=0;i<P.length;i++){ const A=P[i],B=P[(i+1)%P.length],fa=f(A),fb=f(B);
+    if(fa>=0) out.push(A);
+    if((fa>=0)!==(fb>=0)){ const t=fa/(fa-fb); out.push(lerp(A,B,t)); } }
+  return out; }
+// two regions are adjacent when their borders share a segment of positive length
+function shared(P,Q){
+  for(let i=0;i<P.length;i++){ const A=P[i],B=P[(i+1)%P.length],dx=B[0]-A[0],dy=B[1]-A[1],len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len;
+    for(let j=0;j<Q.length;j++){ const C=Q[j],D=Q[(j+1)%Q.length];
+      const dc=Math.abs((C[0]-A[0])*uy-(C[1]-A[1])*ux), dd=Math.abs((D[0]-A[0])*uy-(D[1]-A[1])*ux);
+      if(dc>0.5||dd>0.5) continue;
+      const tc=(C[0]-A[0])*ux+(C[1]-A[1])*uy, td=(D[0]-A[0])*ux+(D[1]-A[1])*uy;
+      const t0=Math.max(0,Math.min(tc,td)), t1=Math.min(len,Math.max(tc,td));
+      if(t1-t0>2) return {s:[[A[0]+ux*t0,A[1]+uy*t0],[A[0]+ux*t1,A[1]+uy*t1]],m:[A[0]+ux*(t0+t1)/2,A[1]+uy*(t0+t1)/2]}; } }
+  return null; }
+
+function buildRegions(){
+  const F=FRAME[mode];
+  if(mode===1){ regs=[]; for(let r=0;r<3;r++) for(let c=0;c<3;c++) regs.push({k:''+r+c,P:rect(150+100*c,30+100*r,250+100*c,130+100*r)});
+    bord=[[[250,30],[250,330]],[[350,30],[350,330]],[[150,130],[450,130]],[[150,230],[450,230]]]; }
+  else if(mode===3){ regs=[rect(90,30,230,330),rect(230,30,370,130),rect(230,130,370,230),rect(230,230,370,330),rect(370,30,510,330)].map((P,i)=>({k:''+i,P}));
+    bord=[[[230,30],[230,330]],[[370,30],[370,330]],[[230,130],[370,130]],[[230,230],[370,230]]]; }
+  else { regs=[{k:'',P:rect(F[0],F[1],F[2],F[3])}];
+    for(let i=0;i<nL;i++){ const N=[]; regs.forEach(r=>{ [1,0].forEach(s=>{ const P=clip(r.P,LINES[i],s); if(P.length>=3&&Math.abs(area(P))>1) N.push({k:r.k+s,P}); }); }); regs=N; }
+    bord=LINES.slice(0,nL); }
+  regs.forEach(r=>{ r.c=centroid(r.P); });
+  edges=[]; NB=regs.map(()=>[]);
+  for(let i=0;i<regs.length;i++) for(let j=i+1;j<regs.length;j++){ const s=shared(regs[i].P,regs[j].P);
+    if(s){ edges.push({a:i,b:j,s:s.s,m:s.m}); NB[i].push(j); NB[j].push(i); } }
+  col=regs.map(()=>-1); }
+
+function badOf(c){ return edges.map((e,i)=>i).filter(i=>c[edges[i].a]>=0&&c[edges[i].a]===c[edges[i].b]); }
+function complete(c){ return c.every(k=>k>=0)&&badOf(c).length===0; }
+// where each vertex goes when the two sets are pulled apart: red on the left, blue on the right
+function sepTargets(c){ const tg=[];
+  [0,1].forEach(k=>{ const ids=regs.map((r,i)=>i).filter(i=>c[i]===k).sort((p,q)=>regs[p].c[1]-regs[q].c[1]||regs[p].c[0]-regs[q].c[0]);
+    ids.forEach((i,j)=>{ tg[i]=[SEPX[k],ids.length===1?180:52+256*j/(ids.length-1)]; }); });
+  return tg; }
+function rgbOf(k,j,w){ if(k<0) return '#fff'; const a=COLORS[k].rgb, b=COLORS[j<0?k:j].rgb;
+  return 'rgb('+a.map((v,i)=>Math.round(v+(b[i]-v)*w)).join(',')+')'; }
+
+// o: {col, va, u, cur, fail, tri, lp (how much of the newest line is drawn), mixTo, mixW}
+function svgOf(o){
+  const c=o.col, vv=Math.max(o.va,o.u), su=ease(o.u), bad=o.hideBad?[]:badOf(c), tri=o.tri||[], F=FRAME[mode];
+  const tg=o.u>0?sepTargets(c):null, pos=regs.map((r,i)=>tg?lerp(r.c,tg[i],su):r.c);
+  let s='';
+  const fop=(0.55-0.3*vv)*(1-su);
+  regs.forEach((r,i)=>{ const k=c[i], fill=k>=0?rgbOf(k,o.mixTo?o.mixTo[i]:-1,o.mixW||0):'#fff';
+    s+='<polygon points="'+ptsStr(r.P)+'" fill="'+fill+'" fill-opacity="'+(k>=0?f2(fop):f2(1-su))+'" stroke="none"/>'; });
+  if(su<0.999) bad.concat(tri).forEach(i=>{ const e=edges[i]; s+='<line x1="'+f2(e.s[0][0])+'" y1="'+f2(e.s[0][1])+'" x2="'+f2(e.s[1][0])+'" y2="'+f2(e.s[1][1])+'" stroke="var(--c-purple)" stroke-width="10" stroke-linecap="round" opacity="'+f2(0.7*(1-su))+'"/>'; });
+  const bo=f2((1-0.5*vv)*(1-su));
+  bord.forEach((L,i)=>{ const last=mode===2&&i===bord.length-1&&o.lp<1, B=last?lerp(L[0],L[1],o.lp):L[1];
+    s+='<line x1="'+f2(L[0][0])+'" y1="'+f2(L[0][1])+'" x2="'+f2(B[0])+'" y2="'+f2(B[1])+'" stroke="'+(mode===2&&i===bord.length-1&&o.newLine?'var(--c-orange)':'#555')+'" stroke-width="'+(mode===2&&i===bord.length-1&&o.newLine?3.5:1.6)+'" stroke-linecap="round" opacity="'+bo+'"/>'; });
+  s+='<rect x="'+F[0]+'" y="'+F[1]+'" width="'+(F[2]-F[0])+'" height="'+(F[3]-F[1])+'" fill="none" stroke="#333" stroke-width="2.6" opacity="'+bo+'"/>';
+  if(su<0.999){
+    [[o.cur,'var(--c-orange)'],[o.fail,'var(--c-purple)']].forEach(q=>{ if(q[0]>=0) s+='<polygon points="'+ptsStr(regs[q[0]].P)+'" fill="none" stroke="'+q[1]+'" stroke-width="4" stroke-linejoin="round" opacity="'+f2(1-su)+'"/>'; });
+  }
+  if(vv>0.01){
+    edges.forEach((e,i)=>{ const A=pos[e.a],B=pos[e.b],M=lerp(e.m,lerp(A,B,0.5),su), d='M'+f2(A[0])+' '+f2(A[1])+' L'+f2(M[0])+' '+f2(M[1])+' L'+f2(B[0])+' '+f2(B[1]);
+      if(bad.indexOf(i)>=0||tri.indexOf(i)>=0) s+='<path d="'+d+'" fill="none" stroke="var(--c-purple)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" opacity="'+f2(0.45*vv)+'"/>';
+      s+='<path d="'+d+'" fill="none" stroke="#333" stroke-width="2.6" stroke-linejoin="round" opacity="'+f2(vv)+'"/>'; });
+    regs.forEach((r,i)=>{ const k=c[i], q=pos[i], hl=i===o.cur?'var(--c-orange)':(i===o.fail?'var(--c-purple)':null);
+      s+='<circle cx="'+f2(q[0])+'" cy="'+f2(q[1])+'" r="9" fill="'+(k>=0?rgbOf(k,o.mixTo?o.mixTo[i]:-1,o.mixW||0):'#fff')+'" stroke="'+(hl||'#333')+'" stroke-width="'+(hl?4:2.2)+'" opacity="'+f2(vv)+'"/>'; });
+  }
+  if(su>0.3) ['赤の集合','青の集合'].forEach((t,k)=>{ s+='<text x="'+SEPX[k]+'" y="24" text-anchor="middle" font-size="15" font-weight="700" fill="'+COLORS[k].c+'" opacity="'+f2((su-0.3)/0.7)+'" paint-order="stroke" stroke="#fff" stroke-width="3.5">'+t+'</text>'; });
+  return s; }
+
+// ---------- graph view: vertices and edges appear over the map ----------
+function stopG(){ if(gA){ cancelAnimationFrame(gA.id); va=gA.to; gA=null; } }
+function tapGraph(){
+  finishLine(); const to=gA?1-gA.to:(va>=0.5?0:1); if(gA) cancelAnimationFrame(gA.id);
+  const g={to,from:va,t0:null}; gA=g; const dur=Math.max(400,900*Math.abs(to-va));
+  function frame(ts){ if(gA!==g) return; if(g.t0===null) g.t0=ts;
+    const pr=Math.min((ts-g.t0)/dur,1); va=g.from+(g.to-g.from)*ease(pr);
+    if(pr>=1){ va=g.to; gA=null; } else g.id=requestAnimationFrame(frame); draw(); }
+  g.id=requestAnimationFrame(frame); draw(); }
+
+// ---------- pull the red and blue vertices apart into two columns ----------
+function stopS(){ if(sA){ cancelAnimationFrame(sA.id); sA=null; } if(u>0) va=1; u=0; }
+function sepTo(){ return sA?1-sA.to:(u>=0.5?0:1); }
+function tapSep(){
+  finishLine(); stopG(); stopPaint(); const to=sepTo(); if(sA) cancelAnimationFrame(sA.id);
+  const g={to,from:u,t0:null}; sA=g; const dur=Math.max(500,1600*Math.abs(to-u));
+  function frame(ts){ if(sA!==g) return; if(g.t0===null) g.t0=ts;
+    const pr=Math.min((ts-g.t0)/dur,1); u=g.from+(g.to-g.from)*pr;
+    if(pr>=1){ u=g.to; sA=null; } else g.id=requestAnimationFrame(frame); draw(); }
+  g.id=requestAnimationFrame(frame); draw(); }
+
+// ---------- painting outward from the first region: each region takes the color its painted neighbours do not use ----------
+function bfsOrder(){ const ord=[0], seen=regs.map((r,i)=>i===0); for(let h=0;h<ord.length;h++) NB[ord[h]].forEach(j=>{ if(!seen[j]){ seen[j]=true; ord.push(j); } }); return ord; }
+function stopPaint(){ if(paint){ cancelAnimationFrame(paint.id); paint=null; } }
+function paintOne(v){
+  const used=NB[v].filter(q=>col[q]>=0).map(q=>col[q]);
+  let k=-1; for(let j=0;j<2;j++) if(used.indexOf(j)<0){ k=j; break; }
+  if(k<0){ failV=v; msg='紫の枠の地域は、赤の地域とも青の地域とも隣り合うので、塗れる色が残っていません。'; return; }
+  col[v]=k; msg=used.length?'オレンジの枠の地域は'+COLORS[1-k].n+'の地域と隣り合うので、'+COLORS[k].n+'で塗ります。':'最初の地域を'+COLORS[k].n+'で塗ります。'; }
+function tapPaint(){
+  finishLine(); stopS(); stopPaint(); col=regs.map(()=>-1); failV=-1;
+  const P={ord:bfsOrder(),i:0,last:performance.now()}; paint=P; paintOne(P.ord[0]);
+  function frame(){ if(paint!==P) return; const now=performance.now();
+    if(now-P.last>=STEP_P){ P.last=now;
+      if(failV>=0||P.i>=P.ord.length-1){ paint=null; draw(); return; }
+      P.i++; paintOne(P.ord[P.i]); draw(); }
+    P.id=requestAnimationFrame(frame); }
+  P.id=requestAnimationFrame(frame); draw(); }
+function clearAll(){ finishLine(); stopS(); stopPaint(); col=regs.map(()=>-1); failV=-1; draw(); }
+
+// ---------- adding a line: both pieces keep the old color, then one side swaps red and blue ----------
+function finishLine(){ if(lAn){ cancelAnimationFrame(lAn.id); col=lAn.colB; lAn=null; } }
+function addLine(){
+  finishLine(); stopS(); stopPaint(); failV=-1; if(nL>=LINES.length) return;
+  const old={}; regs.forEach((r,i)=>{ old[r.k]=col[i]; }); const ok=complete(col);
+  hist.push(old); nL++; buildRegions();
+  const colA=regs.map(r=>old[r.k.slice(0,-1)]), colB=colA.map((k,i)=>ok&&regs[i].k.slice(-1)==='1'?1-k:k);
+  col=colA.slice(); const A={ok,colA,colB,f:0,t0:null,dur:ok?3000:900}; lAn=A;
+  function frame(ts){ if(lAn!==A) return; if(A.t0===null) A.t0=ts;
+    A.f=Math.min((ts-A.t0)/A.dur,1);
+    if(A.f>=1){ col=A.colB; lAn=null; } else A.id=requestAnimationFrame(frame); draw(); }
+  A.id=requestAnimationFrame(frame); draw(); }
+function popLine(){
+  finishLine(); stopS(); stopPaint(); failV=-1; if(nL<=1) return;
+  nL--; buildRegions(); const old=hist.pop(); if(old) col=regs.map(r=>old[r.k]); draw(); }
+function linePhase(){ if(!lAn) return null; const f=lAn.f*lAn.dur/3000;
+  return {lp:Math.min(1,f/0.3), grow:f<0.3, hold:lAn.ok&&f>=0.3&&f<0.5, w:lAn.ok?Math.max(0,Math.min(1,(f-0.5)/0.45)):0}; }
+
+// ---------- drawing ----------
+function draw(){
+  const lp=linePhase(), cur=paint&&failV<0?paint.ord[paint.i]:-1;
+  const tv=failV>=0?[failV].concat(NB[failV].filter(q=>col[q]>=0)):[];
+  const tri=edges.map((e,i)=>i).filter(i=>tv.indexOf(edges[i].a)>=0&&tv.indexOf(edges[i].b)>=0);
+  const fading=lp&&lp.w>0, hb=!!lp&&!lp.hold;
+  document.getElementById('graph').innerHTML=svgOf({col,va,u,cur,fail:failV,tri,lp:lp?lp.lp:1,newLine:!!lp,mixTo:fading?lAn.colB:null,mixW:lp?ease(lp.w):0,hideBad:hb});
+  const bad=hb?[]:badOf(col), vv=Math.max(va,u), done=complete(col), sTo=sepTo();
+  const gTo=gA?gA.to:(va>=0.5?0:1);
+  const bk=[gTo,sTo,u>0||!!sA,done,nL,mode].join('|');
+  if(bk!==btnKey){ btnKey=bk;
+    const bg=document.getElementById('btn-graph'); bg.textContent=gTo===1?'グラフに表す':'地図にもどす'; bg.disabled=u>0||!!sA;
+    const bs=document.getElementById('btn-sep'); bs.textContent=sTo===1?'2 つの集合に分ける':'もとの位置にもどす'; bs.disabled=!(done||u>0||sA);
+    document.getElementById('btn-add').disabled=nL>=LINES.length; document.getElementById('btn-pop').disabled=nL<=1; }
+  const showV=vv>0.01;
+  const hasR=col.some(k=>k===0), hasB=col.some(k=>k===1);
+  const lk=[showV,hasR,hasB,bad.length>0,cur>=0,failV,!!lp].join('|');
+  if(lk!==legKey){ legKey=lk; let h='';
+    // swatches only for the colors that some region actually has now
+    [hasR,hasB].forEach((has,k)=>{ if(has) h+='<span><b style="background:'+COLORS[k].c+(showV?'':';opacity:.55')+'"></b><span>'+COLORS[k].n+'で塗った'+(showV?'頂点（地域）':'地域')+'</span></span>'; });
+    if(showV) h+='<span><b class="dot"></b><span>頂点（地域）</span></span><span><i style="background:#333"></i><span>'+lab('辺（隣り合う $2$ つの地域を結ぶ）')+'</span></span>';
+    if(lp) h+='<span><i style="background:var(--c-orange)"></i><span>新しく引いた直線</span></span>';
+    if(bad.length) h+='<span><i class="hl" style="background:var(--c-purple)"></i><span>同じ色で隣り合う境界線'+(showV?'と辺':'')+'</span></span>';
+    if(cur>=0) h+='<span><b class="frame"></b><span>いま塗った地域（太い枠）</span></span>';
+    if(failV>=0) h+='<span><b class="frame fail"></b><span>塗れる色が残っていない地域</span></span><span><i class="hl" style="background:var(--c-purple)"></i><span>'+lab('互いに隣り合う $'+tv.length+'$ つの地域の境界線'+(showV?'と辺':''))+'</span></span>';
+    document.getElementById('legend').innerHTML=h; }
+  const N=regs.length, nr=col.filter(k=>k===0).length, nb=col.filter(k=>k===1).length, nn=N-nr-nb;
+  let l1;
+  if(lp) l1='直線 $'+nL+'$ 本で区切り、地域が $'+N+'$ 個になりました。';
+  else if(sA) l1=sA.to===1?'赤の頂点を左へ、青の頂点を右へ集めています。':'頂点をもとの位置にもどしています。';
+  else if(u>=1) l1='頂点を赤の集合（$'+nr+'$ 個）と青の集合（$'+nb+'$ 個）に分けました。';
+  else if(gA) l1=gA.to===1?'地域に頂点を置き、隣り合う地域を辺で結んでいます。':'地図の形にもどしています。';
+  else if(va>=1) l1='頂点 $'+N+'$ 個、辺 $'+edges.length+'$ 本のグラフです。';
+  else l1=(mode===2?'直線 $'+nL+'$ 本で区切った、':'')+'地域が $'+N+'$ 個の白地図です。';
+  const l2='赤 $'+nr+'$ 個、青 $'+nb+'$ 個'+(nn?'、まだ塗っていない地域 $'+nn+'$ 個':'');
+  let l3='', cls='';
+  if(lp&&lp.grow) l3='新しい直線を引いています。';
+  else if(lp&&lp.hold){ l3='直線で分かれた $2$ つの地域は同じ色のままなので、新しい直線をはさんで同じ色が隣り合っています。'; cls='ng'; }
+  else if(lp&&lp.w>0){ l3='新しい直線の片側の地域の色を、すべて入れかえています。直線をはさむ組は違う色になり、ほかの組は $2$ つとも入れかわるか $2$ つとも変わらないので、違う色のままです。'; cls='now'; }
+  else if(paint||failV>=0){ l3=msg; cls=failV>=0?'ng':'now'; }
+  else if(bad.length){ l3='同じ色で隣り合う組が $'+bad.length+'$ 組あります。'; cls='ng'; }
+  else if(done&&u>=1){ l3='同じ集合の頂点どうしを結ぶ辺は $0$ 本です。どの辺も赤の頂点と青の頂点を結ぶので、$2$ 部グラフです。'; cls='ok'; }
+  else if(done) { l3='隣り合う地域はすべて違う色です。$2$ 色で塗り分けられました。'; cls='ok'; }
+  else if(nn<N) l3='いまのところ、同じ色で隣り合う地域はありません。';
+  if(failV>=0&&!paint) l3+='互いに隣り合う $3$ つの地域があるので、$2$ 色では塗り分けられません。';
+  const ck=l1+'|'+l2+'|'+l3+'|'+cls;
+  if(ck!==calcKey){ calcKey=ck;
+    document.getElementById('live-calc').innerHTML='<div>'+lab(l1)+'</div><div>'+lab(l2)+'</div>'+(l3?'<div class="'+cls+'">'+lab(l3)+'</div>':''); }
+}
+
+const DESC={
+  1:'正方形を縦と横に $3$ つずつ区切った、碁盤の目の地図です。「2 色で順に塗る」をタップすると、左上の地域を赤で塗り、そこから隣り合う地域へ順に、隣と違う色で塗り広げます。塗り終えたら「2 つの集合に分ける」で、赤の頂点を左、青の頂点を右に集めて、辺がどこを結んでいるか見てみましょう。',
+  2:'長方形に直線を引いて区切った地図です。塗り分けが済んだ状態で「直線を 1 本ふやす」をタップすると、新しい直線の片側の地域の色をすべて入れかえて、塗り分けを保ちます。直線を何本引いても $2$ 色で塗り分けられることを確かめましょう。「1 本前にもどす」をタップすると、その直線を引く前の地図にもどります。ふやした直線をもどしたときは塗り方も引く前にもどり、最初からある直線をもどしたときは色が消えます。',
+  3:'まん中の列だけを $3$ つに区切った地図です。境界線が $3$ 本集まる点（まん中の列の区切りの両端）では、まわりの $3$ つの地域が互いに隣り合います。「2 色で順に塗る」をタップして、どこで塗れなくなるかを見てみましょう。'};
+function applyMode(){
+  finishLine(); stopPaint(); stopG(); stopS(); va=0; failV=-1; nL=2; hist=[];
+  buildRegions();
+  [1,2,3].forEach(m=>document.getElementById('tab'+m).classList.toggle('active',mode===m));
+  document.getElementById('line-row').style.display=mode===2?'':'none';
+  document.getElementById('mode-desc').innerHTML=lab(DESC[mode]);
+  btnKey=null; legKey=null; calcKey=null; draw(); }
+
+function setupTap(){
+  const svg=document.getElementById('graph'),wrap=document.getElementById('svg-wrap');
+  let lastTouch=0, t0=null;
+  function inPoly(a,x,y){ let r=false; for(let i=0,j=a.length-1;i<a.length;j=i++){ const xi=a[i][0],yi=a[i][1],xj=a[j][0],yj=a[j][1];
+    if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi) r=!r; } return r; }
+  function tapAt(cx,cy){
+    const rc=svg.getBoundingClientRect(), x=(cx-rc.left)/rc.width*W, y=(cy-rc.top)/rc.height*H;
+    finishLine();
+    const tg=u>0?sepTargets(col):null, su=ease(u);
+    let p=-1;
+    if(Math.max(va,u)>0.5){ let bd=24; regs.forEach((r,i)=>{ const q=tg?lerp(r.c,tg[i],su):r.c, d=Math.hypot(q[0]-x,q[1]-y); if(d<bd){ bd=d; p=i; } }); }
+    if(p<0&&su<0.5) p=regs.findIndex(r=>inPoly(r.P,x,y));
+    if(p<0) return;
+    stopPaint(); stopS(); failV=-1;
+    const n=col[p]+1; col[p]=n>=2?-1:n; draw(); }
+  wrap.addEventListener('click',e=>{ if(Date.now()-lastTouch<800) return; tapAt(e.clientX,e.clientY); });
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); const t=e.touches[0]; t0=e.touches.length===1?[t.clientX,t.clientY]:null; },{passive:true});
+  wrap.addEventListener('touchmove',e=>{ const t=e.touches[0]; if(t0&&Math.hypot(t.clientX-t0[0],t.clientY-t0[1])>10) t0=null; },{passive:true});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); const t=e.changedTouches[0]; if(t0&&t) tapAt(t.clientX,t.clientY); t0=null; });
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); t0=null; });
+}
+
+function initWalkthrough(){
+  const R='\\textcolor{#d9534f}{\\text{赤}}', B='\\textcolor{#2a6df4}{\\text{青}}';
+  const steps=[
+    {label:'Step 1: $2$ 色を赤と青として、白地図が塗り分けられたとする', formula:'\\text{隣り合う }2\\text{ つの地域は、一方が }'+R+'\\text{、もう一方が }'+B},
+    {label:'Step 2: 地域を頂点、隣り合うことを辺とするグラフで言いかえる', formula:'\\text{どの辺も、}'+R+'\\text{ の頂点と }'+B+'\\text{ の頂点を結んでいる}'},
+    {label:'Step 3: 頂点を色で $2$ つの集合に分ける', formula:'\\begin{aligned}&X\\text{：}'+R+'\\text{ の頂点の集合}\\qquad Y\\text{：}'+B+'\\text{ の頂点の集合}\\\\ &X\\text{ の頂点どうし、}Y\\text{ の頂点どうしは辺で結ばれていない}\\end{aligned}'},
+    {label:'Step 4: (1) の結論', formula:'\\begin{aligned}&\\text{異なる集合の頂点どうしを結ぶ辺だけで構成されている}\\\\ &\\text{ので、}2\\text{ 部グラフ}\\end{aligned}'},
+    {label:'Step 5: 逆に、$2$ 部グラフなら $2$ 色で塗り分けられる', formula:'\\begin{aligned}&X\\text{ の頂点の地域を }'+R+'\\text{、}Y\\text{ の頂点の地域を }'+B+'\\text{ で塗ると、}\\\\ &\\text{どの辺も両端の色が違う}\\end{aligned}'},
+    {label:'Step 6: 互いに隣り合う $3$ つの地域があると、$2$ 色では塗れない', formula:'\\begin{aligned}&2\\text{ つを }'+R+'\\text{ と }'+B+'\\text{ で塗ると、}3\\text{ つ目はどちらとも隣り合う}\\\\ &\\text{ので塗れる色が残らない（タブ「2 色で塗れない地図」）}\\end{aligned}'},
+    {label:'Step 7: (2) 碁盤の目の地図をかく', formula:'\\begin{aligned}&\\text{正方形を縦と横に }3\\text{ つずつ区切った }9\\text{ つの地域を、}\\\\ &\\text{市松模様に }'+R+'\\ 5\\text{ つ、}'+B+'\\ 4\\text{ つで塗る}\\end{aligned}'},
+    {label:'Step 8: グラフで確かめる', formula:'\\begin{aligned}&\\text{頂点 }9\\text{ 個、辺 }12\\text{ 本。どの辺も }'+R+'\\text{ の頂点と }'+B+'\\text{ の頂点を}\\\\ &\\text{結ぶので }2\\text{ 部グラフ。}2\\text{ 色で塗り分けられている}\\end{aligned}'}
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'),cn=document.getElementById('counter');
+  const pv=document.getElementById('prev'),nx=document.getElementById('next');
+  function render(){ let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+'</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html; box.scrollTop=box.scrollHeight; cn.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1; }
+  // pin the box height so the buttons below do not move; the height is capped at 400px
+  // (lower on a short screen) and the box scrolls to the current step
+  function fixHeight(){
+    const keep=c; let mx=0; box.style.minHeight=box.style.maxHeight='';
+    for(c=0;c<steps.length;c++){ render(); mx=Math.max(mx,box.offsetHeight); }
+    c=keep; box.style.minHeight=box.style.maxHeight=Math.min(mx,400,Math.max(320,window.innerHeight-220))+'px'; render(); }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  fixHeight();
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fixHeight);
+  let rw=window.innerWidth;
+  window.addEventListener('resize',()=>{ if(window.innerWidth!==rw){ rw=window.innerWidth; fixHeight(); } }); }
+
+function init(){
+  document.querySelectorAll('.tx').forEach(el=>{ el.innerHTML=lab(el.textContent); });
+  tex('\\begin{aligned}&\\text{地域} &&\\longrightarrow\\quad\\text{頂点}\\\\ &\\text{境界線で接している }2\\text{ つの地域} &&\\longrightarrow\\quad\\text{その }2\\text{ 頂点を結ぶ辺}\\end{aligned}',document.getElementById('f-rule'),true);
+  tex('\\begin{aligned}&\\text{頂点を }2\\text{ つの集合に分け、異なる集合の頂点どうしを}\\\\ &\\text{結ぶ辺だけで構成されたグラフを }2\\text{ 部グラフという}\\end{aligned}',document.getElementById('f-bip'),true);
+  tex('\\begin{aligned}&(1)\\ 2\\text{ 色だけで塗り分けられるような白地図があるとき、}\\\\ &\\phantom{(1)\\ }\\text{この白地図を表すグラフは、どのようなグラフか。}\\\\ &(2)\\ \\text{(1) のような白地図を、具体的にかいて示せ。}\\end{aligned}',document.getElementById('f-problem'),true);
+  tex('\\begin{aligned}&(1)\\ 2\\text{ 部グラフ（頂点を }2\\text{ つの集合にうまく分けると、}\\\\ &\\phantom{(1)\\ }\\text{どの辺も異なる集合の頂点どうしを結ぶグラフ）}\\\\ &(2)\\ \\text{たとえば、下の図の碁盤の目の地図}\\end{aligned}',document.getElementById('result-box'),true);
+  document.getElementById('ans-desc').innerHTML=lab('正方形を縦と横に $3$ つずつ区切り、市松模様に赤 $5$ つ・青 $4$ つで塗ると、隣り合う地域はすべて違う色になります。グラフに表すと、$12$ 本のどの辺も赤の頂点と青の頂点を結ぶ $2$ 部グラフです。長方形に何本か直線を引いて区切った地図も、$2$ 色で塗り分けられる白地図の例です。');
+  document.getElementById('note-box').innerHTML=lab('角の $1$ 点だけで接している地域どうし（碁盤の目で斜めに並ぶ地域など）は、隣り合うとはしません。また、地域をタップして塗るときに最初の地域を青にしても、すべての色が入れかわるだけなので、塗り分けられるかどうかは変わりません。');
+  mode=1; buildRegions();
+  document.getElementById('answer').innerHTML=svgOf({col:regs.map((r,i)=>(Math.floor(i/3)+i%3)%2),va:1,u:0,cur:-1,fail:-1,lp:1});
+  document.getElementById('btn-graph').addEventListener('click',tapGraph);
+  document.getElementById('btn-paint').addEventListener('click',tapPaint);
+  document.getElementById('btn-sep').addEventListener('click',tapSep);
+  document.getElementById('btn-clear').addEventListener('click',clearAll);
+  document.getElementById('btn-add').addEventListener('click',addLine);
+  document.getElementById('btn-pop').addEventListener('click',popLine);
+  [1,2,3].forEach(m=>document.getElementById('tab'+m).addEventListener('click',()=>{ mode=m; applyMode(); }));
+  initWalkthrough();
+  setupTap();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

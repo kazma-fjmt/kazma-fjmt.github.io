@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>高齢化率と2軸のグラフ</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; overflow-y: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table.data-table th, .compare-table.data-table td { padding: .3rem .6rem; }
+  .compare-table tr.sel td { background: #f0f5ff; font-weight: 700; }
+  .table-cap { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .chip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 .2rem 0 .5rem; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>高齢化率と2軸のグラフ</h1>
+  <p class="subtitle">年齢層ごとの人口の積み上げ棒グラフに高齢化率の折れ線グラフを重ね、左右 2 つの目盛りで同時に読み取りましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>総人口に占める 65 歳以上の人口の割合を<strong>高齢化率</strong>といいます。年齢層ごとの人口の表から、各年の高齢化率を次のように計算できます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>人口（万人）と高齢化率（%）は単位も大きさもちがうので、1 つの目盛りでは同じ図にうまく表せません。そこで、グラフの左側に棒グラフの目盛りを、右側に折れ線グラフの目盛りを設けると、2 種類のグラフを同時に表現できます。下の図では、次のように目盛りをとっています。</p>
+  <div class="formula-box" id="f-axes"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">2 軸のグラフを読む</button>
+    <button class="tab" id="tab2">目盛りが 1 つだと</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>調べる年（西暦）</label>
+    <input type="range" id="y-slider" min="1950" max="2020" step="5" value="2020">
+    <span class="slider-val" id="y-value">2020</span>
+  </div>
+  <div class="slider-row" id="s-row">
+    <label>1 % にあてる高さ（万人分）</label>
+    <input type="range" id="s-slider" min="1" max="400" step="1" value="1">
+    <span class="slider-val" id="s-value">1</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-k">高齢化率を順にかき込む</button>
+    <button class="btn primary" id="anim-s">右に目盛りを設ける</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 396" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">棒をタップするか図を横にドラッグすると、調べる年が変わります。図の上で指を縦に動かすと、画面がスクロールします。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <p class="table-cap">年齢層ごとの人口（単位は万人）と高齢化率（%、近似値）</p>
+  <div class="table-wrap"><table class="compare-table data-table" id="data-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+// year, 0-14, 15-64, 65-74, 75+, total population (10 thousand people)
+const DATA=[[1950,2979,5017,309,107,8411],[1955,3012,5517,338,139,9008],[1960,2843,6047,376,164,9430],
+  [1965,2553,6744,434,189,9921],[1970,2515,7212,516,224,10467],[1975,2722,7581,602,284,11194],
+  [1980,2751,7883,699,366,11706],[1985,2603,8251,776,471,12105],[1990,2249,8590,892,597,12361],
+  [1995,2001,8716,1109,717,12557],[2000,1847,8622,1301,900,12693],[2005,1752,8409,1407,1160,12777],
+  [2010,1680,8103,1517,1407,12806],[2015,1589,7629,1734,1613,12709],[2020,1507,7406,1747,1872,12532]];
+const NY=DATA.length;
+const LAYERS=[{name:'0〜14 歳',fill:'#a9dca0'},{name:'15〜64 歳',fill:'#bfe3f2'},
+  {name:'65〜74 歳',fill:'#f7c98f'},{name:'75 歳以上',fill:'#f2a6a3'}];
+const old=i=>DATA[i][3]+DATA[i][4];
+const rate=i=>old(i)*100/DATA[i][5];
+
+const W=600,H=396,mL=56,mR=44,PW=W-mL-mR,TT=34,TH=320,VMAX=14000,SLOT=PW/NY,BW=21,STEP=520,GROW=300;
+const py=v=>TT+TH-v/VMAX*TH;
+const xc=i=>mL+SLOT*(i+0.5);
+
+let mode=1, yi=NY-1, sVal=1, enumK=-1, enumT=0, enumAnim=null, sAnim=null, sTo=400;
+let legendKey=null, tableKey=null;
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// num/den (positive integers): "= exact" when it is a decimal of at most 6 places, otherwise "~= apx"
+function val(num,den){
+  const n=BigInt(num), d=BigInt(den);
+  if((n*1000000n)%d===0n) return '= '+fmt(Number(n)/Number(d));
+  return '\\fallingdotseq '+apx(Number(n)/Number(d));
+}
+function nw(h){ return '<span style="white-space:nowrap">'+h+'</span>'; }
+
+function init(){
+  tex('\\text{高齢化率}=\\dfrac{(65\\text{〜}74\\text{ 歳の人口})+(75\\text{ 歳以上の人口})}{\\text{総人口}}\\times 100\\ (\\%)', document.getElementById('f-rule'), true);
+  tex('\\begin{gathered}\\text{左の目盛り（棒グラフ）：}0\\text{〜}14000\\text{ 万人}\\\\ \\text{右の目盛り（折れ線グラフ）：}0\\text{〜}35\\ \\%\\\\[4pt] \\text{右の }5\\ \\%\\text{ と左の }2000\\text{ 万人が同じ高さ}\\\\ \\text{（}1\\ \\%\\text{ を }400\\text{ 万人分の高さにかく）}\\end{gathered}', document.getElementById('f-axes'), true);
+  tex('\\begin{gathered}\\text{1950 年から 2020 年までの年齢層ごとの人口の積み上げ棒グラフ}\\\\ \\text{（左の目盛り）に、高齢化率の推移を表す折れ線グラフ（右の目盛り）}\\\\ \\text{を重ねた下の図から、どのようなことを読み取ることができるか述べよ。}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('\\begin{aligned}&\\text{・総人口は 2010 年まで増え続け、その後は減少に転じている。}\\\\ &\\text{・高齢化率は上がり続けている（1950 年 }\\fallingdotseq 4.946\\ \\%\\text{、2020 年 }\\fallingdotseq 28.878\\ \\%\\text{）。}\\\\ &\\text{・1990 年ごろから、高齢化率の上がり方が急になっている。}\\\\ &\\text{・総人口が減り始めた 2010 年以降も、高齢化率は上がり続けている。}\\\\ &\\text{・2000 年には、65 歳以上の人口が 0〜14 歳の人口を上回っている。}\\\\ &\\text{・日本の高齢化は、数十年前から進み続けていることが読み取れる。}\\end{aligned}', document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 2 つの目盛りの役割を確かめる',
+      formula:'\\begin{aligned}&\\text{棒グラフ（年齢層ごとの人口）は、左の目盛り（万人）で読む}\\\\ &\\text{折れ線グラフ（高齢化率）は、右の目盛り（\\%）で読む}\\end{aligned}' },
+    { label:'Step 2: 1950 年の高齢化率を表から計算する',
+      formula:'\\text{高齢化率}=\\dfrac{309+107}{8411}\\times 100=\\dfrac{416}{8411}\\times 100\\fallingdotseq 4.946\\ (\\%)' },
+    { label:'Step 3: 2020 年の高齢化率も計算する',
+      formula:'\\text{高齢化率}=\\dfrac{1747+1872}{12532}\\times 100=\\dfrac{3619}{12532}\\times 100\\fallingdotseq 28.878\\ (\\%)' },
+    { label:'Step 4: 総人口の変化を表の総人口で確かめる（棒の高さもほぼ同じ）',
+      formula:'\\begin{aligned}&\\text{総人口（万人）：}8411\\ (1950\\text{ 年})\\ \\to\\ 12806\\ (2010\\text{ 年})\\ \\to\\ 12532\\ (2020\\text{ 年})\\\\ &\\text{2010 年までは増え、その後は減少に転じている}\\end{aligned}' },
+    { label:'Step 5: 折れ線（右の目盛り）で高齢化率の変化を読む',
+      formula:'\\begin{aligned}&\\text{5 年前の値との差は、1985 年までは 1.3 ポイント未満、}\\\\ &\\text{1990 年からは 1.7 ポイント以上}\\\\ &\\text{高齢化率は上がり続け、1990 年ごろから上がり方が急になっている}\\end{aligned}' },
+    { label:'Step 6: 2 つのグラフを重ねて読む',
+      formula:'\\begin{aligned}&\\text{総人口（万人）：}12806\\to 12709\\to 12532\\ (2010,\\ 2015,\\ 2020\\text{ 年})\\\\ &\\text{高齢化率（\\%、近似値）：}22.833\\to 26.336\\to 28.878\\\\ &\\text{総人口が減っても 65 歳以上の人口は増え、割合は上がり続けている}\\end{aligned}' },
+    { label:'Step 7: 65 歳以上と 0〜14 歳の人口をくらべる',
+      formula:'\\begin{aligned}&1995\\text{ 年：}1109+717=1826<2001\\ (0\\text{〜}14\\text{ 歳})\\\\ &2000\\text{ 年：}1301+900=2201>1847\\ (0\\text{〜}14\\text{ 歳})\\\\ &\\text{2000 年には、65 歳以上の人口が 0〜14 歳の人口を上回っている}\\end{aligned}' },
+    { label:'Step 8: 読み取ったことをまとめる',
+      formula:'\\begin{aligned}&\\text{日本の高齢化は数十年前から進み続け、2020 年には}\\\\ &\\text{総人口のおよそ 3.5 人に 1 人が 65 歳以上（}12532\\div 3619\\fallingdotseq 3.463\\text{）}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html; box.scrollTop=box.scrollHeight;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  // fix the box at the height of all steps stacked (capped at 400px so Step 1 leaves little blank, scrolling to the current step) so the buttons below do not move
+  function fixHeight(){
+    const keep=c; let mx=0; box.style.minHeight=box.style.maxHeight='';
+    for(c=0;c<steps.length;c++){ render(); mx=Math.max(mx,box.offsetHeight); }
+    c=keep; box.style.minHeight=box.style.maxHeight=Math.min(mx,Math.max(320,Math.min(400,window.innerHeight-220)))+'px'; render();
+  }
+  fixHeight();
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fixHeight);
+  let rw=window.innerWidth; window.addEventListener('resize',()=>{ if(window.innerWidth!==rw){ rw=window.innerWidth; fixHeight(); } });
+}
+
+// right-axis tick step for the current scale: labels at least 22px apart
+function rStep(s){
+  const C=[5,10,25,50,100,250,500,1000,2500,5000,10000];
+  return C.find(c=>c*s*TH/VMAX>=22)||10000;
+}
+
+function draw(){
+  const now=performance.now();
+  const s=mode===1?400:sVal, fade=mode===2;
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  let g='';
+  g+='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  for(let v=2000;v<=VMAX;v+=2000) g+='<line x1="'+mL+'" y1="'+py(v)+'" x2="'+(mL+PW)+'" y2="'+py(v)+'" stroke="#eee"/>';
+
+  // stacked bars
+  for(let i=0;i<NY;i++){
+    const x0=xc(i)-BW/2; let base=0;
+    for(let L=0;L<4;L++){
+      const h=DATA[i][L+1];
+      g+='<rect x="'+x0.toFixed(2)+'" y="'+py(base+h).toFixed(2)+'" width="'+BW+'" height="'+(h/VMAX*TH).toFixed(2)+
+         '" fill="'+LAYERS[L].fill+'" stroke="#fff" stroke-width="0.6"'+(fade?' opacity="0.35"':'')+'/>';
+      base+=h;
+    }
+  }
+  // selected bar: frame around the 65+ part and guide from the top to the left axis
+  const sel=DATA[yi], top=sel[1]+sel[2]+sel[3]+sel[4], x0=xc(yi)-BW/2;
+  g+='<rect x="'+(x0-1).toFixed(2)+'" y="'+(py(top)-1).toFixed(2)+'" width="'+(BW+2)+'" height="'+((sel[3]+sel[4])/VMAX*TH+2).toFixed(2)+
+     '" fill="none" stroke="var(--c-purple)" stroke-width="2.2"/>';
+  g+='<line x1="'+mL+'" y1="'+py(top).toFixed(2)+'" x2="'+x0.toFixed(2)+'" y2="'+py(top).toFixed(2)+'" stroke="#777" stroke-width="1.5" stroke-dasharray="5 4"/>';
+
+  g+='<line x1="'+mL+'" y1="'+TT+'" x2="'+mL+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  g+='<line x1="'+(mL+PW)+'" y1="'+TT+'" x2="'+(mL+PW)+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  g+='<line x1="'+mL+'" y1="'+(TT+TH)+'" x2="'+(mL+PW)+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+
+  // rate line: during the animation only the points up to enumK, the last segment growing
+  const last=enumK<0?NY-1:enumK;
+  const grow=enumK>0?Math.min(1,(now-enumT)/GROW):1;
+  const P=i=>[xc(i),py(rate(i)*s)];
+  let d='';
+  for(let i=0;i<=last;i++){
+    let [x,y]=P(i);
+    if(i===last && i>0 && grow<1){ const [x1,y1]=P(i-1); x=x1+(x-x1)*grow; y=y1+(y-y1)*grow; }
+    d+=(i?' L ':'M ')+x.toFixed(2)+' '+y.toFixed(2);
+  }
+  g+='<path d="'+d+'" fill="none" stroke="var(--c-purple)" stroke-width="2.5" stroke-linejoin="round"/>';
+  const ptN=grow<1?last:last+1;
+  for(let i=0;i<ptN;i++){ const [x,y]=P(i); g+='<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="3.5" fill="var(--c-purple)" stroke="#fff" stroke-width="1.2"/>'; }
+  if(grow<1){ const [x1,y1]=P(last-1),[x2,y2]=P(last); g+='<circle cx="'+(x1+(x2-x1)*grow).toFixed(2)+'" cy="'+(y1+(y2-y1)*grow).toFixed(2)+'" r="2.5" fill="var(--c-purple)"/>'; }
+  const selPt=yi<ptN, rightOn=s>1;
+  if(selPt){
+    const [x,y]=P(yi);
+    if(rightOn) g+='<line x1="'+(x+6).toFixed(2)+'" y1="'+y.toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+y.toFixed(2)+'" stroke="var(--c-purple)" stroke-width="1.5" stroke-dasharray="5 4"/>';
+    g+='<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="5.5" fill="var(--c-purple)" stroke="#fff" stroke-width="2"/>';
+    g+='<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="5.5" fill="none" stroke="var(--c-purple)" stroke-width="2" opacity="0.5">'+
+       '<animate attributeName="r" values="5.5;11;5.5" dur="1.8s" repeatCount="indefinite"/>'+
+       '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+  }
+
+  // tick labels last
+  let tk='';
+  for(let v=0;v<=VMAX;v+=2000) tk+='<text x="'+(mL-6)+'" y="'+(py(v)+4)+'" text-anchor="end" font-size="10.5" fill="#888"'+HALO+'>'+v+'</text>';
+  if(rightOn){
+    const st=rStep(s);
+    for(let p=0;p*s<=VMAX+1e-9;p+=st){
+      tk+='<line x1="'+(mL+PW)+'" y1="'+py(p*s).toFixed(2)+'" x2="'+(mL+PW+4)+'" y2="'+py(p*s).toFixed(2)+'" stroke="var(--c-purple)" stroke-width="1.2"/>';
+      tk+='<text x="'+(mL+PW+7)+'" y="'+(py(p*s)+4).toFixed(2)+'" font-size="10.5" fill="var(--c-purple)"'+HALO+'>'+p+'</text>';
+    }
+    tk+='<text x="'+(mL+PW+4)+'" y="'+(TT-14)+'" font-size="11" fill="var(--c-purple)">(%)</text>';
+  }
+  tk+='<text x="'+(mL-2)+'" y="'+(TT-14)+'" text-anchor="end" font-size="11" fill="#888">(万人)</text>';
+  for(let i=0;i<NY;i++){
+    const on=i===yi;
+    tk+='<text x="'+xc(i).toFixed(2)+'" y="'+(TT+TH+15)+'" text-anchor="middle" font-size="10" fill="'+(on?'var(--accent)':'#888')+'"'+(on?' font-weight="700"':'')+'>'+DATA[i][0]+'</text>';
+  }
+  tk+='<text x="'+(W-4)+'" y="'+(TT+TH+32)+'" text-anchor="end" font-size="11" fill="#888">(年)</text>';
+  document.getElementById('graph').innerHTML=g+tk;
+
+  updateLegend(fade,selPt&&rightOn,s);
+  updateCalc(s,grow,selPt);
+  updateTable();
+  syncButtons();
+}
+
+function updateLegend(fade,pGuide,s){
+  const key=mode+'|'+pGuide+'|'+s;
+  if(key===legendKey) return;
+  legendKey=key;
+  let h='';
+  LAYERS.forEach(L=>{ h+='<span><b style="background:'+L.fill+(fade?';opacity:.35':'')+'"></b><span>'+L.name+'</span></span>'; });
+  h+='<span><i style="background:var(--c-purple)"></i><span>高齢化率の折れ線'+(mode===2?'（1 % を '+s+' 万人分の高さで）':'')+'</span></span>';
+  h+='<span><b style="border:2.2px solid var(--c-purple);background:#fff"></b><span>選んだ年の 65 歳以上の部分</span></span>';
+  h+='<span><i style="background:repeating-linear-gradient(90deg,#777 0 5px,transparent 5px 9px)"></i><span>棒の高さを左の目盛りで読む</span></span>';
+  if(pGuide) h+='<span><i style="background:repeating-linear-gradient(90deg,var(--c-purple) 0 5px,transparent 5px 9px)"></i><span>点の高さを右の目盛りで読む</span></span>';
+  document.getElementById('legend').innerHTML=h;
+}
+
+function chip(L){ return '<span class="chip" style="background:'+LAYERS[L].fill+'"></span>'; }
+
+function updateCalc(s,grow,selPt){
+  const r=DATA[yi], Y=r[0], o=old(yi), N=r[5];
+  let h='<div>'+Y+' 年の人口（万人）：'+[0,1,2,3].map(L=>nw(chip(L)+LAYERS[L].name+' '+T(String(r[L+1])))).join('')+
+        nw('　総人口 '+T(String(N)))+'</div>';
+  const rt='\\dfrac{'+r[3]+'+'+r[4]+'}{'+N+'}\\times 100';
+  if(mode===1){
+    h+='<div style="color:var(--c-purple)">高齢化率 '+nw(T(rt+' '+val(o*100,N))+' %')+'</div>';
+    if(yi>0){
+      const q=DATA[yi-1], dN=N-q[5], num=o*q[5]-old(yi-1)*N;
+      h+='<div>5 年前とくらべると、総人口は '+nw(T(String(Math.abs(dN)))+' 万人'+(dN>0?'増え、':'減り、'))+
+         '高齢化率は '+nw(T(val(num*100,N*q[5]))+' ポイント上がりました。')+'</div>';
+    }else h+='<div>1950 年は表の最初の年なので、5 年前とはくらべられません。</div>';
+    if(enumK>=0){
+      h+='<div style="color:var(--muted)">'+(grow<1?Y+' 年の高齢化率を計算して、折れ線をのばしています。':
+        (enumK===0?'1950 年の点をかき込みました。':'1950 年から '+Y+' 年までの '+(enumK+1)+' 個の点をかき込みました。'))+'</div>';
+    }
+  }else{
+    h+='<div>1 % にあてる高さ：左の目盛りで '+nw(T(s+'\\text{ 万人分}'))+'</div>';
+    h+='<div style="color:var(--c-purple)">'+Y+' 年の点の高さ：'+nw(T(rt+(s>1?'\\times '+s:'')+' '+val(o*100*s,N))+' 万人分')+
+       (s===1?'（高齢化率の値そのもの）':'')+'</div>';
+    const a=DATA[0], b=DATA[NY-1], num=(old(NY-1)*a[5]-old(0)*b[5])*100*s, den=a[5]*b[5]*140;
+    const pct=num/den;
+    h+='<div>1950 年から 2020 年までの折れ線の上がり幅は、図の高さの '+nw(T(val(num,den))+' %')+'</div>';
+    h+='<div style="color:var(--muted)">'+(pct<5?'折れ線がほとんど平らで、高齢化率の上がり方が読み取れません。':
+      s<400?'1 % にあてる高さを大きくするほど、上がり方が読み取りやすくなります。':
+      '右の 5 % と左の 2000 万人が同じ高さになり、目盛り線がそろいました。')+'</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function updateTable(){
+  const key=yi+'|'+enumK+'|'+mode;
+  if(key===tableKey) return;
+  tableKey=key;
+  let h='<tr><th class="rowhead">西暦（年）</th>'+LAYERS.map(L=>'<th class="rowhead">'+L.name+'</th>').join('')+
+        '<th class="rowhead">総人口</th><th class="rowhead">高齢化率</th></tr>';
+  DATA.forEach((r,i)=>{
+    const done=mode===2||enumK<0||i<=enumK;
+    h+='<tr'+(i===yi?' class="sel"':'')+'><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td><td>'+r[5]+'</td><td>'+
+       (done?T(val(old(i)*100,r[5])):'—')+'</td></tr>';
+  });
+  document.getElementById('data-table').innerHTML=h;
+}
+
+function setYear(i){
+  yi=Math.max(0,Math.min(NY-1,i));
+  document.getElementById('y-slider').value=DATA[yi][0];
+  document.getElementById('y-value').textContent=DATA[yi][0];
+}
+function setS(v){
+  sVal=Math.round(Math.max(1,Math.min(400,v)));
+  document.getElementById('s-slider').value=sVal;
+  document.getElementById('s-value').textContent=sVal;
+}
+
+function stopEnum(){ if(enumAnim){ cancelAnimationFrame(enumAnim); enumAnim=null; } enumK=-1; }
+function stopS(){ if(sAnim){ cancelAnimationFrame(sAnim); sAnim=null; } }
+
+function startEnum(){
+  stopEnum(); stopS();
+  enumK=0; enumT=performance.now(); setYear(0);
+  function frame(){
+    const now=performance.now();
+    if(now-enumT>=STEP){
+      enumT=now; enumK++;
+      if(enumK>=NY){ enumK=-1; enumAnim=null; draw(); return; }
+      setYear(enumK);
+    }
+    enumAnim=requestAnimationFrame(frame);
+    draw();
+  }
+  enumAnim=requestAnimationFrame(frame);
+  draw();
+}
+
+function syncButtons(){
+  const goingTo=sAnim ? 1-(sTo===400?1:0) : (sVal>=200?0:1);
+  const t=goingTo===1?'右に目盛りを設ける':'目盛りを 1 つにもどす';
+  const b=document.getElementById('anim-s');
+  if(b.textContent!==t) b.textContent=t;
+}
+function sweepS(){
+  const to=sAnim ? (sTo===400?1:400) : (sVal>=200?1:400);
+  stopS(); stopEnum(); sTo=to;
+  const from=sVal, dur=Math.max(900,2600*Math.abs(to-from)/399);
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    setS(from+(to-from)*e);
+    sAnim = pr<1 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  sAnim=requestAnimationFrame(frame);
+  syncButtons();
+}
+
+function applyMode(){
+  stopEnum(); stopS();
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  document.getElementById('s-row').style.display=mode===2?'':'none';
+  document.getElementById('anim-k').style.display=mode===1?'':'none';
+  document.getElementById('anim-s').style.display=mode===2?'':'none';
+  if(mode===2) setS(1);
+  document.getElementById('mode-desc').innerHTML=mode===1?
+    '調べる年を選ぶと、その年の棒の上端から左の目盛りへ、折れ線の点から右の目盛りへ破線を引きます。2 本の破線で、人口と高齢化率を 1 つの図から同時に読み取れます。「高齢化率を順にかき込む」をタップすると、表の値から各年の高齢化率を計算し、1950 年から 1 点ずつ折れ線をかき足していきます。':
+    '高齢化率を左の目盛りだけで読もうとして、1 % を 1 万人分の高さにかくと、折れ線は 0 の線に張りついてしまいます。「右に目盛りを設ける」をタップすると、1 % にあてる高さを 400 万人分まで広げながら、その高さを読むための目盛りを右側に付けていきます。';
+  document.getElementById('note-box').innerHTML=mode===1?
+    '4 つの年齢層の人口の和（棒の高さ）は、年齢が不詳の人を除いていることや、万人未満を四捨五入していることにより、表の総人口と少しずれる年があります（1990 年は和が 12328 万人、総人口が 12361 万人）。高齢化率は総人口でわって求めています。高齢化率の差は % の値どうしの差なので、「ポイント」で表しています。':
+    '左右の目盛りの対応のとり方は 1 通りではありません。1 % にあてる高さが小さすぎると折れ線が平らに見え、大きすぎると図からはみ出します。この図では、高齢化率（0〜29 % ほど）が図の高さに収まり、目盛り線が左右でそろうように、1 % を 400 万人分の高さにしています。';
+  legendKey=null; tableKey=null;
+  draw();
+}
+
+function setupControls(){
+  const ys=document.getElementById('y-slider'), ss=document.getElementById('s-slider');
+  ys.addEventListener('input',()=>{ const v=parseFloat(ys.value); stopEnum(); setYear(Math.round((v-1950)/5)); draw(); });
+  ss.addEventListener('input',()=>{ const v=parseFloat(ss.value); stopS(); setS(v); draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+  document.getElementById('anim-k').addEventListener('click',startEnum);
+  document.getElementById('anim-s').addEventListener('click',sweepS);
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0;
+  function pick(cx){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W;
+    return Math.floor((Math.max(mL,Math.min(mL+PW-0.01,sx))-mL)/SLOT);
+  }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
+    if(sx<mL || sx>mL+PW || sy<TT-8 || sy>TT+TH+22) return;
+    stopEnum(); dragging=true; setYear(pick(cx)); draw();
+  }
+  function moveDrag(cx){ if(dragging){ const i=pick(cx); if(i!==yi){ setYear(i); draw(); } } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  // the first 6px decide the direction (left-right drags the year, up-down scrolls the page); a touch that does not move selects the year under it
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return;
+    const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>
