@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>フェルミ推定で見積もる本の冊数</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+  .region-row { display: flex; justify-content: center; gap: .5rem; flex-wrap: wrap; margin: .5rem 0; }
+  .btn.sel { background: #eaf1ff; border-color: var(--accent); }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; } .legend > span > i.bar { height: 10px; }
+  .legend > span > b.ring { border-radius: 50%; background: transparent; border: 3px solid var(--c-orange); width: 16px; height: 16px; }
+  .legend > span > b.tri { width: 0; height: 12px; border-radius: 0; background: transparent; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 12px solid var(--c-purple); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>フェルミ推定で見積もる本の冊数</h1>
+  <p class="subtitle">人口を有効数字 1 桁で表し、1 人あたりの冊数を相乗平均で見積もって、本の冊数の合計を手早く求めましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>見当のつかない数量は、関係のある数量のかけ算の式に表して見積もります。靴の数の合計なら、次の式です。</p>
+  <div class="formula-box" id="f-shoes"></div>
+  <p><b>手順 1</b>　数量 <span id="f-k"></span> の大きさで最も大切なのは桁数、次に最高位の数字 <span id="f-m"></span> です。計算を簡単にするため、有効数字を 1 桁にして次の形で表します。</p>
+  <div class="formula-box" id="f-sci"></div>
+  <p><b>手順 2</b>　見当のつかない数量 <span id="f-l"></span> は、おおよその最小値と最大値を仮定し、桁数を意識して、その<b>相乗平均</b>を手がかりに見積もります。</p>
+  <div class="formula-box" id="f-gm"></div>
+  <p>靴の例では、1 人が所有する靴を最小 1 足、最大 <span id="f-100"></span> 足と仮定して相乗平均 <span id="f-shoe-gm"></span> 足とし、日本の人口 1 億 2 千万人を有効数字 1 桁で表した <span id="f-jp"></span> 人とかけて、およそ <span id="f-shoe-tot"></span> 足（10 億足）と見積もりました。最小値・最大値は、見積もりが実際の数量の <span id="f-tenth"></span> 倍から 10 倍の間に収まるように考えるとよいです。このような見積もりを<b>フェルミ推定</b>とよぶことがあります。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <p>住んでいる地域で答えは変わります。ここでは東京都に住んでいる場合を例にします。</p>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">人口を見積もる</button>
+    <button class="tab" id="tab2">1 人あたりの冊数</button>
+    <button class="tab" id="tab3">合計を見積もる</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="region-row" id="region-row"></div>
+  <div class="slider-row" id="row-m">
+    <label>最高位の数字 <span id="lbl-m"></span> =</label>
+    <input type="range" id="m-slider" min="1" max="9" step="1" value="1">
+    <span class="slider-val" id="m-value">1</span>
+  </div>
+  <div class="slider-row" id="row-n">
+    <label>10 の指数 <span id="lbl-n"></span> =</label>
+    <input type="range" id="n-slider" min="4" max="8" step="1" value="7">
+    <span class="slider-val" id="n-value">7</span>
+  </div>
+  <div class="slider-row" id="row-a">
+    <label>最小値（冊）</label>
+    <input type="range" id="a-slider" min="0" max="3" step="1" value="0">
+    <span class="slider-val" id="a-value">1</span>
+  </div>
+  <div class="slider-row" id="row-b">
+    <label>最大値（冊）</label>
+    <input type="range" id="b-slider" min="1" max="5" step="1" value="4">
+    <span class="slider-val" id="b-value">10000</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-main"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 230" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+  <p>住んでいる地域や、仮定する最小値・最大値によって答えは変わります。上は東京都の場合の一例です。</p>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NW(h){return '<span style="white-space:nowrap">'+h+'</span>';}   // formula + following punctuation on one line
+
+const W=600,AY=170,A3=236;
+let H=230;
+const REG=[{name:'東京都',pop:14047594},{name:'大阪府',pop:8837685},{name:'横浜市',pop:3777491},{name:'鳥取県',pop:553407}];
+const AXR={1:[4,9],2:[0,5],3:[0,13]};
+const LABEL={1:'1 桁に丸める',2:'相乗平均を求める',3:'かけ合わせる'};
+let mode=1, ri=0, em=1, en=7, ea=0, eb=4;
+const U={1:0,2:0,3:0}, UTO={1:1,2:1,3:1};
+let anim=null, animW=0;
+
+function geo(){ return mode===3 ? {L:112,P:458} : {L:44,P:512}; }
+function lx(e){ const g=geo(), r=AXR[mode]; return g.L+(e-r[0])/(r[1]-r[0])*g.P; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0; let s=v.toFixed(6); if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,''); return s==='-0'?'0':s; }
+function sig1(v){ let e=Math.floor(Math.log10(v)+1e-12), m=Math.round(v/Math.pow(10,e)); if(m===10){m=1;e++;} return {m:m,e:e}; }
+function sciTex(m,e){ return e===0 ? String(m) : m+'\\times 10'+(e===1?'':'^{'+e+'}'); }
+function pTex(e){ return e===0 ? '1' : e===1 ? '10' : '10^{'+e+'}'; }
+function commaTex(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'{,}'); }
+function jp(m,e,unit){
+  for(const [k,w] of [[12,' 兆'],[8,' 億'],[4,' 万']]){ if(e>=k) return String(m*Math.pow(10,e-k))+w+unit; }
+  return String(m*Math.pow(10,e))+' '+unit;
+}
+function bookL(){ const s=ea+eb; return s%2===0 ? {m:1,e:s/2,odd:false,s:s} : {m:3,e:(s-1)/2,odd:true,s:s}; }
+// approximate value after the approx sign: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v); if(a===0) return '0';
+  if(a<1e-6){ const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e); let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s)||Math.abs(parseFloat(s))>=10)&&d<cap){ d++; s=m.toFixed(d); } return s+'\\times 10^{'+e+'}'; }
+  v=v+Math.sign(v)*a*1e-12; let d=a<0.1?2-Math.floor(Math.log10(a)):3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s)&&d<cap){ d++; s=v.toFixed(d); } return s;
+}
+function ratioStr(k,p){
+  // k/p is exact only when the reduced denominator has no prime factors other than 2 and 5
+  const r=k/p; let x=BigInt(k), b=BigInt(p); for(let y=b;y!==0n;) [x,y]=[y,x%y]; b/=x;
+  while(b%2n===0n) b/=2n; while(b%5n===0n) b/=5n; if(b===1n) return {s:fmt(r), eq:'='};
+  // add digits until the shown value falls on the same side of 0.1 and 10 as the exact ratio
+  const ins=r>=0.1&&r<=10, inShown=t=>t>=0.1&&t<=10; let s=apx(r);
+  for(let d=(s.split('.')[1]||'').length+1; inShown(parseFloat(s))!==ins&&d<14; d++) s=r.toFixed(d);
+  return {s:s, eq:'\\fallingdotseq'};
+}
+function ln(x1,y1,x2,y2,c,w,x){ return '<line x1="'+(+x1).toFixed(2)+'" y1="'+(+y1).toFixed(2)+'" x2="'+(+x2).toFixed(2)+'" y2="'+(+y2).toFixed(2)+'" stroke="'+c+'" stroke-width="'+(w||1)+'"'+(x||'')+'/>'; }
+function fo(x,y,w,h,inner,style){ return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="'+(style||'')+'">'+inner+'</div></foreignObject>'; }
+const TICKS='height:100%;display:flex;align-items:center;justify-content:center;font-size:13px;color:#999;white-space:nowrap';
+
+function init(){
+  const spans={'f-k':'k','f-m':'m','f-l':'l','lbl-m':'m','lbl-n':'n','f-100':'100=10^{2}','f-shoe-gm':'\\sqrt{1\\times 10^{2}}=10',
+    'f-jp':'1\\times 10^{8}','f-shoe-tot':'1\\times 10^{8}\\times 10=10^{9}','f-tenth':'\\frac{1}{10}'};
+  for(const id in spans){ const el=document.getElementById(id); el.innerHTML=T(spans[id]); el.style.whiteSpace='nowrap'; }
+  tex('\\boxed{\\text{靴の数の合計}}=\\boxed{\\text{日本の人口}}\\times\\boxed{\\text{1 人が所有する靴の数}}', document.getElementById('f-shoes'), true);
+  tex('k=m\\times 10^{n} \\qquad (m=1,2,\\cdots,9)', document.getElementById('f-sci'), true);
+  tex('\\sqrt{10^{a}\\times 10^{b}}=10^{\\frac{a+b}{2}}', document.getElementById('f-gm'), true);
+  tex('\\begin{aligned}&\\text{身の回りの数量を見積もってみよう。}\\\\'+
+      '&\\text{(1) あなたが住んでいる都道府県、または市区町村の人口 } k\\\\'+
+      '&\\qquad \\text{を見積もり、} k=m\\times 10^{n} \\text{ の形で表せ。また、実際の数値を調べよ。}\\\\'+
+      '&\\text{(2) (1) で見積もった値を用いて、その範囲に住んでいる人が}\\\\'+
+      '&\\qquad \\text{所有している本の冊数の合計を見積もれ。}\\end{aligned}', document.getElementById('f-problem'), true);
+  tex('\\begin{aligned}&\\text{(1) 例：東京都 } k=1\\times 10^{7}\\ \\text{(人)}\\\\'+
+      '&\\qquad \\text{実際は } 14{,}047{,}594 \\text{ 人 (2020 年の国勢調査)}\\\\'+
+      '&\\text{(2) 1 人あたり } \\sqrt{1\\times 10^{4}}=10^{2} \\text{ 冊と見積もり}\\\\'+
+      '&\\qquad 1\\times 10^{7}\\times 10^{2}=10^{9}\\ \\text{(冊)} \\text{、およそ 10 億冊}\\end{aligned}', document.getElementById('result-box'), true);
+  document.getElementById('region-row').innerHTML=REG.map((r,i)=>'<button class="btn" id="reg'+i+'">'+r.name+'</button>').join('');
+  initWalkthrough(); setupControls(); setupDrag(); applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 本の冊数の合計を式で表す', formula:'\\boxed{\\text{本の冊数の合計}}=\\boxed{\\text{人口}}\\times\\boxed{\\text{1 人が所有する本の冊数}}' },
+    { label:'Step 2: (1) 東京都の人口を見積もる', formula:'\\text{およそ 1000 万人と考えて}\\quad k=1\\times 10^{7}\\ \\text{(人)}' },
+    { label:'Step 3: (1) 実際の数値を調べる', formula:'\\text{2020 年の国勢調査では } 14{,}047{,}594 \\text{ 人} \\fallingdotseq 1\\times 10^{7}\\ \\text{(人)}' },
+    { label:'Step 4: 見積もりが実際の 10 分の 1 倍から 10 倍の間にあるか確かめる', formula:'1\\times 10^{7}\\div 14{,}047{,}594 \\fallingdotseq 0.712 \\qquad 0.1 \\leqq 0.712 \\leqq 10' },
+    { label:'Step 5: (2) 1 人が所有する本の冊数の最小値と最大値を仮定する', formula:'\\text{最小値 } 1 \\text{ 冊、最大値 } 10^{4}=10000 \\text{ 冊}' },
+    { label:'Step 6: 相乗平均で 1 人あたりの冊数を見積もる', formula:'\\sqrt{1\\times 10^{4}}=10^{\\frac{0+4}{2}}=10^{2}=100\\ \\text{(冊)}' },
+    { label:'Step 7: 人口とかけて本の冊数の合計を見積もる', formula:'1\\times 10^{7}\\times 10^{2}=10^{9}\\ \\text{(冊)} \\qquad \\text{すなわち、およそ 10 億冊}' },
+    { label:'Step 8: 「合計を見積もる」のタブで「かけ合わせる」をタップした後の図', formula:'\\text{10 の指数で見ると } 7+2=9 \\text{。かけ算は指数のたし算（棒をつなぐこと）}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} }); nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function axis(lo,hi,minor){
+  const g=geo(); let s='';
+  for(let e=lo;e<=hi;e++){
+    s+='<line x1="'+lx(e)+'" y1="'+(mode===3?30:AY-110)+'" x2="'+lx(e)+'" y2="'+(mode===3?A3:AY)+'" stroke="#eee"/>';
+    if(minor&&e<hi) for(let d=2;d<=9;d++){ const x=lx(e+Math.log10(d)); s+='<line x1="'+x.toFixed(2)+'" y1="'+(AY-5)+'" x2="'+x.toFixed(2)+'" y2="'+(AY+5)+'" stroke="#bbb"/>'; }
+  }
+  const y=mode===3?A3:AY;
+  s+='<line x1="'+(g.L-8)+'" y1="'+y+'" x2="'+(g.L+g.P+8)+'" y2="'+y+'" stroke="#999" stroke-width="1.5"/>';
+  for(let e=lo;e<=hi;e++) s+='<line x1="'+lx(e)+'" y1="'+(y-9)+'" x2="'+lx(e)+'" y2="'+(y+9)+'" stroke="#888" stroke-width="1.5"/>';
+  return s;
+}
+function tickLabels(lo,hi){
+  const y=mode===3?A3+10:AY+16, w=mode===3?32:40; let s='';
+  for(let e=lo;e<=hi;e++) s+=fo(lx(e)-w/2,y,w,26,T(pTex(e)),TICKS+(mode===3?';font-size:12px':''));
+  return s;
+}
+function pulse(x,y,r0,col){
+  return '<circle cx="'+x.toFixed(2)+'" cy="'+y+'" r="'+r0+'" fill="none" stroke="'+col+'" stroke-width="2" opacity="0.5">'+
+    '<animate attributeName="r" values="'+r0+';'+(r0+7)+';'+r0+'" dur="1.8s" repeatCount="indefinite"/>'+
+    '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+}
+
+function drawPop(lg){
+  const R=REG[ri], lp=Math.log10(R.pop), rr=sig1(R.pop), lr=Math.log10(rr.m*Math.pow(10,rr.e)), u=U[1];
+  let s=axis(4,9,true);
+  const b0=lx(lp-1), b1=lx(lp+1);
+  s+='<rect x="'+b0.toFixed(2)+'" y="'+(AY-62)+'" width="'+(b1-b0).toFixed(2)+'" height="62" fill="var(--c-green)" opacity="0.13"/>';
+  s+=ln(b0,AY-62,b0,AY,'var(--c-green)',1,' stroke-dasharray="4 4"')+ln(b1,AY-62,b1,AY,'var(--c-green)',1,' stroke-dasharray="4 4"');
+  lg.push('<span><b style="background:var(--c-green);opacity:.25"></b>実際の人口の 10 分の 1 倍から 10 倍の範囲</span>');
+  const kx=lx(en+Math.log10(em));
+  s+='<line x1="'+kx.toFixed(2)+'" y1="'+(AY-13)+'" x2="'+kx.toFixed(2)+'" y2="'+(AY-70)+'" stroke="var(--c-orange)" stroke-width="2"/>';
+  s+='<circle cx="'+kx.toFixed(2)+'" cy="'+AY+'" r="11" fill="none" stroke="var(--c-orange)" stroke-width="3"/>';
+  s+=fo(kx-15,AY-100,30,28,T('k'),'height:100%;display:flex;align-items:center;justify-content:center;font-size:17px;color:var(--c-orange);text-shadow:0 0 3px #fff,0 0 3px #fff');
+  lg.push('<span><b class="ring"></b><span>見積もり '+T('k')+'</span></span>');
+  const gx=lx(lp+(lr-lp)*u);
+  if(u>0&&Math.abs(lx(lp)-gx)>12){
+    s+='<circle cx="'+lx(lp).toFixed(2)+'" cy="'+AY+'" r="5" fill="#fff" stroke="var(--c-green)" stroke-width="2" stroke-dasharray="3 2"/>';
+    lg.push('<span><b class="ring" style="border:2px dashed var(--c-green);width:12px;height:12px;background:#fff"></b>丸める前の位置</span>');
+  }
+  s+='<circle cx="'+gx.toFixed(2)+'" cy="'+AY+'" r="6" fill="var(--c-green)" stroke="#fff" stroke-width="1.5"/>';
+  if(u===1) s+=pulse(gx,AY,8,'var(--c-green)');
+  lg.push('<span><b class="dot" style="background:var(--c-green)"></b>'+(u===1?'実際の人口を有効数字 1 桁にした値':u>0?'実際の人口（動いている途中）':'実際の人口')+'</span>');
+  s+=tickLabels(4,9);
+  return s;
+}
+
+function drawBooks(lg){
+  const u=U[2], mid=(ea+eb)/2, am=(Math.pow(10,ea)+Math.pow(10,eb))/2;
+  let s=axis(0,5,true);
+  const tx=lx(Math.log10(am));
+  s+='<polygon points="'+(tx-7).toFixed(2)+','+(AY-30)+' '+(tx+7).toFixed(2)+','+(AY-30)+' '+tx.toFixed(2)+','+(AY-18)+'" fill="var(--c-purple)"/>';
+  if(u===1){
+    const y=AY-56, xa=lx(ea), xm=lx(mid), xb=lx(eb);
+    const d=eb-ea, half=d%2===0?String(d/2):'\\frac{'+d+'}{2}';
+    [[xa,xm],[xm,xb]].forEach(p=>{ const c=(p[0]+p[1])/2;
+      s+=ln(p[0],y,p[1],y,'#888',2)+ln(p[0],y-6,p[0],y+6,'#888',2)+ln(p[1],y-6,p[1],y+6,'#888',2)+fo(c-25,y-48,50,44,T(half),TICKS+';color:#666;font-size:15px;text-shadow:0 0 3px #fff,0 0 3px #fff'); });
+  }
+  if(u>0){
+    [ea,eb].forEach(e=>{ s+='<circle cx="'+lx(e).toFixed(2)+'" cy="'+AY+'" r="5" fill="#fff" stroke="#999" stroke-width="2" stroke-dasharray="3 2"/>'; });
+  }
+  const xa=lx(ea+(mid-ea)*u), xb=lx(eb-(eb-mid)*u);
+  s+='<circle cx="'+xb.toFixed(2)+'" cy="'+AY+'" r="11" fill="none" stroke="var(--c-red)" stroke-width="3"/>';
+  s+='<circle cx="'+xa.toFixed(2)+'" cy="'+AY+'" r="6" fill="var(--c-blue)" stroke="#fff" stroke-width="1.5"/>';
+  if(u===1) s+=pulse(lx(mid),AY,15,'var(--c-green)');
+  lg.push('<span><b class="dot" style="background:var(--c-blue)"></b><span>最小値 '+T(pTex(ea))+' 冊</span></span>');
+  lg.push('<span><b class="ring" style="border-color:var(--c-red)"></b><span>最大値 '+T(pTex(eb))+' 冊</span></span>');
+  if(u>0) lg.push('<span><b class="ring" style="border:2px dashed #999;width:12px;height:12px;background:#fff"></b>動かす前の位置</span>');
+  lg.push('<span><b class="tri"></b>ふつうの平均（相加平均）</span>');
+  if(u===1) lg.push('<span><b class="ring" style="border-color:var(--c-green)"></b>相乗平均（2 点が出会った位置）</span>','<span><i style="background:#888"></i>10 の指数の差が等しい 2 区間（数は指数の差）</span>');
+  s+=tickLabels(0,5);
+  return s;
+}
+
+function drawTotal(lg){
+  const u=U[3], L=bookL(), lk=en+Math.log10(em), ll=L.e+Math.log10(L.m), x0=lx(0);
+  const R1=58, R2=118, R3=188, BH=24;
+  let s=axis(0,13,false);
+  s+='<rect x="'+x0+'" y="'+(R1-BH/2)+'" width="'+(lx(lk)-x0).toFixed(2)+'" height="'+BH+'" rx="3" fill="var(--c-blue)" opacity="0.8"/>';
+  const ph=Math.min(1,u/0.6), pv=Math.max(0,(u-0.6)/0.4);
+  const bx=lx(lk*ph), by=R2-(R2-R1)*pv;
+  s+='<rect x="'+bx.toFixed(2)+'" y="'+(by-BH/2).toFixed(2)+'" width="'+(lx(ll)-x0).toFixed(2)+'" height="'+BH+'" rx="3" fill="var(--c-orange)" opacity="0.85"/>';
+  lg.push('<span><i class="bar" style="background:var(--c-blue);opacity:.8"></i><span>人口 '+T('k')+' の棒</span></span>');
+  lg.push('<span><i class="bar" style="background:var(--c-orange);opacity:.85"></i><span>1 人あたりの冊数 '+T('l')+' の棒</span></span>');
+  if(u===1){
+    const xe=lx(lk+ll);
+    s+='<line x1="'+xe.toFixed(2)+'" y1="'+(R1-BH/2-6)+'" x2="'+xe.toFixed(2)+'" y2="'+(R3+BH/2+6)+'" stroke="var(--c-green)" stroke-width="1.5" stroke-dasharray="5 4"/>';
+    s+='<rect x="'+x0+'" y="'+(R3-BH/2)+'" width="'+(xe-x0).toFixed(2)+'" height="'+BH+'" rx="3" fill="var(--c-green)" opacity="0.8"/>';
+    lg.push('<span><i class="bar" style="background:var(--c-green);opacity:.8"></i><span>合計 '+T('k\\times l')+' の棒</span></span>');
+  }
+  const RL='height:100%;display:flex;align-items:center;font-size:14px;color:#555;white-space:nowrap';
+  s+=fo(4,R1-15,104,30,'<span>人口 '+T('k')+'</span>',RL)+fo(4,R2-15,104,30,'<span>1 人あたり '+T('l')+'</span>',RL)+fo(4,R3-15,104,30,'<span>合計</span>',RL);
+  s+=tickLabels(0,13);
+  return s;
+}
+
+let lastLegend='';
+function draw(){
+  const lg=[];
+  const s=mode===1?drawPop(lg):mode===2?drawBooks(lg):drawTotal(lg);
+  document.getElementById('graph').innerHTML=s;
+  const lgs=lg.join('');
+  if(lgs!==lastLegend){ document.getElementById('legend').innerHTML=lgs; lastLegend=lgs; }
+  updateCalc();
+  syncBtn();
+}
+
+function moving(w){ return anim&&animW===w; }
+function updateCalc(){
+  let h='';
+  if(mode===1){
+    const R=REG[ri], rr=sig1(R.pop), u=U[1], k=em*Math.pow(10,en), r=k/R.pop, rs=ratioStr(k,R.pop);
+    h+='<div>'+R.name+'の実際の人口（2020 年の国勢調査）は '+T(commaTex(R.pop))+' 人</div>';
+    if(u===1) h+='<div style="color:var(--c-green)">有効数字 1 桁にすると '+T(commaTex(R.pop)+' \\fallingdotseq '+sciTex(rr.m,rr.e))+' 人（およそ '+jp(rr.m,rr.e,'人')+'）</div>';
+    else if(u>0) h+='<div style="color:var(--c-green)">'+(UTO[1]===1?'有効数字 1 桁の値へ動かしている途中です':'丸める前の値へもどしている途中です')+'</div>';
+    else h+='<div style="color:var(--muted)">「1 桁に丸める」で、有効数字 1 桁の値へ動かせます</div>';
+    h+='<div style="color:var(--c-orange)">見積もり '+T('k='+sciTex(em,en))+' 人（'+jp(em,en,'人')+'）</div>';
+    const ins=r>=0.1&&r<=10;
+    h+='<div>'+T('k\\div '+commaTex(R.pop)+' '+rs.eq+' '+rs.s)+' 倍で、実際の人口の 10 分の 1 倍から 10 倍の間に'+(ins?'入っています。':'入っていません。')+'</div>';
+  }else if(mode===2){
+    const u=U[2], s=ea+eb, am=(Math.pow(10,ea)+Math.pow(10,eb))/2;
+    h+='<div>'+T('\\text{最小値 } '+pTex(ea)+' \\text{ 冊}, \\qquad \\text{最大値 } '+pTex(eb)+' \\text{ 冊}')+'</div>';
+    h+='<div style="color:var(--c-purple)">ふつうの平均（相加平均）は '+T(commaTex(fmt(am)))+' 冊</div>';
+    if(u===1){
+      const half=s%2===0?String(s/2):'\\frac{'+s+'}{2}';
+      h+='<div style="color:var(--c-green)">'+T('\\sqrt{'+pTex(ea)+'\\times '+pTex(eb)+'}=10^{\\frac{'+ea+'+'+eb+'}{2}}='+(s%2===0?pTex(s/2):'10^{\\frac{'+s+'}{2}}='+(s===1?'':pTex((s-1)/2))+'\\sqrt{10}'))+'</div>';
+      if(s%2===1){
+        const k=(s-1)/2, dec=apx(Math.sqrt(10)*Math.pow(10,k));
+        h+='<div style="color:var(--c-green)">'+T((k===0?'':pTex(k))+'\\sqrt{10}\\fallingdotseq '+dec)+' なので、有効数字 1 桁で '+T(sciTex(3,k))+' 冊</div>';
+      }
+      h+='<div>指数 '+T(half)+' は、'+T(String(ea))+' と '+T(String(eb))+' のちょうど真ん中です</div>';
+    }else if(u>0) h+='<div style="color:var(--c-green)">'+(UTO[2]===1?'2 点を指数の真ん中へ近づけている途中です':'2 点をもとの位置へもどしている途中です')+'</div>';
+    else h+='<div style="color:var(--muted)">「相乗平均を求める」で、2 点を指数の真ん中へ近づけます</div>';
+  }else{
+    const u=U[3], L=bookL(), P=em*L.m, E=en+L.e;
+    h+='<div style="color:var(--c-blue)">人口 '+T('k='+sciTex(em,en))+' 人</div>';
+    const ta=T(pTex(ea)), tb=T(pTex(eb));
+    h+='<div style="color:var(--c-orange)">1 人あたり '+T('l='+sciTex(L.m,L.e))+' 冊（最小値 '+NW(ta+'、')+'最大値 '+tb+' の相乗平均'+(L.odd?'を有効数字 1 桁にした値':'')+'）</div>';
+    if(u===1){
+      let t='k\\times l='+sciTex(em,en)+'\\times '+sciTex(L.m,L.e)+'=';
+      let fm=P, fe=E;
+      if(P<10) t+=sciTex(P,E);
+      else { const q=P/10; fm=Math.round(q); fe=E+1; t+=P+'\\times 10^{'+E+'}='+fmt(q)+'\\times 10^{'+(E+1)+'}\\fallingdotseq '+sciTex(fm,fe); }
+      h+='<div style="color:var(--c-green)">'+T(t)+'</div>';
+      h+='<div style="color:var(--c-green)">本の冊数の合計は、およそ '+jp(fm,fe,'冊')+'と見積もれます</div>';
+      const pe=T(fmt(en)+'+'+fmt(L.e)+'='+fmt(E)), pm=T(em+'\\times '+L.m+'='+P);
+      if(em===1&&L.m===1) h+='<div>10 の指数で見ると '+NW(pe+'、')+'かけ算は棒をつなぐことにあたります</div>';
+      else if(P<10) h+='<div>10 の累乗の部分の指数は '+NW(pe+'、')+'最高位の数字どうしの積は '+pm+' です。かけ算は棒をつなぐことにあたります</div>';
+      else h+='<div>10 の累乗の部分の指数は '+pe+' です。最高位の数字どうしの積 '+pm+' が 10 以上なので、指数がさらに 1 増えて '+T(String(E+1))+' になります。かけ算は棒をつなぐことにあたります</div>';
+    }else if(u>0) h+='<div style="color:var(--muted)">'+(UTO[3]===1?'1 人あたりの棒を人口の棒の先へ運んでいる途中です':'1 人あたりの棒をもとの段へもどしている途中です')+'</div>';
+    else h+='<div style="color:var(--muted)">「かけ合わせる」で、1 人あたりの棒を人口の棒の先につなぎます</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function syncBtn(){
+  const go=moving(mode) ? 1-UTO[mode] : (U[mode]>=0.5?0:1);
+  const b=document.getElementById('anim-main'), t=go===1?LABEL[mode]:'もとにもどす';
+  if(b.textContent!==t) b.textContent=t;
+}
+function stopAnim(){ if(anim){ cancelAnimationFrame(anim); anim=null; U[animW]=UTO[animW]; } }
+function toggle(){
+  const w=mode; let to;
+  if(moving(w)){ cancelAnimationFrame(anim); anim=null; to=1-UTO[w]; }
+  else { stopAnim(); to=U[w]>=0.5?0:1; }
+  UTO[w]=to; animW=w;
+  const from=U[w], dur=Math.max(900,2600*Math.abs(to-from)); let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1), e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    U[w]=pr>=1?to:from+(to-from)*e;
+    anim=pr<1?requestAnimationFrame(frame):null;
+    draw();
+  }
+  anim=requestAnimationFrame(frame);
+  syncBtn();
+}
+
+function sv(c,v,t){ document.getElementById(c+'-slider').value=v; document.getElementById(c+'-value').textContent=t; }
+function setEst(m,n){ em=m; en=n; sv('m',m,m); sv('n',n,n); }
+function setAB(a,b){ ea=a; eb=b; U[2]=0; UTO[2]=1; sv('a',a,Math.pow(10,a)); sv('b',b,Math.pow(10,b)); }
+function setRegion(i){
+  ri=i;
+  REG.forEach((r,j)=>{ document.getElementById('reg'+j).className='btn'+(j===i?' sel':''); });
+}
+
+function applyMode(){
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).className='tab'+(mode===i?' active':'');
+  [['region-row',1],['row-m',1],['row-n',1],['row-a',2],['row-b',2]].forEach(q=>{ document.getElementById(q[0]).style.display=mode===q[1]?'':'none'; });
+  document.getElementById('svg-wrap').style.touchAction=mode===3?'auto':'pan-y';
+  H=mode===3?290:230; document.getElementById('graph').setAttribute('viewBox','0 0 600 '+H);
+  const desc={
+    1:'地域を選び、見積もり '+T('k=m\\times 10^{n}')+' の '+T('m')+' と '+T('n')+' を動かしましょう。図は長い目盛り 1 つごとに 10 倍になる数直線で、'+T('n')+' を 1 変えると長い目盛り 1 つ分、'+T('m')+' を変えると目盛りの間を動きます。帯の中に '+T('k')+' があれば、実際の人口の 10 分の 1 倍から 10 倍の間に収まっています。',
+    2:'1 人が所有する本の冊数の最小値と最大値を、10 の累乗で仮定します。「相乗平均を求める」をタップすると 2 点が近づき、10 の指数のちょうど真ん中で出会います。そこが相乗平均です。',
+    3:'人口 '+T('k')+' と 1 人あたりの冊数 '+T('l')+' をかけます。1 目盛りが 10 倍の数直線では、かけ算は棒をつなぐことになります。'+T('k')+' は「人口を見積もる」、'+T('l')+' は「1 人あたりの冊数」のタブで変えられます。'
+  };
+  document.getElementById('mode-desc').innerHTML=desc[mode];
+  const hint={1:'数直線のあたりを横にドラッグするかタップしても、見積もり '+T('k')+' が動きます。',2:'点の近くを横にドラッグするかタップしても、近いほうの最小値・最大値を動かせます。',3:''};
+  document.getElementById('drag-hint').innerHTML=hint[mode]; document.getElementById('drag-hint').style.display=mode===3?'none':'';
+  const note={
+    1:'有効数字 1 桁の形では、10 の指数 '+T('n')+' が 1 ずれると（桁数が 1 ずれると）値は 10 倍ずれます。まず桁数を正しく見積もることが大切です。',
+    2:'ふつうの平均は最大値の半分より大きくなり、桁で見ると最大値の側に偏ります。相乗平均なら、最小値と最大値の桁のちょうど真ん中をとれます。',
+    3:'靴の例でも、人口 '+T('1\\times 10^{8}')+' と 1 人あたり 10 足をかけて、'+T('10^{9}')+' 足と見積もりました。手がかりの数量どうしをかけるだけなので、封筒の裏に書ける程度の計算で済みます。'
+  };
+  document.getElementById('note-box').innerHTML=note[mode];
+  lastLegend='';
+  draw();
+}
+
+function setupControls(){
+  const [ms,ns,as,bs]=['m','n','a','b'].map(c=>document.getElementById(c+'-slider'));
+  ms.addEventListener('input',()=>{ const v=parseInt(ms.value,10); stopAnim(); setEst(v,en); draw(); });
+  ns.addEventListener('input',()=>{ const v=parseInt(ns.value,10); stopAnim(); setEst(em,v); draw(); });
+  as.addEventListener('input',()=>{ const v=parseInt(as.value,10); stopAnim(); setAB(v,Math.max(eb,v+1)); draw(); });
+  bs.addEventListener('input',()=>{ const v=parseInt(bs.value,10); stopAnim(); setAB(Math.min(ea,v-1),v); draw(); });
+  REG.forEach((r,i)=>{ document.getElementById('reg'+i).addEventListener('click',()=>{ stopAnim(); setRegion(i); draw(); }); });
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).addEventListener('click',()=>{ stopAnim(); mode=i; applyMode(); });
+  document.getElementById('anim-main').addEventListener('click',toggle);
+  setRegion(0); setEst(1,7); setAB(0,4);
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap'); let dragging=false, which=null, lastTouch=0, tp=null;
+  function pt(cx,cy){ const r=svg.getBoundingClientRect(); return {x:(cx-r.left)/r.width*W, y:(cy-r.top)/r.height*H}; }
+  function toE(sx){ const g=geo(), r=AXR[mode]; return r[0]+(sx-g.L)/g.P*(r[1]-r[0]); }
+  function apply(sx){
+    const v=toE(sx);
+    if(mode===1){
+      const c=Math.max(4,Math.min(8.95,v)); let e=Math.floor(c), m=Math.round(Math.pow(10,c-e));
+      if(m===10){ m=1; e++; } if(e>8){ e=8; m=9; }
+      setEst(m,e);
+    }else if(which==='a') setAB(Math.max(0,Math.min(Math.min(3,eb-1),Math.round(v))),eb);
+    else setAB(ea,Math.max(Math.max(1,ea+1),Math.min(5,Math.round(v))));
+    draw();
+  }
+  function startDrag(cx,cy){
+    if(mode===3) return;
+    const p=pt(cx,cy), g=geo();
+    if(p.y<AY-110||p.y>AY+45||p.x<g.L-24||p.x>g.L+g.P+24) return;
+    stopAnim(); dragging=true;
+    if(mode===2){ const v=toE(p.x); which=Math.abs(v-ea)<=Math.abs(v-eb)?'a':'b'; }
+    apply(p.x);
+  }
+  function moveDrag(cx,cy){ if(dragging) apply(pt(cx,cy).x); } function endDrag(){ dragging=false; which=null; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } }); window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>二つの袋から取り出す札の積の平均</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  /* in the first tab only the grid of 20 cells is a drag surface; the labels around it and the second tab scroll */
+  .svg-container > .drag-strip { position: absolute; touch-action: none; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .legend > span > b.empty { background: #fff; border: 1px solid #bbb; }
+</style>
+</head>
+<body>
+<main>
+  <h1>二つの袋から取り出す札の積の平均</h1>
+  <p class="subtitle"><span style="white-space:nowrap">袋 <span id="f-bA0"></span></span> の札 <span id="f-X0"></span> と<span style="white-space:nowrap">袋 <span id="f-bB0"></span></span> の札 <span id="f-Y0"></span> が独立であることを使い、積の平均を <span id="f-EE0" style="white-space:nowrap"></span> で求めましょう。</p>
+  <h2>基本の考え方</h2>
+  <p>2 つの確率変数 <span id="f-XY1"></span> について、<span id="f-X1"></span> のとる任意の値 <span id="f-xi"></span> と <span id="f-Y1"></span> のとる任意の値 <span id="f-yj"></span> について次の式が成り立つとき、<span id="f-XY2"></span> は<b>独立</b>であるといいます。</p>
+  <div class="formula-box" id="f-indep"></div>
+  <p>例えば、<span id="f-XY3"></span> の値の組に対する確率が下の表のとき、<span style="white-space:nowrap"><span id="f-ex8a"></span>、</span><span id="f-ex8b" style="white-space:nowrap"></span> で等しくなります。ほかの組でも同じ式が成り立つので、この <span id="f-XY4"></span> は独立です。</p>
+  <div class="formula-box" id="f-ex8"></div>
+  <p>一般に、2 つの独立な試行 <span style="white-space:nowrap"><span id="f-T1"></span>, <span id="f-T2"></span></span> があるとき、<span id="f-T1b"></span> に関する確率変数と <span id="f-T2b"></span> に関する確率変数は独立です。</p>
+  <p>独立な <span id="f-XY5"></span> のとり得る値を <span style="white-space:nowrap"><span id="f-xv"></span>、</span><span style="white-space:nowrap"><span id="f-yv"></span>、</span>その確率を <span style="white-space:nowrap"><span id="f-pv"></span>、</span><span id="f-qv"></span> とすると、<span id="f-ev" style="white-space:nowrap"></span> となる確率は <span id="f-pq"></span> です。積 <span id="f-XYp"></span> も確率変数で、その平均は次のようにまとめられます。</p>
+  <div class="formula-box" id="f-derive"></div>
+  <div class="formula-box" id="f-rule"></div>
+  <p>例えば、2 個のさいころを同時に投げて出る目をそれぞれ <span id="f-XY6"></span> とすると <span id="f-ex9a" style="white-space:nowrap"></span> で、2 つの試行は独立なので、出る目の積の平均は次のようになります。</p>
+  <div class="formula-box" id="f-ex9"></div>
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">20 通りの積を足す</button>
+    <button class="tab" id="tab2">面積で見る</button>
+  </div>
+  <p id="mode-desc"></p>
+  <div class="slider-row">
+    <label id="lbl-n"></label>
+    <input type="range" id="n-slider" min="0" max="20" step="1" value="0">
+    <span class="slider-val" id="n-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-auto"></button>
+    <button class="btn" id="anim-one"></button>
+  </div>
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 300" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="drag-strip" id="drag-strip" aria-hidden="true"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap" id="tables"></div>
+  <div class="note" id="note-box"></div>
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+/* keep a formula together with the punctuation or brackets around it on one line */
+function N(l,p,b){return '<span style="white-space:nowrap">'+(b||'')+T(l)+(p||'')+'</span>';}
+let BA='', BB='';   /* "袋 A", "袋 B" kept on one line, rendered once KaTeX is ready */
+const W=600, XS=[1,3,5,7,9], YS=[2,4,6,8];
+/* tab 1: table of the 20 outcomes */
+const H1=300, GX=130, GY=64, CW=60, CH=54, STEP1=300, FLY=160;
+/* tab 2: rectangle with width x/5 and height y/4 */
+const H2=380, U=56, OX=150, OT=50, CUMX=[0], CUMY=[0];
+XS.forEach((x,i)=>CUMX.push(CUMX[i]+x/5)); YS.forEach((y,j)=>CUMY.push(CUMY[j]+y/4));
+let mode=1, nVal=0, vVal=0, vTo=3, sel=null, autoOn=false, animId=null, tLast=0, fly=1;
+function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+function fmt(v){ if(Math.abs(v)<5e-13) v=0; let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,''); return s==='-0'?'0':s; }
+function cellOf(k){ return {i:k%5, j:Math.floor(k/5)}; }   /* k = 0..19, row by row */
+function fo(x,y,w,h,inner,style){ return '<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="'+(style||'')+'">'+inner+'</div></foreignObject>'; }
+function frac(n,d){ return '\\dfrac{'+n+'}{'+d+'}'; }
+function reduce(n,d){ let a=n,b=d; while(b){ const t=a%b; a=b; b=t; } return {n:n/a, d:d/a}; }
+function fracR(n,d){ const r=reduce(n,d); return r.d===1?String(r.n):frac(r.n,r.d); }
+function init(){
+  BA=N('\\mathrm{A}','','袋 '); BB=N('\\mathrm{B}','','袋 ');
+  const spans={'f-bA0':'\\mathrm{A}','f-bB0':'\\mathrm{B}','f-X0':'X','f-Y0':'Y','f-EE0':'E(X)\\cdot E(Y)','f-XY1':'X,\\ Y','f-X1':'X','f-xi':'x_i','f-Y1':'Y','f-yj':'y_j',
+    'f-XY2':'X,\\ Y','f-XY3':'X,\\ Y','f-ex8a':'P(X=2,\\ Y=2)=0.42','f-ex8b':'P(X=2)\\cdot P(Y=2)=0.7\\cdot 0.6=0.42',
+    'f-XY4':'X,\\ Y','f-T1':'T_1','f-T2':'T_2','f-T1b':'T_1','f-T2b':'T_2','f-XY5':'X,\\ Y','f-xv':'x_1,\\ x_2','f-yv':'y_1,\\ y_2',
+    'f-pv':'p_1,\\ p_2','f-qv':'q_1,\\ q_2','f-ev':'X=x_i,\\ Y=y_j','f-pq':'p_iq_j','f-XYp':'XY','f-XY6':'X,\\ Y',
+    'f-ex9a':'E(X)=E(Y)=\\dfrac{7}{2}'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('P(X=x_i,\\ Y=y_j)=P(X=x_i)\\cdot P(Y=y_j)', document.getElementById('f-indep'), true);
+  tex('\\begin{array}{c|cc|c} X \\backslash Y & 1 & 2 & \\text{計} \\\\ \\hline 2 & 0.28 & 0.42 & 0.7 \\\\ 4 & 0.12 & 0.18 & 0.3 \\\\ \\hline \\text{計} & 0.4 & 0.6 & 1 \\end{array}', document.getElementById('f-ex8'), true);
+  tex('\\begin{aligned}E(XY)&=(x_1y_1)(p_1q_1)+(x_1y_2)(p_1q_2)+(x_2y_1)(p_2q_1)+(x_2y_2)(p_2q_2)\\\\&=(x_1p_1+x_2p_2)(y_1q_1+y_2q_2)\\\\&=E(X)\\cdot E(Y)\\end{aligned}', document.getElementById('f-derive'), true);
+  tex('\\text{確率変数 } X,\\ Y \\text{ が独立であるとき}\\qquad E(XY)=E(X)\\cdot E(Y)', document.getElementById('f-rule'), true);
+  tex('E(XY)=E(X)\\cdot E(Y)=\\dfrac{7}{2}\\cdot\\dfrac{7}{2}=\\dfrac{49}{4}', document.getElementById('f-ex9'), true);
+  document.getElementById('f-problem').innerHTML=
+    '2 つの袋 '+T('\\mathrm{A},\\ \\mathrm{B}')+' があり、'+BA+' には '+T('1,\\ 3,\\ 5,\\ 7,\\ 9')+' の数字を 1 つずつ書いた札が 5 枚入っており、'+BB+' には '+T('2,\\ 4,\\ 6,\\ 8')+
+    ' の数字を 1 つずつ書いた札が 4 枚入っている。<br>2 つの袋から 1 枚ずつ札を取り出すとき、2 枚の札に書かれた数の積の平均を求めよ。';
+  tex('\\text{積の平均}\\quad E(XY)=E(X)\\cdot E(Y)=5\\cdot 5=25', document.getElementById('result-box'), true);
+  initWalkthrough(); setupControls(); setupDrag(); applyMode();
+}
+function initWalkthrough(){
+  const X=T('X'), Y=T('Y'), p5=frac(1,5), p4=frac(1,4);
+  const steps=[
+    { label:'Step 1: '+BA+' から取り出した札に書かれた数を '+X+' として、確率分布の表を作る', formula:'\\begin{array}{c|ccccc|c} X & 1 & 3 & 5 & 7 & 9 & \\text{計} \\\\ \\hline P & '+[p5,p5,p5,p5,p5].join(' & ')+' & 1 \\end{array}' },
+    { label:'Step 2: '+X+' の平均を求める', formula:'E(X)='+XS.map(x=>x+'\\cdot'+p5).join('+')+'=\\dfrac{25}{5}=5' },
+    { label:'Step 3: '+BB+' から取り出した札に書かれた数を '+Y+' として、確率分布の表を作る', formula:'\\begin{array}{c|cccc|c} Y & 2 & 4 & 6 & 8 & \\text{計} \\\\ \\hline P & '+[p4,p4,p4,p4].join(' & ')+' & 1 \\end{array}' },
+    { label:'Step 4: '+Y+' の平均を求める', formula:'E(Y)='+YS.map(y=>y+'\\cdot'+p4).join('+')+'=\\dfrac{20}{4}=5' },
+    { label:'Step 5: 2 つの袋から取り出す試行は独立なので、'+X+' と '+Y+' は独立', formula:'P(X=x_i,\\ Y=y_j)=P(X=x_i)\\cdot P(Y=y_j)=\\dfrac{1}{5}\\cdot\\dfrac{1}{4}=\\dfrac{1}{20}' },
+    { label:'Step 6: 独立な確率変数の積の平均の式を使う', formula:'E(XY)=E(X)\\cdot E(Y)=5\\cdot 5=25' },
+    { label:'Step 7: 図の上での意味（下の 2 つのタブを最後まで進めたときの値）', formula:'\\begin{aligned}&(\\text{20 マスの積の和})\\cdot\\dfrac{1}{20}=500\\cdot\\dfrac{1}{20}=25\\\\&(\\text{長方形の面積})=E(X)\\cdot E(Y)=25\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+/* ---------- tab 1: add the 20 products one by one ---------- */
+function draw1(seen){
+  const svg=document.getElementById('graph'); svg.setAttribute('viewBox','0 0 '+W+' '+H1);
+  const cur=nVal>0?cellOf(nVal-1):null; let s='', top='';
+  s+=fo(GX+2.5*CW-80,6,160,28,BA+' の札 '+T('X'),'font-size:13px;color:#666;text-align:center;white-space:nowrap');
+  s+=fo(6,GY+2*CH-28,88,56,BB+' の札<br>'+T('Y'),'font-size:13px;color:#666;text-align:center;line-height:1.5');
+  s+='<text x="'+(GX+5*CW+80)+'" y="'+(GY-10)+'" text-anchor="middle" font-size="13" fill="#666">行の和</text>';
+  XS.forEach((x,i)=>{ const hi=cur&&cur.i===i;
+    s+='<text x="'+(GX+i*CW+CW/2)+'" y="'+(GY-10)+'" text-anchor="middle" font-size="15" font-weight="'+(hi?700:400)+'" fill="'+(hi?'var(--c-orange)':'#555')+'">'+x+'</text>'; });
+  YS.forEach((y,j)=>{ const hi=cur&&cur.j===j;
+    s+='<text x="'+(GX-14)+'" y="'+(GY+j*CH+CH/2+5)+'" text-anchor="middle" font-size="15" font-weight="'+(hi?700:400)+'" fill="'+(hi?'var(--c-orange)':'#555')+'">'+y+'</text>'; });
+  for(let k=0;k<20;k++){
+    const c=cellOf(k), x=GX+c.i*CW, y=GY+c.j*CH;
+    const st=k<nVal-1?'done':(k===nVal-1?'cur':'none'); seen[st]=true;
+    const fill=st==='cur'?'#fde3c8':(st==='done'?'#dbe7fd':'#fff');
+    const txt=st==='cur'?'#b35900':(st==='done'?'#333':'#aaa');
+    const g='<rect x="'+x+'" y="'+y+'" width="'+CW+'" height="'+CH+'" fill="'+fill+'" stroke="'+(st==='cur'?'var(--c-orange)':'#d8d8d8')+
+      '" stroke-width="'+(st==='cur'?2.5:1)+'"'+(st==='cur'&&fly<1?' opacity="'+(0.35+0.65*fly).toFixed(2)+'"':'')+'/>'+
+      '<text x="'+(x+CW/2)+'" y="'+(y+CH/2+6)+'" text-anchor="middle" font-size="17" font-weight="'+(st==='none'?400:700)+'" fill="'+txt+'">'+XS[c.i]*YS[c.j]+'</text>';
+    if(st==='cur') top+=g; else s+=g;
+  } s+=top;
+  YS.forEach((y,j)=>{
+    const added=clamp(nVal-5*j,0,5); if(added===0) return; let part=0; for(let i=0;i<added;i++) part+=XS[i]*y;
+    const done=added===5; seen[done?'rowDone':'rowPart']=true;
+    const l=done?y+'\\cdot 25='+25*y:String(part);
+    s+=fo(GX+5*CW+10,GY+j*CH+CH/2-15,140,30,T(l),'font-size:14px;text-align:center;white-space:nowrap;color:'+(done?'var(--c-blue)':'#888'));
+  }); svg.innerHTML=s;
+}
+/* ---------- tab 2: build the rectangle E(X) by E(Y) ---------- */
+function phases(){ return {a:clamp(vVal,0,1), b:clamp(vVal-1,0,1), f:clamp(vVal-2,0,1)}; }
+function draw2(seen){
+  const svg=document.getElementById('graph'); svg.setAttribute('viewBox','0 0 '+W+' '+H2);
+  const P=phases(), BOT=OT+5*U;
+  let s='<line x1="'+OX+'" y1="'+BOT+'" x2="'+(OX+5*U+12)+'" y2="'+BOT+'" stroke="#bbb" stroke-width="1.5"/>';
+  s+='<line x1="'+OX+'" y1="'+BOT+'" x2="'+OX+'" y2="'+(OT-12)+'" stroke="#bbb" stroke-width="1.5"/>';
+  if(P.f>0){
+    seen.cell=true; let cells='', hi='';
+    XS.forEach((x,i)=>YS.forEach((y,j)=>{
+      const r='<rect x="'+(OX+CUMX[i]*U).toFixed(2)+'" y="'+(OT+CUMY[j]*U).toFixed(2)+'" width="'+(x/5*U).toFixed(2)+'" height="'+(y/4*U).toFixed(2)+'" ';
+      if(sel&&sel.i===i&&sel.j===j&&P.f>=1){ seen.sel=true; hi=r+'fill="#fde3c8" stroke="var(--c-orange)" stroke-width="2.5"/>'; }
+      else cells+=r+'fill="#e4dcff" stroke="#fff" stroke-width="1.5"/>';
+    }));
+    s+='<g opacity="'+P.f.toFixed(3)+'">'+cells+'</g>'+hi;
+    s+='<rect x="'+OX+'" y="'+OT+'" width="'+5*U+'" height="'+5*U+'" fill="none" stroke="var(--c-purple)" stroke-width="2" opacity="'+P.f.toFixed(3)+'"/>';
+  }
+  if(P.a>0){
+    seen.bx=true; const L=P.a*5;
+    XS.forEach((x,i)=>{
+      const x0=CUMX[i], x1=Math.min(CUMX[i+1],L); if(x1<=x0) return;
+      s+='<rect x="'+(OX+x0*U).toFixed(2)+'" y="'+(BOT+4)+'" width="'+((x1-x0)*U).toFixed(2)+'" height="12" fill="'+(i%2?'#5b8ef0':'#8fb4f7')+'" stroke="#fff" stroke-width="1"/>';
+      if(CUMX[i+1]<=L+1e-9){ const hiX=sel&&sel.i===i&&P.f>=1;
+        s+='<text x="'+(OX+(x0+x/10)*U).toFixed(2)+'" y="'+(BOT+33)+'" text-anchor="middle" font-size="13" font-weight="'+(hiX?700:400)+'" fill="'+(hiX?'var(--c-orange)':'#555')+'">'+x+'</text>'; }
+    });
+    s+=fo(118,BOT+19,26,26,T('X'),'font-size:14px;color:#888');
+    if(P.a>=1) s+=fo(OX+5*U+14,BOT-6,140,28,T('E(X)=5'),'font-size:15px;color:var(--c-blue);white-space:nowrap');
+  }
+  if(P.b>0){
+    seen.by=true; const L=P.b*5;
+    YS.forEach((y,j)=>{
+      const y0=CUMY[j], y1=Math.min(CUMY[j+1],L); if(y1<=y0) return;
+      s+='<rect x="'+(OX-16)+'" y="'+(OT+y0*U).toFixed(2)+'" width="12" height="'+((y1-y0)*U).toFixed(2)+'" fill="'+(j%2?'#4fb86a':'#8fd19e')+'" stroke="#fff" stroke-width="1"/>';
+      if(CUMY[j+1]<=L+1e-9){ const hiY=sel&&sel.j===j&&P.f>=1;
+        s+='<text x="'+(OX-24)+'" y="'+(OT+(y0+y/8)*U+5).toFixed(2)+'" text-anchor="end" font-size="13" font-weight="'+(hiY?700:400)+'" fill="'+(hiY?'var(--c-orange)':'#555')+'">'+y+'</text>'; }
+    });
+    s+=fo(OX-46,OT-30,26,26,T('Y'),'font-size:14px;color:#888');
+    if(P.b>=1) s+=fo(8,OT+2.1*U,96,28,T('E(Y)=5'),'font-size:15px;color:var(--c-green);text-align:right;white-space:nowrap');
+  }
+  if(P.f>=1) s+=fo(OX+5*U+14,OT+2*U,150,60,'長方形の面積<br>'+T('5\\cdot 5=25'),'font-size:14px;color:var(--c-purple);line-height:1.6');
+  svg.innerHTML=s;
+}
+function draw(){ const seen={}; if(mode===1) draw1(seen); else draw2(seen); updateInfo(seen); syncButtons(); }
+let infoKey='';
+function updateInfo(seen){
+  const P=phases();
+  const key=mode+'|'+nVal+'|'+(mode===2?[P.a>=1?2:P.a>0?1:0,P.b>=1?2:P.b>0?1:0,P.f>=1?2:P.f>0?1:0].join(','):'')+'|'+(sel?sel.i+','+sel.j:'')+'|'+JSON.stringify(seen);
+  if(key===infoKey) return; infoKey=key; const X=T('X'), Y=T('Y'); let lg='', lc='';
+  if(mode===1){
+    if(seen.none) lg+='<span><b class="empty"></b><span>まだ足していないマス</span></span>';
+    if(seen.done) lg+='<span><b style="background:#dbe7fd"></b><span>足したマス</span></span>';
+    if(seen.cur) lg+='<span><b style="background:#fde3c8;border:2px solid var(--c-orange)"></b><span>最後に足したマス</span></span>';
+    if(seen.rowPart) lg+='<span><span style="color:#888;font-weight:700">数</span><span>足している途中の行の和</span></span>';
+    if(seen.rowDone) lg+='<span><span style="color:var(--c-blue);font-weight:700">数</span><span>埋まった行の和</span></span>';
+    if(nVal===0) lc='<div>まだ足していません。「20 マスを順に足す」か「1 マス足す」をタップしましょう。</div>';
+    else{
+      const c=cellOf(nVal-1), x=XS[c.i], y=YS[c.j];
+      let S=0; for(let k=0;k<nVal;k++){ const d=cellOf(k); S+=XS[d.i]*YS[d.j]; }
+      lc='<div>最後に足したマス：'+T('X='+x+',\\ Y='+y)+' なので '+T('XY='+x*y)+N('\\dfrac{1}{20}','）','（確率 ')+'</div>'+
+         '<div>足した '+T(String(nVal))+' マスの積'+(nVal===1?'':'の和')+'は '+T(String(S))+'</div>'+
+         '<div style="color:var(--c-purple)">'+(nVal===20?'20 マスすべての積の和に確率 '+T('\\dfrac{1}{20}')+' を掛けると '+T('E(XY)=500\\cdot\\dfrac{1}{20}=25')
+           :'ここまでの積'+(nVal===1?'':'の和')+'に確率 '+T('\\dfrac{1}{20}')+' を掛けると '+T(S+'\\cdot\\dfrac{1}{20}='+fracR(S,20)))+'</div>';
+    }
+  }else{
+    if(seen.bx) lg+='<span><b style="background:linear-gradient(90deg,#8fb4f7 50%,#5b8ef0 50%)"></b><span>横の辺（'+X+' の値に確率 '+T('\\dfrac{1}{5}')+' を掛けた長さ）</span></span>';
+    if(seen.by) lg+='<span><b style="background:linear-gradient(180deg,#8fd19e 50%,#4fb86a 50%)"></b><span>縦の辺（'+Y+' の値に確率 '+T('\\dfrac{1}{4}')+' を掛けた長さ）</span></span>';
+    if(seen.cell) lg+='<span><b style="background:#e4dcff;border:1px solid var(--c-purple)"></b><span>20 個のマス</span></span>';
+    if(seen.sel) lg+='<span><b style="background:#fde3c8;border:2px solid var(--c-orange)"></b><span>選んだマス</span></span>';
+    if(vVal<=0) lc='<div>「長方形を組み立てる」をタップするか、スライダーを動かしましょう。</div>';
+    else{
+      lc+=P.a<1?'<div>横の辺に、'+X+' の値に確率 '+T('\\dfrac{1}{5}')+' を掛けた長さを左から並べています。</div>'
+        :'<div style="color:var(--c-blue)">横の辺の長さ　'+T('E(X)='+XS.map(x=>x+'\\cdot\\dfrac{1}{5}').join('+')+'=5')+'</div>';
+      if(P.b>0) lc+=P.b<1?'<div>縦の辺に、'+Y+' の値に確率 '+T('\\dfrac{1}{4}')+' を掛けた長さを上から並べています。</div>'
+        :'<div style="color:var(--c-green)">縦の辺の長さ　'+T('E(Y)='+YS.map(y=>y+'\\cdot\\dfrac{1}{4}').join('+')+'=5')+'</div>';
+      if(P.f>0&&P.f<1) lc+='<div>横と縦で区切った 20 個のマスに色を付けています。</div>';
+      if(P.f>=1){
+        if(sel){ const x=XS[sel.i], y=YS[sel.j];
+          lc+='<div>選んだマス '+T('X='+x+',\\ Y='+y)+' の面積　'+T('\\left('+x+'\\cdot\\dfrac{1}{5}\\right)\\left('+y+'\\cdot\\dfrac{1}{4}\\right)='+x*y+'\\cdot\\dfrac{1}{20}')+
+            '<br>（積 '+T('XY='+x*y)+' に、その確率 '+T('\\dfrac{1}{20}')+' を掛けた値）</div>';
+        }
+        lc+='<div style="color:var(--c-purple)">長方形の面積　'+T('E(X)\\cdot E(Y)=5\\cdot 5=25')+'<br>20 個のマスの面積の和は '+T('E(XY)')+' なので　'+T('E(XY)=25')+'</div>';
+      }
+    }
+  }
+  document.getElementById('legend').innerHTML=lg; document.getElementById('live-calc').innerHTML=lc; buildTables();
+}
+function buildTables(){
+  let h='';
+  if(mode===1){ const cj=nVal>0?cellOf(nVal-1).j:-1;
+    let r1='<tr><th class="rowhead">'+T('Y')+' の値</th>', r2='<tr><th class="rowhead">その行の積の和</th>';
+    YS.forEach((y,j)=>{ const m=j===cj?' class="mark"':''; r1+='<td'+m+'>'+T(String(y))+'</td>'; r2+='<td'+m+'>'+T(y+'\\cdot 25='+25*y)+'</td>'; });
+    r1+='<td class="rowhead">計</td>'; r2+='<td>'+T('500')+'</td>';
+    h='<table class="compare-table">'+r1+'</tr>'+r2+'</tr></table>';
+  }else{
+    const si=sel&&phases().f>=1?sel.i:-1, sj=sel&&phases().f>=1?sel.j:-1;
+    let a1='<tr><th class="rowhead">'+T('X')+'</th>', a2='<tr><th class="rowhead">確率</th>', a3='<tr><th class="rowhead">横の幅</th>';
+    XS.forEach((x,i)=>{ const m=i===si?' class="mark"':''; a1+='<td'+m+'>'+T(String(x))+'</td>'; a2+='<td'+m+'>'+T('\\dfrac{1}{5}')+'</td>'; a3+='<td'+m+'>'+T(fracR(x,5))+'</td>'; });
+    a1+='<td class="rowhead">計</td>'; a2+='<td>'+T('1')+'</td>'; a3+='<td>'+T('5')+'</td>';
+    let b1='<tr><th class="rowhead">'+T('Y')+'</th>', b2='<tr><th class="rowhead">確率</th>', b3='<tr><th class="rowhead">縦の高さ</th>';
+    YS.forEach((y,j)=>{ const m=j===sj?' class="mark"':''; b1+='<td'+m+'>'+T(String(y))+'</td>'; b2+='<td'+m+'>'+T('\\dfrac{1}{4}')+'</td>'; b3+='<td'+m+'>'+T(fracR(y,4))+'</td>'; });
+    b1+='<td class="rowhead">計</td>'; b2+='<td>'+T('1')+'</td>'; b3+='<td>'+T('5')+'</td>';
+    h='<table class="compare-table">'+a1+'</tr>'+a2+'</tr>'+a3+'</tr></table>'+
+      '<table class="compare-table" style="margin-top:.6rem">'+b1+'</tr>'+b2+'</tr>'+b3+'</tr></table>';
+  }
+  document.getElementById('tables').innerHTML=h;
+}
+function syncButtons(){
+  const a=document.getElementById('anim-auto'), b=document.getElementById('anim-one');
+  if(mode===1){
+    a.textContent=autoOn?'止める':(nVal===20?'最初から順に足す':'20 マスを順に足す');
+    b.style.display=''; b.textContent='1 マス足す'; b.disabled=nVal===20;
+  }else{
+    const goingTo=animId?3-vTo:(vVal>=1.5?0:3);   /* the label says what a tap will do */
+    a.textContent=goingTo===3?'長方形を組み立てる':'もとにもどす'; b.style.display='none'; }
+}
+function setN(v){ nVal=Math.round(clamp(v,0,20));
+  document.getElementById('n-slider').value=nVal; document.getElementById('n-value').textContent=String(nVal); }
+function setV(v){ vVal=clamp(v,0,3); const r=Math.round(vVal*20)/20;   /* keep the value smooth, round only the readout */
+  document.getElementById('n-slider').value=r; document.getElementById('n-value').textContent=fmt(r); }
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } autoOn=false; fly=1; }
+function loop(){
+  const now=performance.now(); fly=Math.min(1,(now-tLast)/FLY);
+  if(autoOn && now-tLast>=STEP1){
+    if(nVal<20){ setN(nVal+1); tLast=now; fly=0; } else autoOn=false;
+  }
+  animId=(autoOn||fly<1)?requestAnimationFrame(loop):null; draw();
+}
+function startAuto(){
+  if(autoOn){ stopAnim(); draw(); return; }
+  stopAnim(); autoOn=true; tLast=performance.now();
+  if(nVal===20){ setN(0); fly=1; }      /* show the empty table for one step first */
+  else { setN(nVal+1); fly=0; }
+  animId=requestAnimationFrame(loop); draw();
+}
+function stepOnce(){ stopAnim(); if(nVal>=20){ draw(); return; }
+  setN(nVal+1); tLast=performance.now(); fly=0; animId=requestAnimationFrame(loop); draw(); }
+function sweepV(){
+  const to=animId?3-vTo:(vVal>=1.5?0:3);
+  if(animId){ cancelAnimationFrame(animId); animId=null; }
+  vTo=to; const from=vVal, dur=Math.max(900,4200*Math.abs(to-from)/3); let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts; const pr=Math.min((ts-t0)/dur,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2; setV(from+(to-from)*e);
+    animId=pr<1?requestAnimationFrame(frame):null; draw();
+  }
+  animId=requestAnimationFrame(frame); syncButtons();
+}
+function applyMode(){
+  const one=mode===1, sl=document.getElementById('n-slider');
+  document.getElementById('tab1').className='tab'+(one?' active':'');
+  document.getElementById('tab2').className='tab'+(one?'':' active');
+  document.getElementById('drag-strip').style.display=one?'':'none';
+  if(one){ sl.step='1'; sl.max='20'; setN(nVal); } else{ sl.max='3'; sl.step='0.05'; setV(vVal); }
+  document.getElementById('lbl-n').textContent=one?'足したマスの数':'組み立ての段階';
+  const X=T('X'), Y=T('Y');
+  document.getElementById('mode-desc').innerHTML=one?
+    'マス目は、'+BA+' の札 '+X+' を横に、'+BB+' の札 '+Y+' を縦にとった 20 通りの取り出し方で、各マスの数が積 '+T('XY')+' です。'+
+    '2 つの袋から取り出す試行は独立なので、どのマスも確率は '+N('\\dfrac{1}{5}\\cdot\\dfrac{1}{4}=\\dfrac{1}{20}')+' です。'+
+    '上の行から順に 1 マスずつ積を足し、右には行ごとの積の和を書きます。':
+    '横の辺に '+X+' の値に確率を掛けた長さ、縦の辺に '+Y+' の値に確率を掛けた長さを並べて長方形を作ります（段階 1 で横、段階 2 で縦、段階 3 でマス）。'+
+    '横の辺の長さは '+N('E(X)','、')+'縦の辺の長さは '+T('E(Y)')+' です。区切られた 1 つのマスの面積は、その組の積 '+T('XY')+' に確率 '+T('\\dfrac{1}{20}')+' を掛けた値になります。';
+  document.getElementById('drag-hint').innerHTML=one?
+    'マス目をタップ・ドラッグすると、そのマスまで足した状態になります。':
+    '長方形のマスをタップすると、そのマスの面積の式が下に出ます。同じマスか長方形の外をもう一度タップすると外れます。';
+  document.getElementById('note-box').innerHTML=one?
+    T('Y=y')+' の行の積の和は '+N('y\\cdot(1+3+5+7+9)=25y')+' です。4 行を足すと '+N('25\\cdot(2+4+6+8)=25\\cdot 20=500')+' になり、'+
+    'これに '+N('\\dfrac{1}{20}=\\dfrac{1}{5}\\cdot\\dfrac{1}{4}')+' を掛けた値は '+N('\\dfrac{25}{5}\\cdot\\dfrac{20}{4}=5\\cdot 5=25')+' です。'+
+    N('\\dfrac{25}{5}=E(X)','、')+N('\\dfrac{20}{4}=E(Y)')+' なので、20 通りすべてを足しても '+N('E(X)\\cdot E(Y)')+' と同じ値になります。':
+    '独立だから、どのマスの確率も '+T('\\dfrac{1}{5}\\cdot\\dfrac{1}{4}')+' のように横の確率と縦の確率の積に分かれ、マスの面積が横の幅と縦の高さの積で表せます。'+
+    '独立でない 2 つの確率変数では、このように分かれるとは限らないので、'+N('E(XY)=E(X)\\cdot E(Y)')+' が成り立つとは限りません。';
+  infoKey=''; draw();
+}
+function setupControls(){
+  const sl=document.getElementById('n-slider');
+  sl.addEventListener('input',()=>{ const v=parseFloat(sl.value); stopAnim(); if(mode===1) setN(v); else setV(v); draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ stopAnim(); mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ stopAnim(); mode=2; applyMode(); });
+  document.getElementById('anim-auto').addEventListener('click',()=>{ if(mode===1) startAuto(); else sweepV(); });
+  document.getElementById('anim-one').addEventListener('click',stepOnce);
+}
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0;
+  /* same box as the hit test of the first tab in startDrag */
+  const strip=document.getElementById('drag-strip'), pc=v=>(v*100).toFixed(3)+'%';
+  strip.style.left=pc(GX/W); strip.style.width=pc(5*CW/W); strip.style.top=pc(GY/H1); strip.style.height=pc(4*CH/H1);
+  function pt(cx,cy){ const r=svg.getBoundingClientRect(), h=mode===1?H1:H2;
+    return {x:(cx-r.left)/r.width*W, y:(cy-r.top)/r.height*h}; }
+  function apply1(p){     const i=clamp(Math.floor((p.x-GX)/CW),0,4), j=clamp(Math.floor((p.y-GY)/CH),0,3);
+    setN(j*5+i+1); draw(); }
+  /* the X=1 column is only 1/5 wide, so its hit area reaches a little past both of its edges */
+  const PADL=0.15, PADR=0.1;
+  function pick2(p){ const ux=(p.x-OX)/U, uy=(p.y-OT)/U; if(ux<-PADL||ux>5||uy<0||uy>5) return null;
+    let i=0, j=0; if(ux>CUMX[1]+PADR){ i=1; while(i<4&&ux>CUMX[i+1]) i++; } while(j<3&&uy>CUMY[j+1]) j++; return {i,j}; }
+  function startDrag(cx,cy){ const p=pt(cx,cy);
+    if(mode===1){
+      if(p.x>=GX&&p.x<=GX+5*CW&&p.y>=GY&&p.y<=GY+4*CH){ stopAnim(); dragging=true; apply1(p); } return; }
+    const c=pick2(p);
+    if(c){
+      if(animId){ cancelAnimationFrame(animId); animId=null; }
+      if(vVal<3){ setV(3); vTo=3; sel=c; } else sel=(sel&&sel.i===c.i&&sel.j===c.j)?null:c;
+      draw();
+    }else if(sel){ sel=null; draw(); }
+  }
+  function moveDrag(cx,cy){ if(dragging) apply1(pt(cx,cy)); }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); const t=e.touches[0]; startDrag(t.clientX,t.clientY); }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(dragging){ e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX,t.clientY); } }, {passive:false});
+  wrap.addEventListener('touchend', ()=>{ lastTouch=Date.now(); endDrag(); });
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); endDrag(); });
+}
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

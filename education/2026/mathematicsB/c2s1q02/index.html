@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>復元抽出と反復試行の確率</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ball { border-radius: 50%; border: 1.5px solid #555; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, var(--c-blue) 0 6px, transparent 6px 11px); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>復元抽出と反復試行の確率</h1>
+  <p class="subtitle">もとに戻しながら 30 回取り出すときを反復試行と見て、白球が <span id="f-n0"></span> 個出る確率を式で表しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>母集団の各個体が同じ確率で選ばれるように標本を取り出すことを<b>無作為抽出</b>といいます。1 個取り出すたびにもとに戻して繰り返すのが<b>復元抽出</b>、もとに戻さずに続けて取り出すのが<b>非復元抽出</b>です。白球と黒球が 5000 個ずつ入った箱から 3 回取り出して 3 個とも白球になる確率は、次のようになります。</p>
+  <div class="formula-box" id="f-ex1"></div>
+  <p>箱が十分大きければ 2 つの違いは小さいので、無作為抽出を復元抽出と見なして扱うことが多くあります。復元抽出では毎回同じ箱から取り出すので、各回の結果はほかの回に影響しません。このような試行の繰り返しでは、反復試行の確率が使えます。</p>
+  <div class="formula-box" id="f-rule"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">白の個数と確率</button>
+    <button class="tab" id="tab2">取り出してみる</button>
+    <button class="tab" id="tab3">復元と非復元</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="row-n">
+    <label>白の個数 <span id="lbl-n"></span></label>
+    <input type="range" id="n-slider" min="0" max="30" step="1" value="10">
+    <span class="slider-val" id="n-value">10</span>
+  </div>
+  <div class="slider-row" id="row-s">
+    <label>箱の球の総数</label>
+    <input type="range" id="s-slider" min="0" max="7" step="1" value="0">
+    <span class="slider-val" id="s-value">10</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-shuffle">白の位置を入れかえる</button>
+    <button class="btn" id="anim-n"></button>
+    <button class="btn primary" id="anim-draw">30 回取り出す</button>
+    <button class="btn primary" id="anim-size">箱を大きくしていく</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 436" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap" id="table-wrap"><table class="compare-table" id="ex-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=436,mL=52,mR=24,PW=W-mL-mR;
+const SIZES=[10,20,40,100,200,1000,2000,10000];
+const P30=1073741824, STEP_N=220, STEP_SH=600, STEP_DRAW=240, STEP_SIZE=500;
+let mode=1, nVal=10, sIdx=0, arr=[], animId=null, anim=null;
+let drawSeq=[], drawK=0, drawDone=false, legendKey='', lcKey='';
+const CB=[1]; for(let k=1;k<=30;k++) CB.push(CB[k-1]*(31-k)/k);
+const PR=CB.map(c=>c/P30);
+const $=id=>document.getElementById(id);
+
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+function dec(v,d){
+  // [relation, digits]: = with the exact decimal when v has at most d decimals (default 4), otherwise \fallingdotseq with apx
+  d=d||4;
+  const k=Math.pow(10,d), r=Math.round(v*k)/k;
+  if(Math.abs(r-v)<1e-12) return ['=', r.toFixed(d).replace(/\.?0+$/,'')];
+  return ['\\fallingdotseq', apx(v)];
+}
+// a value compared side by side with ref: keep adding digits while the two strings would look the same
+function apxNe(v,ref){
+  const a=Math.abs(v); v=v+Math.sign(v)*a*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while((/0$/.test(s) || s===ref) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+function nonRepDec(N){ const [rel,v]=dec(nonRep(N),5); return [rel, rel==='='?v:apxNe(nonRep(N),'0.125')]; }
+function half(e){ if(e===0) return ''; if(e===1) return '\\dfrac{1}{2}'; return '\\left(\\dfrac{1}{2}\\right)^{'+e+'}'; }
+function firstN(n){ const a=[]; for(let i=0;i<30;i++) a.push(i<n); return a; }
+function shuffled(n){ const a=firstN(n); for(let i=29;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function nonRep(N){ const h=N/2; return h/N*(h-1)/(N-1)*(h-2)/(N-2); }
+
+function init(){
+  $('f-n0').innerHTML=T('n'); $('lbl-n').innerHTML=T('n');
+  $('anim-n').innerHTML=T('n')+' を 0 から順に';
+  tex('\\begin{aligned}&\\text{復元抽出}\\quad \\left(\\dfrac{5000}{10000}\\right)^{3}=\\left(\\dfrac{1}{2}\\right)^{3}=0.125\\\\[8pt]&\\text{非復元抽出}\\quad \\dfrac{5000}{10000}\\times\\dfrac{4999}{9999}\\times\\dfrac{4998}{9998}=0.12496\\cdots\\end{aligned}', $('f-ex1'), true);
+  tex('\\begin{gathered}\\text{1 回の試行で事象 } A \\text{ の起こる確率を } p \\text{ とする。}\\\\ \\text{この試行を } m \\text{ 回繰り返すとき, } A \\text{ がちょうど } r \\text{ 回起こる確率は}\\\\[4pt] {}_{m}\\mathrm{C}_{r}\\,p^{r}(1-p)^{m-r}\\end{gathered}', $('f-rule'), true);
+  tex('\\begin{gathered}\\text{白球と黒球が同じ個数ずつ入った箱から 1 個の球を取り出し,}\\\\ \\text{色を調べてからもとに戻す。これを 30 回繰り返すとき,}\\\\ \\text{白球がちょうど } n \\text{ 個取り出される確率を, } n \\text{ を用いた式で表せ。}\\end{gathered}', $('f-problem'), true);
+  tex('\\begin{gathered}{}_{30}\\mathrm{C}_{n}\\left(\\dfrac{1}{2}\\right)^{n}\\left(\\dfrac{1}{2}\\right)^{30-n}={}_{30}\\mathrm{C}_{n}\\left(\\dfrac{1}{2}\\right)^{30}\\\\[4pt] \\text{ただし } n=0,\\ 1,\\ 2,\\ \\cdots,\\ 30\\end{gathered}', $('result-box'), true);
+  arr=firstN(nVal);
+  buildTable();
+  initWalkthrough(); setupControls(); setupDrag(); applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 1 回取り出したときの色の確率', formula:'\\text{白球と黒球は同じ個数なので}\\quad \\text{白 } \\dfrac{1}{2}, \\qquad \\text{黒 } \\dfrac{1}{2}' },
+    { label:'Step 2: もとに戻すので毎回同じ箱から取り出す', formula:'\\text{各回の結果はほかの回に影響しないので, 30 回の反復試行と見られる}' },
+    { label:'Step 3: 白と黒の個数を決める', formula:'\\text{白球が } n \\text{ 個なら, 黒球は } 30-n \\text{ 個}' },
+    { label:'Step 4: 並び方の 1 つ（最初の何回かが白、残りが黒）の確率', formula:'\\begin{aligned}&\\text{最初の } n \\text{ 回が白, 残りの } 30-n \\text{ 回が黒となる確率は}\\\\ &\\left(\\dfrac{1}{2}\\right)^{n}\\left(\\dfrac{1}{2}\\right)^{30-n}\\end{aligned}' },
+    { label:'Step 5: 白が出る回の選び方を数える', formula:'\\begin{aligned}&30 \\text{ 回のうち白が出る } n \\text{ 回の選び方は } {}_{30}\\mathrm{C}_{n} \\text{ 通り}\\\\ &\\text{どの並び方も確率は同じで, 互いに排反}\\end{aligned}' },
+    { label:'Step 6: 足し合わせる', formula:'{}_{30}\\mathrm{C}_{n}\\left(\\dfrac{1}{2}\\right)^{n}\\left(\\dfrac{1}{2}\\right)^{30-n}' },
+    { label:'Step 7: 指数をまとめる', formula:'\\begin{aligned}&\\left(\\dfrac{1}{2}\\right)^{n}\\left(\\dfrac{1}{2}\\right)^{30-n}=\\left(\\dfrac{1}{2}\\right)^{30} \\quad\\text{より}\\\\[4pt] &{}_{30}\\mathrm{C}_{n}\\left(\\dfrac{1}{2}\\right)^{30} \\quad (n=0,\\ 1,\\ \\cdots,\\ 30)\\end{aligned}' },
+    { label:'Step 8: 図の上での意味（「白の個数と確率」のタブ）', formula:'\\begin{aligned}&\\text{棒の高さが, 白がちょうど } n \\text{ 個になる確率}\\\\[4pt] &\\text{たとえば } n=15 \\text{ のとき}\\quad {}_{30}\\mathrm{C}_{15}\\left(\\dfrac{1}{2}\\right)^{30} \\fallingdotseq 0.144\\end{aligned}' }
+  ];
+  let c=0;
+  const box=$('walkthrough'), cnt=$('counter'), pv=$('prev'), nx=$('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+const HALO=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
+const BOX={x:18,y:14,w:150,h:104}, BALLS=[];
+for(let r=0;r<4;r++) for(let c=0;c<5;c++) BALLS.push([BOX.x+23+c*26, BOX.y+16+r*24, (r+c)%2===0]);
+function slotXY(i){ return [206+(i%10)*38, 30+Math.floor(i/10)*36]; }
+function ball(cx,cy,r,white,extra){
+  return '<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="'+r+'" fill="'+(white?'#fff':'#333')+'" stroke="'+(white?'#555':'#333')+'" stroke-width="1.5"'+(extra||'')+'/>';
+}
+function line(x1,y1,x2,y2,st){ return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" '+st+'/>'; }
+function lbl(x,y,t,anchor,fill,size){ return '<text x="'+x+'" y="'+y+'" text-anchor="'+anchor+'" font-size="'+(size||11)+'"'+(size?' font-weight="700"':'')+' fill="'+fill+'"'+HALO+'>'+t+'</text>'; }
+function drawTop(fill,count,cur){
+  let s='<rect x="'+BOX.x+'" y="'+BOX.y+'" width="'+BOX.w+'" height="'+BOX.h+'" rx="10" fill="#f6f1e4" stroke="#c8b78f" stroke-width="2"/>';
+  BALLS.forEach(b=>{ s+=ball(b[0],b[1],9,b[2]); });
+  for(let i=0;i<30;i++){
+    const [x,y]=slotXY(i);
+    s+= i<count ? ball(x,y,13,fill[i]) : '<circle cx="'+x+'" cy="'+y+'" r="13" fill="none" stroke="#ccc" stroke-width="1.2" stroke-dasharray="3 3"/>';
+    if(i===cur) s+='<circle cx="'+x+'" cy="'+y+'" r="17" fill="none" stroke="var(--c-orange)" stroke-width="2.5"/>';
+  }
+  return s;
+}
+const BT=150, BH=236, YMAXB=0.16, AX='stroke="#999" stroke-width="1.5"';
+const bx=n=>mL+(n+0.5)*PW/31, by=p=>BT+BH-p/YMAXB*BH;
+function drawBars(hi){
+  let s='<rect x="'+mL+'" y="'+BT+'" width="'+PW+'" height="'+BH+'" fill="#fff" stroke="#e3e3e3"/>';
+  [0.05,0.1,0.15].forEach(v=>{ s+=line(mL,by(v),mL+PW,by(v),'stroke="#eee"'); });
+  const bw=PW/31*0.72;
+  for(let n=0;n<=30;n++){
+    const y=by(PR[n]);
+    s+='<rect x="'+(bx(n)-bw/2).toFixed(2)+'" y="'+y.toFixed(2)+'" width="'+bw.toFixed(2)+'" height="'+(BT+BH-y).toFixed(2)+'" fill="'+(n===hi?'var(--c-orange)':'#c9bfff')+'"/>';
+  }
+  s+=line(mL,BT+BH,mL+PW,BT+BH,AX)+line(mL,BT,mL,BT+BH,AX);
+  [0,5,10,15,20,25,30].forEach(n=>{ s+=lbl(bx(n).toFixed(1),BT+BH+16,n,'middle','#aaa'); });
+  [0.05,0.1,0.15].forEach(v=>{ s+=lbl(mL-6,by(v)+4,String(v),'end','#aaa'); });
+  s+='<text x="'+(mL-6)+'" y="'+(BT-8)+'" font-size="12" fill="#999">確率</text>';
+  s+='<foreignObject x="'+(mL+PW+3)+'" y="'+(BT+BH-14)+'" width="20" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#999">'+T('n')+'</div></foreignObject>';
+  if(hi!==null){
+    s+=lbl(bx(hi).toFixed(1),BT+BH+38,hi,'middle','var(--c-orange)',14);
+    s+='<polygon points="'+bx(hi).toFixed(1)+','+(BT+BH+21)+' '+(bx(hi)-5).toFixed(1)+','+(BT+BH+27)+' '+(bx(hi)+5).toFixed(1)+','+(BT+BH+27)+'" fill="var(--c-orange)"/>';
+  }
+  return s;
+}
+const GT=36, GH=330, GYMIN=0.08, GYMAX=0.13;
+const gx=N=>mL+(Math.log10(N)-1)/3*PW, gy=p=>GT+GH-(p-GYMIN)/(GYMAX-GYMIN)*GH;
+function drawSizeGraph(){
+  const N=SIZES[sIdx], yt=[0.08,0.09,0.1,0.11,0.12,0.125], xt=[10,100,1000,10000];
+  let s='<rect x="'+mL+'" y="'+GT+'" width="'+PW+'" height="'+GH+'" fill="#fff" stroke="#e3e3e3"/>';
+  yt.forEach(v=>{ s+=line(mL,gy(v),mL+PW,gy(v),'stroke="#eee"'); });
+  xt.forEach(v=>{ s+=line(gx(v),GT,gx(v),GT+GH,'stroke="#eee"'); });
+  s+=line(mL,gy(0.125),mL+PW,gy(0.125),'stroke="var(--c-blue)" stroke-width="2.5" stroke-dasharray="6 5"');
+  let d='';
+  for(let i=0;i<=240;i++){ const M=Math.pow(10,1+3*i/240); d+=(i?'L':'M')+' '+gx(M).toFixed(2)+' '+gy((M-4)/(8*(M-1))).toFixed(2)+' '; }
+  s+='<path d="'+d.trim()+'" fill="none" stroke="var(--c-purple)" stroke-width="3"/>';
+  SIZES.forEach(v=>{ s+='<circle cx="'+gx(v).toFixed(2)+'" cy="'+gy(nonRep(v)).toFixed(2)+'" r="3.5" fill="var(--c-purple)"/>'; });
+  s+=line(mL,GT+GH,mL+PW,GT+GH,AX)+line(mL,GT,mL,GT+GH,AX);
+  xt.forEach(v=>{ s+=lbl(gx(v).toFixed(1),GT+GH+16,v,v===10000?'end':'middle','#aaa'); });
+  yt.forEach(v=>{ s+=lbl(mL-6,gy(v)+4,String(v),'end',v===0.125?'var(--c-blue)':'#aaa'); });
+  s+='<text x="'+(mL-6)+'" y="'+(GT-10)+'" font-size="12" fill="#999">3 個とも白の確率</text>';
+  s+='<text x="'+(mL+PW)+'" y="'+(GT+GH+52)+'" text-anchor="end" font-size="12" fill="#999">箱の球の総数（目もりは 10 倍ごと）</text>';
+  const cx=gx(N).toFixed(2), cy=gy(nonRep(N)).toFixed(2), c='cx="'+cx+'" cy="'+cy+'" r="7" ';
+  s+=line(cx,GT,cx,GT+GH,'stroke="var(--c-orange)" stroke-width="1.5" stroke-dasharray="4 4"');
+  s+='<circle '+c+'fill="none" stroke="var(--c-orange)" stroke-width="3"/><circle '+c+'fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.5">'+
+     '<animate attributeName="r" values="7;14;7" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+  return s+lbl(gx(N).toFixed(1),GT+GH+34,N,sIdx===SIZES.length-1?'end':'middle','var(--c-orange)',14);
+}
+
+const SW={ ball:c=>'<b class="ball" style="background:'+c+'"></b>', sq:c=>'<b style="background:'+c+'"></b>',
+  ring:c=>'<b style="background:#fff;border:2.5px solid '+c+';border-radius:50%"></b>',
+  dash:()=>'<i class="dash"></i>', line:c=>'<i style="background:'+c+'"></i>' };
+function draw(){
+  let s='', leg=[], lc='';
+  if(mode===1){
+    s=drawTop(arr,30,-1)+drawBars(nVal);
+    leg=[['ball','#fff','白球'],['ball','#333','黒球'],['sq','#c9bfff','各 '+T('n')+' の確率'],['sq','var(--c-orange)','いまの '+T('n')+' の確率']];
+    const c=CB[nVal], [rel,v]=dec(PR[nVal]);
+    lc='<div>白が出る回の選び方 '+T('{}_{30}\\mathrm{C}_{'+nVal+'}='+c)+' 通り</div>'+
+       '<div>並び方 1 つの確率 '+T(half(nVal)+half(30-nVal)+'=\\dfrac{1}{2^{30}}')+'</div>'+
+       '<div style="color:var(--c-orange)">白がちょうど '+T(String(nVal))+' 個の確率 '+T('{}_{30}\\mathrm{C}_{'+nVal+'}\\times\\dfrac{1}{2^{30}}=\\dfrac{'+c+'}{'+P30+'}')+'</div>'+
+       '<div style="color:var(--c-orange)">小数で表すと '+T(rel+' '+v)+'</div>'+
+       '<div style="color:var(--muted);font-size:.9rem">'+(c===1
+         ? '白 '+T(String(nVal))+' 個・黒 '+T(String(30-nVal))+' 個の並び方は、上の段の 1 通りだけです。'
+         : '上の段の並びは、白 '+T(String(nVal))+' 個・黒 '+T(String(30-nVal))+' 個の並び方 '+T(String(c))+' 通りのうちの 1 つです。')+'</div>';
+  }else if(mode===2){
+    const running=anim&&anim.kind==='draw', w=drawSeq.slice(0,drawK).filter(x=>x).length;
+    s=drawTop(drawSeq,drawK,running?drawK:-1)+drawBars(drawDone?w:null);
+    if(running){
+      const pr=Math.min(1,(performance.now()-anim.t)/(STEP_DRAW*0.7));
+      const [tx,ty]=slotXY(drawK), sx=BOX.x+BOX.w/2, sy=BOX.y+BOX.h/2;
+      s+=ball(sx+(tx-sx)*pr, sy+(ty-sy)*pr-40*Math.sin(Math.PI*pr), 13, drawSeq[drawK], ' opacity="0.9"');
+    }
+    leg=[['ball','#fff','白球'],['ball','#333','黒球'],['sq','#c9bfff','各 '+T('n')+' の確率（式の値）']];
+    if(drawDone) leg.push(['sq','var(--c-orange)','今回の白の個数']);
+    if(running) leg.push(['ring','var(--c-orange)','いま取り出している回']);
+    if(drawK===0&&!running) lc='<div>「30 回取り出す」をタップすると、箱から 1 個ずつ取り出して色を記録し、もとに戻します。</div>';
+    else if(drawK===0) lc='<div>'+T('1')+' 回目を取り出しています</div><div style="color:var(--muted);font-size:.9rem">どの回も白の確率は '+T('\\dfrac{1}{2}')+' のままです。</div>';
+    else if(!drawDone) lc='<div>'+T(String(drawK))+' 回目まで　白 '+T(String(w))+' 個・黒 '+T(String(drawK-w))+' 個</div><div style="color:var(--muted);font-size:.9rem">どの回も白の確率は '+T('\\dfrac{1}{2}')+' のままです。</div>';
+    else{
+      const [rel,v]=dec(PR[w]);
+      lc='<div>30 回で　白 '+T(String(w))+' 個・黒 '+T(String(30-w))+' 個</div>'+
+         '<div style="color:var(--c-orange)">白がちょうど '+T(String(w))+' 個になる確率 '+T('{}_{30}\\mathrm{C}_{'+w+'}\\left(\\dfrac{1}{2}\\right)^{30}')+'</div>'+
+         '<div style="color:var(--c-orange)">小数で表すと '+T(rel+' '+v)+'</div>';
+    }
+  }else{
+    s=drawSizeGraph();
+    leg=[['dash','','復元抽出'],['line','var(--c-purple)','非復元抽出'],['ring','var(--c-orange)','いまの箱']];
+    const N=SIZES[sIdx], h=N/2, p=nonRep(N), [rel,v]=nonRepDec(N), [rd,vd]=dec(0.125-p,5);
+    lc='<div>箱の中　白 '+T(String(h))+' 個・黒 '+T(String(h))+' 個（合計 '+T(String(N))+' 個）</div>'+
+       '<div style="color:var(--c-blue)">復元抽出 '+T('\\left(\\dfrac{'+h+'}{'+N+'}\\right)^{3}=\\dfrac{1}{8}')+'</div>'+
+       '<div style="color:var(--c-purple)">非復元抽出 '+T('\\dfrac{'+h+'}{'+N+'}\\times\\dfrac{'+(h-1)+'}{'+(N-1)+'}\\times\\dfrac{'+(h-2)+'}{'+(N-2)+'}')+'</div>'+
+       '<div>小数で比べると　<span style="color:var(--c-blue)">復元 '+T('0.125')+'</span>　<span style="color:var(--c-purple)">非復元 '+T(rel+' '+v)+'</span></div>'+
+       '<div>復元から非復元を引いた差 '+T(rd+' '+vd)+'</div>';
+  }
+  $('graph').innerHTML=s;
+  if(lc!==lcKey){ lcKey=lc; $('live-calc').innerHTML=lc; }
+  const key=mode+'|'+leg.map(it=>it[0]+it[1]+it[2]).join(',');
+  if(key!==legendKey){
+    legendKey=key;
+    $('legend').innerHTML=leg.map(([k,c,t])=>'<span>'+SW[k](c)+'<span>'+t+'</span></span>').join('');
+  }
+  $('anim-shuffle').disabled=(nVal===0||nVal===30);
+  $('anim-draw').textContent=(drawK>0&&!(anim&&anim.kind==='draw'))?'もう一度 30 回取り出す':'30 回取り出す';
+}
+
+function setN(v){ nVal=Math.round(Math.max(0,Math.min(30,v))); $('n-slider').value=nVal; $('n-value').textContent=nVal; arr=firstN(nVal); }
+function setS(i){ sIdx=Math.round(Math.max(0,Math.min(SIZES.length-1,i))); $('s-slider').value=sIdx; $('s-value').textContent=SIZES[sIdx]; buildTable(); }
+
+// each enumerated state stays at least STEP ms, measured from the previous change
+function stopAnim(){
+  if(animId){ cancelAnimationFrame(animId); animId=null; }
+  if(anim&&anim.kind==='draw'){ drawK=0; drawDone=false; }
+  anim=null;
+}
+function startAnim(kind){
+  stopAnim();
+  anim={kind:kind, t:performance.now(), k:0};
+  if(kind==='n') setN(0);
+  if(kind==='shuffle') arr=shuffled(nVal);
+  if(kind==='draw'){ drawSeq=[]; for(let i=0;i<30;i++) drawSeq.push(Math.random()<0.5); drawK=0; drawDone=false; }
+  if(kind==='size') setS(0);
+  draw();
+  animId=requestAnimationFrame(frame);
+}
+function frame(){
+  if(!anim) return;
+  const now=performance.now(), a=anim; let fin=false;
+  if(a.kind==='n'){
+    if(now-a.t>=STEP_N){ a.t=now; setN(nVal+1); draw(); }
+    fin=nVal>=30;
+  }else if(a.kind==='shuffle'){
+    if(now-a.t>=STEP_SH){ a.t=now; a.k++; if(a.k<6){ arr=shuffled(nVal); draw(); } }
+    fin=a.k>=6;
+  }else if(a.kind==='draw'){
+    if(now-a.t>=STEP_DRAW){ a.t=now; drawK++; if(drawK>=30) drawDone=true; }
+    fin=drawDone;
+    if(!fin) draw();
+  }else{
+    if(now-a.t>=STEP_SIZE){ a.t=now; setS(sIdx+1); draw(); }
+    fin=sIdx>=SIZES.length-1;
+  }
+  if(fin){ anim=null; animId=null; draw(); return; }
+  animId=requestAnimationFrame(frame);
+}
+
+const DESC={
+  1:'上の段は 30 回の結果を左上から順に 1 回目、2 回目、… と並べたもの、下の棒は白がちょうど <span class="vn"></span> 個になる確率です。白の個数を動かすと、選び方の数と確率が下に出ます。「白の位置を入れかえる」では、白の個数を変えずに並び方だけを変えます。',
+  2:'箱から 1 個取り出して色を記録し、もとに戻します。これを 30 回繰り返したときの白の個数を、下の棒（式の値）の上で確かめましょう。取り出すたびに結果は変わります。',
+  3:'白と黒が同じ数だけ入った箱から 3 回取り出して、3 個とも白になる確率を比べます。箱の球の総数を変えると、非復元抽出の確率が動きます。'
+};
+function applyMode(){
+  stopAnim();
+  [1,2,3].forEach(m=>{ $('tab'+m).className='tab'+(mode===m?' active':''); });
+  const show=(id,on)=>{ $(id).style.display=on?'':'none'; };
+  show('row-n',mode===1); show('row-s',mode===3); show('table-wrap',mode===3); show('drag-hint',mode!==2);
+  show('anim-shuffle',mode===1); show('anim-n',mode===1); show('anim-draw',mode===2); show('anim-size',mode===3);
+  $('svg-wrap').style.touchAction=mode===2?'auto':'pan-y';
+  $('mode-desc').innerHTML=DESC[mode].replace('<span class="vn"></span>',T('n'));
+  $('drag-hint').innerHTML=mode===1 ? '下の棒グラフを横にドラッグしても白の個数 '+T('n')+' が変わります。' : '図を横にドラッグしても箱の球の総数が変わります。';
+  $('note-box').innerHTML=
+    mode===1 ? 'どの並び方も確率は同じ '+T('\\dfrac{1}{2^{30}}')+' なので、確率の大小は並び方の数 '+T('{}_{30}\\mathrm{C}_{n}')+' だけで決まります。並び方の数は '+T('n=15')+' のとき最も多く、'+T('n=0')+' や '+T('n=30')+' のときは 1 通りしかありません。'
+    : mode===2 ? '1 回の結果は偶然で決まりますが、何度も試すと、背の高い棒のあたりの個数が出やすいことがわかります。'
+    : '箱の球が多いほど、非復元抽出の確率は復元抽出の確率 '+T('0.125')+' に近づきます。だから十分大きな箱では、もとに戻さなくても毎回白の確率を '+T('\\dfrac{1}{2}')+' と見なして、問題の式を使えます。';
+  draw();
+}
+function buildTable(){
+  const N=SIZES[sIdx], h=N/2, f=(a,b)=>'<td>'+T('\\dfrac{'+a+'}{'+b+'}')+'</td>', [rel,v]=nonRepDec(N);
+  $('ex-table').innerHTML=
+    '<tr><th class="rowhead">取り出し方</th><th class="rowhead">1 回目</th><th class="rowhead">2 回目</th><th class="rowhead">3 回目</th><th class="rowhead">3 個とも白</th></tr>'+
+    '<tr><td class="rowhead">復元抽出</td>'+f(h,N)+f(h,N)+f(h,N)+'<td class="mark">'+T('0.125')+'</td></tr>'+
+    '<tr><td class="rowhead">非復元抽出</td>'+f(h,N)+f(h-1,N-1)+f(h-2,N-2)+'<td class="mark">'+T(rel+' '+v)+'</td></tr>';
+}
+
+function setupControls(){
+  const ns=$('n-slider'), ss=$('s-slider');
+  ns.addEventListener('input',()=>{ const v=parseFloat(ns.value); stopAnim(); setN(v); draw(); });
+  ss.addEventListener('input',()=>{ const v=parseFloat(ss.value); stopAnim(); setS(v); draw(); });
+  [1,2,3].forEach(m=>$('tab'+m).addEventListener('click',()=>{ mode=m; applyMode(); }));
+  ['shuffle','n','draw','size'].forEach(k=>$('anim-'+k).addEventListener('click',()=>startAnim(k)));
+}
+
+function setupDrag(){
+  const svg=$('graph'), wrap=$('svg-wrap');
+  let dragging=false, lastTouch=0, tp=null;
+  function pt(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W, (cy-r.top)/r.height*H]; }
+  function apply(sx){
+    if(mode===1) setN(Math.floor((sx-mL)/PW*31));
+    else{
+      const l=1+(sx-mL)/PW*3; let best=0, bd=1e9;
+      SIZES.forEach((v,i)=>{ const d=Math.abs(Math.log10(v)-l); if(d<bd){bd=d;best=i;} });
+      setS(best);
+    }
+    draw();
+  }
+  function startDrag(cx,cy){
+    if(mode===2) return;
+    const [sx,sy]=pt(cx,cy), top=mode===1?BT:GT, bot=mode===1?BT+BH+44:GT+GH+40;
+    if(sy>top-16 && sy<bot && sx>mL-10 && sx<mL+PW+10){ stopAnim(); dragging=true; apply(sx); }
+  }
+  function moveDrag(cx){ if(dragging) apply(pt(cx,0)[0]); }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ if(mode===2) return; e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  // the first 6px of movement decides: sideways drags the value, vertical leaves the page to scroll; a still tap jumps there
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return;
+    const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

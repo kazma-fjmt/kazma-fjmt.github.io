@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>全データの回帰直線で開花日を予想</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents; keep hit-testing on the wrapper */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.2rem; text-align: center; }
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .katex { font-size: 1em; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .compare-table.tight th, .compare-table.tight td { padding: .35rem .6rem; }
+  .compare-table tr.later td { color: #c4c4c4; }
+  .table-note { font-size: .82rem; color: var(--muted); text-align: center; margin: .25rem 0 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ring { width: 16px; height: 16px; border-radius: 50%; background: transparent; border: 2.5px solid var(--c-orange); }
+  .legend > span > b.dia { width: 10px; height: 10px; border-radius: 0; background: #777; transform: rotate(45deg); }
+  .legend > span > i.dash { height: 2px; background: repeating-linear-gradient(90deg, #999 0 5px, transparent 5px 9px); }
+  .legend > span > i.dash-g { height: 2px; background: repeating-linear-gradient(90deg, var(--c-green) 0 6px, transparent 6px 10px); }
+  p .katex { white-space: nowrap; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }</style>
+</head>
+<body>
+<main>
+  <h1>全データの回帰直線で開花日を予想</h1>
+  <p class="subtitle">19 年分のデータから分散と共分散を求め、回帰直線を引いて 2020 年の開花日を予想しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>長野市の、2 月と 3 月の日ごとの最高気温の平均値を <span id="f-x"></span>（°C）、桜の開花日を <span id="f-y"></span> とします。<span id="f-y2"></span> は 4 月の日付で、開花日が 4 月 12 日なら <span id="f-y12"></span> です。</p>
+  <p>データの個数を <span id="f-n"></span> とすると、<span id="f-x3"></span> の分散と、<span id="f-x4"></span> と <span id="f-y3"></span> の共分散は、平均値との差（偏差）を使って次のように求めます。</p>
+  <div class="formula-box" id="f-var"></div>
+  <p>各点と直線との上下方向のずれの 2 乗の和が最小になる直線が回帰直線です。<span id="f-x5"></span> から <span id="f-y4"></span> を定める回帰直線の方程式は次の式です。</p>
+  <div class="formula-box" id="f-reg"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+  <div class="table-wrap"><table class="compare-table tight" id="data-table"></table></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">分散・共分散</button>
+    <button class="tab" id="tab2">傾きを比べる</button>
+    <button class="tab" id="tab3">2020 年を予想</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="row-k">
+    <label>足した年数</label>
+    <input type="range" id="k-slider" min="0" max="19" step="1" value="0">
+    <span class="slider-val" id="k-value"></span>
+  </div>
+  <div class="slider-row" id="row-a">
+    <label>傾き <span id="lbl-a"></span></label>
+    <input type="range" id="a-slider" min="-7" max="0" step="0.01" value="-1.5">
+    <span class="slider-val" id="a-value"></span>
+  </div>
+  <div class="slider-row" id="row-x">
+    <label>気温 <span id="lbl-x"></span></label>
+    <input type="range" id="x-slider" min="5.5" max="11" step="0.1" value="8.2">
+    <span class="slider-val" id="x-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim">1 年ずつ足していく</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 390" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap" id="dev-wrap"><table class="compare-table tight" id="dev-table"></table>
+    <p class="table-note" id="dev-note"></p></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// $...$ to KaTeX; an opening bracket before and punctuation after stay on the same line
+function md(s){return s.replace(/(（?)\$([^$]+)\$([、。）]?)/g,(m,a,q,b)=>'<span style="white-space:nowrap">'+a+T(q)+b+'</span>');}
+const YEARS=[2001,2002,2003,2004,2005,2006,2007,2008,2009,2010,2011,2012,2013,2014,2015,2016,2017,2018,2019];
+const X10=[72,97,68,93,64,78,96,74,90,80,73,64,88,69,89,97,75,96,95];
+const YV=[10,2,15,6,14,15,7,10,8,9,15,18,6,11,4,3,14,2,13];
+const N=19, STEP=450;
+// integer work: dx10 = 10(x - 8.2), dy19 = 19(y - 182/19)
+const DX10=X10.map(v=>v-82), DY19=YV.map(v=>19*v-182);
+const XBAR=8.2, YBAR=182/19;
+const SXX=26.08, SXY=-85.6, SYY=DY19.reduce((s,v)=>s+v*v,0)/361;
+const ASTAR=SXY/SXX, AGRID=-3.28;   // exact slope -535/163 and its 0.01 grid value
+const W=600,H=390,mL=48,mR=56,PW=W-mL-mR,TT=36,TH=320;
+const XMIN=5,XMAX=11.5,YMIN=0,YMAX=20;
+function px(x){ return mL+(x-XMIN)/(XMAX-XMIN)*PW; } function py(y){ return TT+TH-(y-YMIN)/(YMAX-YMIN)*TH; }
+let mode=1, kVal=0, aVal=-1.5, xVal=8.2, animId=null, animKind=null;
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6); if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  return s==='-0'?'0':s;
+}
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*a*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+const VC={}; function VT(n){ return VC[n]||(VC[n]=T(String(n))); }   // slider value, rendered once per value
+function f2(v){ const s=v.toFixed(2); return s==='-0.00'?'0.00':s; }
+function xs(v10){ return (v10/10).toFixed(1); }
+function coefA(a){ if(Math.abs(a+1)<1e-9) return '-'; if(Math.abs(a-1)<1e-9) return ''; return fmt(a); }
+function dayText(y){ const d=Math.round(y); return d>=1 ? '4 月 '+d+' 日ごろ' : '3 月 '+(31+d)+' 日ごろ'; }
+function init(){
+  const spans={'f-x':'x','f-y':'y','f-y2':'y','f-y12':'y=12','f-n':'n','f-x3':'x','f-x4':'x','f-y3':'y','f-x5':'x','f-y4':'y','lbl-a':'a','lbl-x':'x'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('s_x^{\\,2}=\\dfrac{1}{n}\\sum_{i=1}^{n}(x_i-\\overline{x})^2, \\qquad s_{xy}=\\dfrac{1}{n}\\sum_{i=1}^{n}(x_i-\\overline{x})(y_i-\\overline{y})', document.getElementById('f-var'), true);
+  tex('y=\\dfrac{s_{xy}}{s_x^{\\,2}}(x-\\overline{x})+\\overline{y}', document.getElementById('f-reg'), true);
+  tex('\\begin{aligned}&\\text{下の表のデータについて考える。}\\\\'+
+      '&(1)\\ x \\text{ の分散および } x \\text{ と } y \\text{ の共分散を求めよ。}\\\\'+
+      '&(2)\\ x \\text{ から } y \\text{ を定める回帰直線の方程式を求め、散布図に記入せよ。}\\\\'+
+      '&(3)\\ (2) \\text{ の結果を利用して、2020 年の桜の開花日を推測せよ。}\\\\'+
+      '&\\phantom{(3)}\\ \\text{（2020 年の } x \\text{ の値は } 10.3\\,{}^{\\circ}\\text{C）}\\end{aligned}', document.getElementById('f-problem'), true);
+  tex('\\begin{aligned}&(1)\\ s_x^{\\,2}=26.08\\div 19\\fallingdotseq 1.37, \\quad s_{xy}=-85.6\\div 19\\fallingdotseq -4.51\\\\'+
+      '&(2)\\ y\\fallingdotseq -3.28(x-8.2)+9.58 \\ \\text{ すなわち } \\ y\\fallingdotseq -3.28x+36.5\\\\'+
+      '&\\phantom{(2)}\\ \\text{（丸めた } 1.37,\\ {-4.51} \\text{ で割ると傾きは } {-3.29} \\text{ で、} y\\fallingdotseq -3.29x+36.6\\text{）}\\\\'+
+      '&\\phantom{(2)}\\ \\text{散布図には平均の点 } (\\overline{x},\\ \\overline{y}) \\text{ を通る右下がりの直線を引く}\\\\'+
+      '&(3)\\ y\\fallingdotseq -3.28\\times(10.3-8.2)+9.58=2.692 \\ \\text{より、2020 年の開花日は 4 月 3 日ごろ}\\\\'+
+      '&\\phantom{(3)}\\ \\text{（傾き } {-3.29} \\text{ なら } {-3.29}\\times(10.3-8.2)+9.58=2.671\\text{）}\\end{aligned}', document.getElementById('result-box'), true);
+  buildDataTable(); initWalkthrough(); setupControls(); setK(kVal); setA(aVal); setX(xVal); applyMode();
+}
+function buildDataTable(){
+  let h='<tr><th class="rowhead">年</th><th class="rowhead">'+T('x')+'（°C）</th><th class="rowhead">'+T('y')+'（日）</th>'+
+        '<th class="rowhead">年</th><th class="rowhead">'+T('x')+'（°C）</th><th class="rowhead">'+T('y')+'（日）</th></tr>';
+  for(let r=0;r<10;r++){
+    const j=r+10; h+='<tr><td>'+YEARS[r]+'</td><td>'+xs(X10[r])+'</td><td>'+YV[r]+'</td>'+(j<N ? '<td>'+YEARS[j]+'</td><td>'+xs(X10[j])+'</td><td>'+YV[j]+'</td></tr>' : '<td></td><td></td><td></td></tr>');
+  }
+  document.getElementById('data-table').innerHTML=h;
+}
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: $x$ と $y$ の平均値を求める', formula:'\\overline{x}=155.8\\div 19=8.2, \\qquad \\overline{y}=182\\div 19\\fallingdotseq 9.58' },
+    { label:'Step 2: 偏差の 2 乗の和から $x$ の分散を求める', formula:'\\textstyle\\sum (x_i-\\overline{x})^2=26.08 \\quad\\text{より}\\quad s_x^{\\,2}=26.08\\div 19\\fallingdotseq 1.37' },
+    { label:'Step 3: 偏差の積の和から共分散を求める', formula:'\\textstyle\\sum (x_i-\\overline{x})(y_i-\\overline{y})=-85.6 \\quad\\text{より}\\quad s_{xy}=-85.6\\div 19\\fallingdotseq -4.51' },
+    { label:'Step 4: 回帰直線の傾きを求める（19 で割る前の和どうしで割ってよい）', formula:'\\begin{aligned}&\\dfrac{s_{xy}}{s_x^{\\,2}}=\\dfrac{-85.6\\div 19}{26.08\\div 19}=-85.6\\div 26.08\\fallingdotseq -3.28\\\\&\\text{丸めた値で割ると } {-4.51}\\div 1.37\\fallingdotseq -3.29 \\text{（どちらでも結論は 4 月 3 日ごろ）}\\end{aligned}' },
+    { label:'Step 5: 回帰直線の式に代入して整理する', formula:'y\\fallingdotseq -3.28(x-8.2)+9.58 \\quad\\text{すなわち}\\quad y\\fallingdotseq -3.28x+36.5' },
+    { label:'Step 6: 2020 年の気温 $10.3\\,{}^{\\circ}\\mathrm{C}$ を代入する', formula:'-3.28\\times(10.3-8.2)+9.58=-6.888+9.58=2.692' },
+    { label:'Step 7: 開花日に読みかえる（$y$ は 4 月の日付）', formula:'y\\fallingdotseq 2.69 \\quad\\text{なので、開花日は 4 月 3 日ごろと推測できる}' },
+    { label:'Step 8: 図の上での意味（「2020 年を予想」のタブ）', formula:'\\text{回帰直線を } x=10.3 \\text{ まで延ばした点の高さ。入学式の 4 月 6 日より前}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html; cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+function fo(x,y,w,h,inner,color){
+  return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'">'+
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:14px;white-space:nowrap;color:'+(color||'#999')+';text-shadow:0 0 3px #fff,0 0 3px #fff">'+inner+'</div></foreignObject>';
+}
+function frame(){ return '<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>'; }
+function grid(){ let s='';
+  for(let x=5;x<=11;x++) s+='<line x1="'+px(x)+'" y1="'+TT+'" x2="'+px(x)+'" y2="'+(TT+TH)+'" stroke="#eee"/>';
+  for(let y=2;y<=20;y+=2) s+='<line x1="'+mL+'" y1="'+py(y)+'" x2="'+(mL+PW)+'" y2="'+py(y)+'" stroke="#eee"/>';
+  return s;
+}
+function ticks(skipX,skipY){
+  let s='';
+  for(let x=5;x<=11;x++){ if(skipX!=null && Math.abs(px(x)-skipX)<26) continue;
+    s+='<text x="'+px(x)+'" y="'+(TT+TH+17)+'" text-anchor="middle" font-size="11" fill="#999"'+HALO+'>'+x+'</text>'; }
+  for(let y=0;y<=20;y+=2){ if(skipY!=null && Math.abs(py(y)-skipY)<13) continue;
+    s+='<text x="'+(mL-7)+'" y="'+(py(y)+4)+'" text-anchor="end" font-size="11" fill="#999"'+HALO+'>'+y+'</text>'; }
+  s+=fo(mL-34,4,70,28,T('y')+'（日）');
+  s+=fo(W-mR+2,TT+TH+2,54,28,T('x')+'（°C）');
+  return s;
+}
+function points(){
+  let s=''; for(let i=0;i<N;i++) s+='<circle cx="'+px(X10[i]/10).toFixed(2)+'" cy="'+py(YV[i]).toFixed(2)+'" r="4.5" fill="#444" stroke="#fff" stroke-width="1.5"/>';
+  return s;
+}
+// segment of y = m(x - x0) + y0 inside the frame
+function lineSeg(m,x0,y0,extra){
+  let xa=XMIN, xb=XMAX; const f=x=>m*(x-x0)+y0;
+  if(Math.abs(m)>1e-12){ const x1=x0+(YMIN-y0)/m, x2=x0+(YMAX-y0)/m; xa=Math.max(XMIN,Math.min(x1,x2)); xb=Math.min(XMAX,Math.max(x1,x2)); }
+  if(xb<=xa) return '';
+  return '<line x1="'+px(xa).toFixed(2)+'" y1="'+py(f(xa)).toFixed(2)+'" x2="'+px(xb).toFixed(2)+'" y2="'+py(f(xb)).toFixed(2)+'" '+extra+'/>';
+}
+function clampY(y){ return Math.max(YMIN,Math.min(YMAX,y)); }
+let legKey=null;
+function setLegend(items){
+  const key=items.join('|'); if(key===legKey) return; legKey=key;
+  document.getElementById('legend').innerHTML=items.map(t=>'<span>'+t+'</span>').join('');
+}
+function draw(){
+  let s=frame(), leg=[];
+  if(mode===3) s+='<rect x="'+px(6.4)+'" y="'+TT+'" width="'+(px(9.7)-px(6.4))+'" height="'+TH+'" fill="#e8eefb"/>';
+  s+=grid(); let skipX=null, skipY=null;
+  if(mode===1){
+    let pos=0, neg=0;
+    for(let i=0;i<kVal;i++){
+      const x=X10[i]/10, y=YV[i], p=DX10[i]*DY19[i];
+      if(p>0) pos++; else neg++;
+      const c=p>0?'var(--c-red)':'var(--c-blue)', rx=Math.min(px(x),px(XBAR)), ry=Math.min(py(y),py(YBAR));
+      s+='<rect x="'+rx.toFixed(2)+'" y="'+ry.toFixed(2)+'" width="'+Math.abs(px(x)-px(XBAR)).toFixed(2)+'" height="'+Math.abs(py(y)-py(YBAR)).toFixed(2)+'" fill="'+c+'" fill-opacity="0.18"'+(i===kVal-1?' stroke="'+c+'" stroke-width="2"':'')+'/>';
+    }
+    s+='<line x1="'+px(XBAR)+'" y1="'+TT+'" x2="'+px(XBAR)+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5" stroke-dasharray="6 5"/>';
+    s+='<line x1="'+mL+'" y1="'+py(YBAR).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(YBAR).toFixed(2)+'" stroke="#999" stroke-width="1.5" stroke-dasharray="6 5"/>';
+    s+=points();
+    if(kVal>=1) s+='<circle cx="'+px(X10[kVal-1]/10).toFixed(2)+'" cy="'+py(YV[kVal-1]).toFixed(2)+'" r="10" fill="none" stroke="var(--c-orange)" stroke-width="3"/>';
+    s+=fo(px(XBAR)-20,4,40,30,T('\\overline{x}'))+fo(W-mR+4,py(YBAR)-15,40,30,T('\\overline{y}'));
+    leg.push('<b class="dot" style="background:#444"></b><span>データの点（19 年分）</span>');
+    leg.push('<i class="dash"></i><span>平均値の線 <span style="white-space:nowrap">'+T('x=\\overline{x}')+'、</span>'+T('y=\\overline{y}')+'</span>');
+    if(pos>0) leg.push('<b style="background:var(--c-red);opacity:.4"></b><span>偏差の積が正の長方形（右上・左下）</span>');
+    if(neg>0) leg.push('<b style="background:var(--c-blue);opacity:.4"></b><span>偏差の積が負の長方形（左上・右下）</span>');
+    if(kVal>=1) leg.push('<b class="ring"></b><span>最後に足した年の点</span>');
+    updateCalc1(pos,neg);
+  }else if(mode===2){
+    const a=aVal, onReg=Math.abs(a-AGRID)<1e-9;
+    if(!onReg) s+=lineSeg(ASTAR,XBAR,YBAR,'stroke="#aaa" stroke-width="2" stroke-dasharray="7 5"');
+    for(let i=0;i<N;i++){
+      const x=X10[i]/10, y=YV[i], yh=clampY(a*(x-XBAR)+YBAR);
+      s+='<line x1="'+px(x).toFixed(2)+'" y1="'+py(y).toFixed(2)+'" x2="'+px(x).toFixed(2)+'" y2="'+py(yh).toFixed(2)+'" stroke="var(--c-orange)" stroke-width="2.5"/>';
+    }
+    s+=lineSeg(a,XBAR,YBAR,'stroke="var(--c-purple)" stroke-width="3"')+points();
+    s+='<rect x="'+(px(XBAR)-5.5)+'" y="'+(py(YBAR)-5.5).toFixed(2)+'" width="11" height="11" fill="#777" stroke="#fff" stroke-width="1.5" transform="rotate(45 '+px(XBAR)+' '+py(YBAR).toFixed(2)+')"/>';
+    leg.push('<b class="dot" style="background:#444"></b><span>データの点</span>');
+    leg.push('<i style="background:var(--c-purple)"></i><span>いまの直線（平均の点を通る）</span>');
+    leg.push('<i style="background:var(--c-orange)"></i><span>上下方向のずれ</span>');
+    leg.push('<b class="dia"></b><span>平均の点 '+T('(\\overline{x},\\ \\overline{y})')+'</span>');
+    if(!onReg) leg.push('<i class="dash"></i><span>回帰直線</span>');
+    updateCalc2();
+  }else{
+    const xd=Math.round(xVal*10)/10, yAt=v=>-3.28*(v-8.2)+9.58, ycur=yAt(xVal);
+    s+='<line x1="'+mL+'" y1="'+py(6)+'" x2="'+(mL+PW)+'" y2="'+py(6)+'" stroke="var(--c-green)" stroke-width="2" stroke-dasharray="8 5"/>';
+    s+=lineSeg(-3.28,8.2,9.58,'stroke="var(--c-purple)" stroke-width="3"')+points();
+    const X=px(xVal), Y=py(ycur);
+    s+='<line x1="'+X.toFixed(2)+'" y1="'+(TT+TH)+'" x2="'+X.toFixed(2)+'" y2="'+Y.toFixed(2)+'" stroke="var(--c-orange)" stroke-width="1.8" stroke-dasharray="5 4"/>';
+    s+='<line x1="'+mL+'" y1="'+Y.toFixed(2)+'" x2="'+X.toFixed(2)+'" y2="'+Y.toFixed(2)+'" stroke="var(--c-orange)" stroke-width="1.8" stroke-dasharray="5 4"/>';
+    s+='<circle cx="'+X.toFixed(2)+'" cy="'+Y.toFixed(2)+'" r="7" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+    s+='<circle cx="'+X.toFixed(2)+'" cy="'+Y.toFixed(2)+'" r="7" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.5">'+
+       '<animate attributeName="r" values="7;14;7" dur="1.8s" repeatCount="indefinite"/>'+
+       '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+    const yd=yAt(xd);
+    s+='<text x="'+X.toFixed(2)+'" y="'+(TT+TH+17)+'" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-orange)"'+HALO+'>'+xd.toFixed(1)+'</text>';
+    s+='<text x="'+(mL-5)+'" y="'+(Y+4).toFixed(2)+'" text-anchor="end" font-size="11" font-weight="700" fill="var(--c-orange)"'+HALO+'>'+fmt(yd)+'</text>';
+    skipX=X; skipY=Y;
+    leg.push('<b style="background:#e8eefb;border:1px solid #9fb3e0"></b><span>データの '+T('x')+' の範囲（6.4 から 9.7）</span>');
+    leg.push('<b class="dot" style="background:#444"></b><span>データの点</span>');
+    leg.push('<i style="background:var(--c-purple)"></i><span>回帰直線 '+T('y\\fallingdotseq -3.28(x-8.2)+9.58')+'</span>');
+    leg.push('<b class="dot" style="background:var(--c-orange)"></b><span>予想する点</span>');
+    leg.push('<i class="dash-g"></i><span>入学式の日 '+T('y=6')+'（4 月 6 日）</span>');
+    updateCalc3(xd);
+  }
+  document.getElementById('graph').innerHTML=s+ticks(skipX,skipY);
+  setLegend(leg); syncBtn();
+}
+let DEVROWS=null;   // numeric cells of the deviation table, built once
+function updateCalc1(pos,neg){
+  const lc=document.getElementById('live-calc');
+  if(kVal===0){
+    lc.innerHTML='<div>まだ 1 年も足していません。「1 年ずつ足していく」をタップするか、スライダーを動かしましょう。</div>';
+  }else{
+    let s1=0, s2=0;
+    for(let i=0;i<kVal;i++){ s1+=DX10[i]*DX10[i]; s2+=DX10[i]*DY19[i]; }
+    const sxx=fmt(s1/100), ex=(s2*100)%190===0, sxy=ex?fmt(s2/190):apx(s2/190);
+    let h='<div>'+(kVal===1?'2001 年の 1 年分を足しました。':'2001 年から '+YEARS[kVal-1]+' 年までの '+kVal+' 年分を足しました。')+'</div>';
+    const sm=kVal===1?'':'\\textstyle\\sum_{i=1}^{'+kVal+'}', ii=kVal===1?'1':'i';
+    h+='<div>'+T(sm+'(x_'+ii+'-\\overline{x})^2='+sxx)+'</div>';
+    h+='<div>'+T(sm+'(x_'+ii+'-\\overline{x})(y_'+ii+'-\\overline{y})'+(ex?'=':'\\fallingdotseq ')+sxy)+'</div>';
+    h+='<div><span style="color:var(--c-red)">正の積 '+pos+' 個</span>　<span style="color:var(--c-blue)">負の積 '+neg+' 個</span></div>';
+    if(kVal===N) h+='<div>'+T('s_x^{\\,2}=26.08\\div 19\\fallingdotseq 1.37, \\quad s_{xy}=-85.6\\div 19\\fallingdotseq -4.51')+'</div>';
+    lc.innerHTML=h;
+  }
+  let t='<tr><th class="rowhead">年</th><th class="rowhead">'+T('x')+'</th><th class="rowhead">'+T('y')+'</th><th class="rowhead">'+T('x-\\overline{x}')+'</th><th class="rowhead">'+T('(x-\\overline{x})^2')+'</th><th class="rowhead">'+T('y-\\overline{y}')+'</th><th class="rowhead">'+T('(x-\\overline{x})(y-\\overline{y})')+'</th></tr>';
+  if(!DEVROWS) DEVROWS=YEARS.map((yr,i)=>'<td>'+T(xs(X10[i]))+'</td><td>'+T(String(YV[i]))+'</td><td>'+T((DX10[i]/10).toFixed(1))+'</td><td>'+T((DX10[i]*DX10[i]/100).toFixed(2))+'</td><td>'+T(f2(DY19[i]/19))+'</td><td>'+T(f2(DX10[i]*DY19[i]/190))+'</td></tr>');
+  let s1=0, s2=0;
+  for(let i=0;i<N;i++){
+    if(i<kVal){ s1+=DX10[i]*DX10[i]; s2+=DX10[i]*DY19[i]; }
+    t+='<tr'+(i>=kVal?' class="later"':'')+'><td'+(i===kVal-1?' class="mark"':'')+'>'+YEARS[i]+'</td>'+DEVROWS[i];
+  }
+  const ex=(s2*100)%190===0;
+  t+='<tr><td class="rowhead" colspan="4">'+(kVal===0?'足した和（まだなし）':'ここまでの和')+'</td><td class="rowhead">'+(kVal?T(fmt(s1/100)):'')+'</td><td class="rowhead"></td><td class="rowhead">'+(kVal?T(ex?fmt(s2/190):'\\fallingdotseq '+apx(s2/190)):'')+'</td></tr>';
+  document.getElementById('dev-table').innerHTML=t;
+}
+function updateCalc2(){
+  const a=aVal, ad=fmt(a), Q=SYY-2*a*SXY+a*a*SXX, onReg=Math.abs(a-AGRID)<1e-9;
+  const Qr=SYY-2*AGRID*SXY+AGRID*AGRID*SXX, lineTex=Math.abs(a)<1e-9?'y=\\overline{y}':'y='+coefA(a)+'(x-\\overline{x})+\\overline{y}';
+  let h='<div>'+T('a='+ad)+' のとき、直線 '+T(lineTex)+'</div>';
+  h+='<div>ずれの 2 乗の和 '+T('\\textstyle\\sum \\{y_i-(a(x_i-\\overline{x})+\\overline{y})\\}^2\\fallingdotseq '+apx(Q))+'</div>';
+  h+= onReg ? '<div style="color:var(--c-purple)">'+T('a=-3.28')+' は回帰直線の傾き '+T('\\dfrac{s_{xy}}{s_x^{\\,2}}\\fallingdotseq -3.28')+' です。0.01 刻みの中で、この和がいちばん小さくなります。</div>'
+            : '<div>回帰直線の傾きに最も近い '+T('a=-3.28')+' のときの '+T('\\fallingdotseq '+apx(Qr))+' より大きい値です。</div>';
+  document.getElementById('live-calc').innerHTML=h;
+}
+function updateCalc3(xd){
+  const yv=(-328*(Math.round(xd*10)-82)+9580)/1000, ys=fmt(yv), d=Math.round(yv);
+  let h='<div>回帰直線 '+T('y\\fallingdotseq -3.28(x-8.2)+9.58')+' に '+T('x='+xd.toFixed(1))+' を代入します。</div>';
+  h+='<div>'+T('y\\fallingdotseq -3.28\\times('+xd.toFixed(1)+'-8.2)+9.58='+ys)+'</div>';
+  h+='<div style="color:var(--c-orange)">開花日の予想　'+dayText(yv)+'</div>';
+  h+='<div>入学式の 4 月 6 日'+(d<6?'より前に':(d===6?'ごろに':'より後に'))+'咲くと予想できます。</div>';
+  if(xd<6.4 || xd>9.7) h+='<div style="color:var(--muted)">この気温はデータの範囲の外です。右下がりの傾向がそのまま続くと仮定した予想です。</div>';
+  document.getElementById('live-calc').innerHTML=h;
+}
+const BTN={1:'1 年ずつ足していく',2:'回帰直線の傾きへ動かす',3:'2020 年の 10.3 °C へ動かす'};
+function syncBtn(){
+  const b=document.getElementById('anim');
+  if(mode===1){ b.textContent = animKind==='k' ? '止める' : (kVal>=N ? 'はじめから足していく' : BTN[1]); b.disabled=false; }
+  else if(mode===2){ b.textContent=BTN[2]; b.disabled = !animKind && Math.abs(aVal-AGRID)<1e-9; }
+  else { b.textContent=BTN[3]; b.disabled = !animKind && Math.abs(xVal-10.3)<1e-9; }
+}
+function setK(v){ kVal=Math.max(0,Math.min(N,Math.round(v))); document.getElementById('k-slider').value=kVal; document.getElementById('k-value').innerHTML=VT(kVal); }
+function setA(v){ aVal=Math.round(Math.max(-7,Math.min(0,v))*100)/100; document.getElementById('a-slider').value=aVal; document.getElementById('a-value').innerHTML=VT(fmt(aVal)); }
+function setX(v,fine){
+  const c=Math.max(5.5,Math.min(11,v)); xVal = fine ? c : Math.round(c*10)/10; const d=Math.round(xVal*10)/10;
+  document.getElementById('x-slider').value=d; document.getElementById('x-value').innerHTML=VT(d.toFixed(1));
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } if(animKind==='x') setX(xVal); animKind=null; }
+function runEnum(){
+  if(animKind==='k'){ stopAnim(); draw(); return; }
+  stopAnim(); if(kVal>=N) setK(0);
+  animKind='k'; let tLast=performance.now();
+  function step(){
+    const now=performance.now();
+    if(now-tLast>=STEP){ tLast=now;
+      if(kVal<N){ setK(kVal+1); draw(); }
+      else { animId=null; animKind=null; draw(); return; }
+    }
+    animId=requestAnimationFrame(step);
+  }
+  animId=requestAnimationFrame(step); draw();
+}
+function sweepTo(kind,to){
+  stopAnim(); const from = kind==='a' ? aVal : xVal;
+  if(Math.abs(from-to)<1e-9){ draw(); return; }
+  const dur=Math.max(900, Math.min(2600, (kind==='a'?700:1000)*Math.abs(to-from)));
+  animKind=kind; let t0=null;
+  function frm(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1), e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2, v=from+(to-from)*e;
+    if(kind==='a') setA(pr<1?v:to); else setX(pr<1?v:to, pr<1);
+    if(pr<1) animId=requestAnimationFrame(frm); else { animId=null; animKind=null; }
+    draw();
+  }
+  animId=requestAnimationFrame(frm); syncBtn();
+}
+function applyMode(){
+  for(let m=1;m<=3;m++) document.getElementById('tab'+m).className='tab'+(mode===m?' active':'');
+  [['row-k',1],['row-a',2],['row-x',3],['dev-wrap',1]].forEach(([id,m])=>{ document.getElementById(id).style.display = mode===m?'':'none'; });
+  const desc={
+    1:'表の年を 1 年ずつ足していきます。各点と平均の点 '+T('(\\overline{x},\\ \\overline{y})')+' を向かい合う頂点とする長方形の面積が、偏差の積の大きさです。右上と左下では積が正（赤）、左上と右下では積が負（青）になります。',
+    2:'平均の点 '+T('(\\overline{x},\\ \\overline{y})')+' を通る直線の傾き '+T('a')+' を変えて、各点との上下方向のずれ（オレンジの線分）の 2 乗の和を比べます。回帰直線も、式で '+T('x=\\overline{x}')+' とすると '+T('y=\\overline{y}')+' となるので、この点を通ります。',
+    3:'回帰直線に気温 '+T('x')+' を代入して開花日 '+T('y')+' を予想します。オレンジの破線は、予想する点から '+T('x')+' 軸と '+T('y')+' 軸へ下ろした線で、軸の近くの太い数字がその値です。'
+  };
+  const note={
+    1:'19 年分すべてを足すと、青い長方形のほうが多く大きいので、偏差の積の和は負になります。共分散が負なので、気温が高い年ほど開花日が早い（右下がり）傾向があるといえます。表の '+T('y-\\overline{y}')+' と積の列は小数第 3 位を四捨五入した値で、和は丸める前の値から計算しています。',
+    2:'傾きを回帰直線の傾きから離すと、ずれの 2 乗の和が大きくなります。ここでは平均の点を通る直線だけを比べています。',
+    3:'2020 年の '+T('10.3\\,{}^{\\circ}\\mathrm{C}')+' は、表のどの年よりも高い気温です。丸めた分散 '+T('s_x^{\\,2}\\fallingdotseq 1.37')+' と共分散 '+T('s_{xy}\\fallingdotseq -4.51')+' で割った傾き '+T('-3.29')+' を使うと '+T('y\\fallingdotseq -3.29(x-8.2)+9.58')+' で、'+T('x=10.3')+' を代入すると '+T('y\\fallingdotseq 2.67')+' になります。傾きや平均値を丸めずに計算すると '+T('y\\fallingdotseq 2.69')+' です。展開して切片を丸めた '+T('y\\fallingdotseq -3.28x+36.5')+' や '+T('y\\fallingdotseq -3.29x+36.6')+' に代入すると、それぞれ 2.72、2.71 と少しずれますが、どちらでも予想は 4 月 3 日ごろで変わりません。'
+  };
+  document.getElementById('mode-desc').innerHTML=desc[mode];
+  document.getElementById('note-box').innerHTML=note[mode];
+  document.getElementById('dev-note').textContent = '色の付いた年が最後に足した年、うすい行はまだ足していない年です。';
+  legKey=null; draw();
+}
+function setupControls(){
+  const ks=document.getElementById('k-slider'), as=document.getElementById('a-slider'), xsl=document.getElementById('x-slider');
+  ks.addEventListener('input',()=>{ const v=parseFloat(ks.value); stopAnim(); setK(v); draw(); });
+  as.addEventListener('input',()=>{ const v=parseFloat(as.value); stopAnim(); setA(v); draw(); });
+  xsl.addEventListener('input',()=>{ const v=parseFloat(xsl.value); stopAnim(); setX(v); draw(); });
+  for(let m=1;m<=3;m++) document.getElementById('tab'+m).addEventListener('click',()=>{ stopAnim(); mode=m; applyMode(); });
+  document.getElementById('anim').addEventListener('click',()=>{ if(mode===1) runEnum(); else if(mode===2) sweepTo('a',AGRID); else sweepTo('x',10.3); });
+}
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

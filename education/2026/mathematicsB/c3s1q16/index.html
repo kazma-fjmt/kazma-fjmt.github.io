@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>回帰直線で桜の開花日を推測</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  .drag-strip { position: absolute; touch-action: none; } /* only the up-and-down drag of tab 1 blocks scrolling */
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.2rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .compare-table.tight th, .compare-table.tight td { padding: .45rem .6rem; }
+  .compare-table td .katex { font-size: 1em; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 3px; border-radius: 1px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ring { background: transparent; border: 2.5px solid currentColor; border-radius: 50%; width: 14px; height: 14px; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 9px); width: 23px; height: 1.5px; border-radius: 0; }
+
+  .problem-text { text-align: left; }
+  .problem-text p { margin: .4rem 0; }
+  .eqno { margin-left: 1.2rem; color: var(--muted); }
+  p .katex { white-space: nowrap; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>回帰直線で桜の開花日を推測</h1>
+  <p class="subtitle">散らばった点に「ずれの 2 乗の和」が最も小さくなる直線を引き、その直線で気温から開花日を推測しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>長野市の 2 月と 3 月の日ごとの最高気温の平均値を <span style="white-space:nowrap"><span data-t="x"></span>（°C）、</span>桜の開花日を <span style="white-space:nowrap"><span data-t="y"></span>（日）とします。</span><span data-t="y"></span> は 4 月の日付で、開花日が 4 月 12 日なら <span data-t="y=12"></span> です。</p>
+  <p>散布図を座標平面と見なし、データの各値を示す点 <span data-t="(x_i,\ y_i)"></span> と直線 <span data-t="y=ax+b"></span> 上の点 <span data-t="(x_i,\ ax_i+b)"></span> とのずれ <span data-t="y_i-(ax_i+b)"></span> を考えます。このずれの 2 乗の和が最小になる直線を<b>回帰直線</b>といい、<span data-t="x"></span> から <span data-t="y"></span> を定める回帰直線の方程式は次のようになります。</p>
+  <div class="formula-box"><span id="f-rule"></span><span class="eqno">……①</span></div>
+  <p><span data-t="s_x^{\,2}"></span> は <span data-t="x"></span> の分散、<span data-t="s_{xy}"></span> は <span data-t="x"></span> と <span data-t="y"></span> の共分散、<span data-t="\overline{x}"></span> と <span data-t="\overline{y}"></span> はそれぞれ <span data-t="x"></span> と <span data-t="y"></span> の平均値です。① で <span data-t="x=\overline{x}"></span> とすると <span data-t="y=\overline{y}"></span> なので、回帰直線は平均の点 <span data-t="(\overline{x},\ \overline{y})"></span> を通ります。なお、ずれを上下方向で測っているので、<span data-t="x"></span> と <span data-t="y"></span> を入れ換えると ① とは異なる式になります。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">ずれの 2 乗の和を比べる</button>
+    <button class="tab" id="tab2">気温から開花日を推測する</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="row-a">
+    <label>傾き <span data-t="a"></span></label>
+    <input type="range" id="a-slider" min="-6" max="0" step="0.05" value="-1.5">
+    <span class="slider-val" id="a-value"></span>
+  </div>
+  <div class="slider-row" id="row-d">
+    <label>上下にずらす量</label>
+    <input type="range" id="d-slider" min="-2" max="2" step="0.1" value="0">
+    <span class="slider-val" id="d-value"></span>
+  </div>
+  <div class="slider-row" id="row-x">
+    <label>気温 <span data-t="x"></span></label>
+    <input type="range" id="x-slider" min="6" max="10" step="0.05" value="6.5">
+    <span class="slider-val" id="x-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-btn"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 575" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="drag-strip" id="drag-strip"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap" id="table-wrap"><table class="compare-table tight" id="res-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});} const VC={}; function VT(s){ return VC[s]||(VC[s]=T(s)); }
+// NW: a formula kept together with the punctuation around it; LI: legend swatch and its text
+function NW(h){return '<span style="white-space:nowrap">'+h+'</span>';}
+function LI(sw,txt){return sw+'<span>'+txt+'</span>';}
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v); if(a===0) return '0';
+  if(a<1e-6){ const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e); let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}'; }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+
+const YR=[2001,2002,2003,2004,2005], XS=['7.2','9.7','6.8','9.3','6.4'], YV=[10,2,15,6,14];
+const DX=[-68,182,-108,142,-148];          // (x_i - 7.88) in hundredths
+const N=5, AREG=-345;                      // slope -3.45 in hundredths
+const W=600,H1=575,H2=510,mL=56,mR=24,PW=W-mL-mR,TT=34,TH=300,TB=420,BH=100,SMAX=150;
+// sums of the deviations, for the curve of S against the slope
+const SXX=DX.reduce((s,v)=>s+v*v,0)/1e4, SXY=DX.reduce((s,v,i)=>s+v*(YV[i]*10-94),0)/1e3, SYY=YV.reduce((s,v)=>s+(v-9.4)*(v-9.4),0);
+
+let H=H1, mode=1, A=-150, D=0, X5=130, animId=null, calcKey='', legKey='', tabKey='';
+
+function ease(p){ return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+function mi(s){ return String(s).replace(/-/g,'−'); }
+// exact decimal from an integer scaled by 10^k, trailing zeros dropped
+function dec(n,k){
+  const neg=n<0; let m=Math.abs(n), s=String(m).padStart(k+1,'0');
+  s=s.slice(0,s.length-k)+'.'+s.slice(s.length-k);
+  s=s.replace(/0+$/,'').replace(/\.$/,'');
+  return (neg&&s!=='0'?'-':'')+s;
+}
+function fx(){ const s=(X5/20).toFixed(2); return s.endsWith('0')?s.slice(0,-1):s; }
+function yhat4(i,a,d){ return a*DX[i]+94000+d*1000; }         // a(x_i-7.88)+9.4+d, times 10^4
+function err4(i){ return YV[i]*10000-yhat4(i,A,D); }
+function S8(a,d){ let s=0; for(let i=0;i<N;i++){ const e=YV[i]*10000-yhat4(i,a,d); s+=e*e; } return s; }
+function Sfmt(s8){ return s8%1000000===0 ? '= '+dec(s8/1e6,2) : '\\fallingdotseq '+apx(s8/1e8); }
+function lineTex(a,d){
+  const b4=94000+1000*d-788*a;
+  const ax=a===0?'':(a===-100?'-x':(a===100?'x':dec(a,2)+'x'));
+  return 'y='+ax+(a===0?'':'+')+dec(b4,4);
+}
+function Scont(a,d){ return SYY-2*a*SXY+a*a*SXX+5*d*d; }
+
+function init(){
+  document.querySelectorAll('[data-t]').forEach(el=>{ el.innerHTML=T(el.getAttribute('data-t')); });
+  tex('\\displaystyle y=\\frac{s_{xy}}{s_x^{\\,2}}\\,(x-\\overline{x})+\\overline{y}', document.getElementById('f-rule'), false);
+  let tb='<tr><th class="rowhead">年</th>'+YR.map(v=>'<td>'+v+'</td>').join('')+'</tr>'+
+    '<tr><th class="rowhead">'+T('x')+'（°C）</th>'+XS.map(v=>'<td>'+v+'</td>').join('')+'</tr>'+
+    '<tr><th class="rowhead">'+T('y')+'（日）</th>'+YV.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+  document.getElementById('f-problem').innerHTML='<div class="problem-text">'+
+    '<p>次の表は、長野市の 2001 年から 2005 年の気温 '+T('x')+' と桜の開花日 '+T('y')+' のデータである。このデータにおける '+T('x')+' の分散は '+NW(T('s_x^{\\,2}=1.83')+'、')+T('x')+' と '+T('y')+' の共分散は '+T('s_{xy}=-6.31')+' である。</p>'+
+    '<div class="table-wrap"><table class="compare-table tight">'+tb+'</table></div>'+
+    '<p>(1) '+T('x')+' から '+T('y')+' を定める回帰直線の方程式を求めよ。また、求めた回帰直線を散布図に記入せよ。</p>'+
+    '<p>(2) (1) の結果を用いて、'+T('x=8.0')+' のとき開花日が何日であるかを推測し、その結果を 2010 年のデータ'+NW('（'+T('x=8.0,\\ y=9')+'）')+'と比較せよ。</p></div>';
+  tex('\\begin{gathered}(1)\\ \\ y=-3.45x+36.59 \\quad \\text{（点 }(7.88,\\ 9.4)\\text{ を通る直線を散布図に引く）}\\\\'+
+      '(2)\\ \\ y=-3.45\\,(x-7.88)+9.4 \\text{ に } x=8.0 \\text{ を代入すると } y=8.986 \\fallingdotseq 9\\\\'+
+      '\\text{開花日は 4 月 9 日ごろと推測できる}\\\\'+
+      '\\text{2010 年の実際の開花日 4 月 9 日とほぼ一致する}\\end{gathered}', document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  setA(-1.5); setD(0); setX(6.5);
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 気温の平均値を求める',
+      formula:'\\overline{x}=\\dfrac{7.2+9.7+6.8+9.3+6.4}{5}=\\dfrac{39.4}{5}=7.88' },
+    { label:'Step 2: 開花日の平均値を求める',
+      formula:'\\overline{y}=\\dfrac{10+2+15+6+14}{5}=\\dfrac{47}{5}=9.4' },
+    { label:'Step 3: 傾きを共分散と分散から求める（小数第 3 位を四捨五入）',
+      formula:'\\dfrac{s_{xy}}{s_x^{\\,2}}=\\dfrac{-6.31}{1.83}=-3.448\\cdots \\fallingdotseq -3.45' },
+    { label:'Step 4: 式 ① に代入する',
+      formula:'y=-3.45\\,(x-7.88)+9.4' },
+    { label:'Step 5: 展開して整理する',
+      formula:'\\begin{aligned}&y=-3.45x+27.186+9.4=-3.45x+36.586\\\\&\\text{定数項を小数第 3 位で四捨五入すると }y=-3.45x+36.59\\end{aligned}' },
+    { label:'Step 6: (1) 散布図に記入する（「ずれの 2 乗の和を比べる」で '+T('S')+' が最小になる直線）',
+      formula:'\\begin{aligned}&\\text{平均の点 }(7.88,\\ 9.4)\\text{ を通る直線 }y=-3.45\\,(x-7.88)+9.4\\text{ で、}\\\\&x=6 \\text{ のとき } y=15.886,\\quad x=10 \\text{ のとき } y=2.086 \\text{ となるので、この 2 点を結んで引く}\\end{aligned}' },
+    { label:'Step 7: (2) 気温の平均値が 8.0 のときの開花日を推測する',
+      formula:'y=-3.45\\times(8.0-7.88)+9.4=-0.414+9.4=8.986 \\fallingdotseq 9' },
+    { label:'Step 8: (2) 2010 年のデータと比べる（「気温から開花日を推測する」で確かめる）',
+      formula:'\\begin{aligned}&\\text{推測した開花日は 4 月 9 日ごろ。2010 年は }x=8.0,\\ y=9\\text{ で、}\\\\&\\text{実際の開花日 4 月 9 日とほぼ一致する}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function setA(v){
+  A=Math.max(-600,Math.min(0,Math.round(v*20)*5));
+  document.getElementById('a-slider').value=A/100;
+  document.getElementById('a-value').innerHTML=VT(dec(A,2));
+}
+function setD(v){
+  D=Math.max(-20,Math.min(20,Math.round(v*10)));
+  document.getElementById('d-slider').value=D/10;
+  document.getElementById('d-value').innerHTML=VT(D===0?'0':(D>0?'+':'-')+(Math.abs(D)/10).toFixed(1));
+}
+function setX(v){
+  X5=Math.max(120,Math.min(200,Math.round(v*20)));
+  document.getElementById('x-slider').value=X5/20;
+  document.getElementById('x-value').innerHTML=VT(fx());
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+// keyframe player: each key moves the values to "to" in dur ms, then holds for hold ms
+function play(keys){
+  stopAnim();
+  let i=0, from=mode===1?{a:A/100,d:D/10}:{x:X5/20}, t0=performance.now();
+  const put=v=>{ if(mode===1){ setA(v.a); setD(v.d); } else setX(v.x); };
+  function frame(){
+    const now=performance.now();
+    while(i<keys.length && now-t0>=keys[i].dur+keys[i].hold){ put(keys[i].to); from=keys[i].to; t0+=keys[i].dur+keys[i].hold; i++; }
+    if(i>=keys.length){ animId=null; draw(); return; }
+    const k=keys[i], p=k.dur>0?Math.min(1,(now-t0)/k.dur):1, e=ease(p), v={};
+    for(const key in k.to) v[key]=from[key]+(k.to[key]-from[key])*e;
+    put(v);
+    animId=requestAnimationFrame(frame);
+    draw();
+  }
+  animId=requestAnimationFrame(frame);
+}
+function animate(){
+  if(mode===1){
+    const a0=A/100, d0=D/10, far=A>AREG?-6:0, R=550;
+    play([{to:{a:a0,d:0},dur:500*Math.abs(d0),hold:0},
+          {to:{a:-3.45,d:0},dur:R*Math.abs(a0+3.45),hold:600},
+          {to:{a:far,d:0},dur:R*Math.abs(far+3.45),hold:200},
+          {to:{a:-3.45,d:0},dur:R*Math.abs(far+3.45),hold:0}]);
+  } else {
+    const x0=X5/20;
+    if(X5!==160) play([{to:{x:8},dur:Math.max(700,900*Math.abs(x0-8)),hold:0}]);
+    else play([{to:{x:6.5},dur:1300,hold:150},{to:{x:8},dur:1300,hold:0}]);
+  }
+}
+
+function setupControls(){
+  const as=document.getElementById('a-slider'), ds=document.getElementById('d-slider'), xs=document.getElementById('x-slider');
+  as.addEventListener('input',()=>{ const v=parseFloat(as.value); stopAnim(); setA(v); draw(); });
+  ds.addEventListener('input',()=>{ const v=parseFloat(ds.value); stopAnim(); setD(v); draw(); });
+  xs.addEventListener('input',()=>{ const v=parseFloat(xs.value); stopAnim(); setX(v); draw(); });
+  document.getElementById('anim-btn').addEventListener('click',animate);
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+}
+
+function applyMode(){
+  stopAnim();
+  const one=mode===1;
+  document.getElementById('tab1').classList.toggle('active',one);
+  document.getElementById('tab2').classList.toggle('active',!one);
+  document.getElementById('row-a').style.display=one?'':'none';
+  document.getElementById('row-d').style.display=one?'':'none';
+  document.getElementById('row-x').style.display=one?'none':'';
+  document.getElementById('table-wrap').style.display=one?'':'none';
+  document.getElementById('anim-btn').innerHTML=one?T('S')+' が最小になる直線をさがす':'気温 8.0 で推測する';
+  H=one?H1:H2;
+  document.getElementById('graph').setAttribute('viewBox','0 0 '+W+' '+H);
+  document.getElementById('drag-strip').style.display=one?'':'none';
+  document.getElementById('mode-desc').innerHTML=one?
+    '平均の点 '+T('(7.88,\\ 9.4)')+' を通る直線の傾き '+T('a')+' を変えたり、直線を上下にずらしたりして、各点と直線との上下のずれ（赤い縦線）の 2 乗の和 '+T('S')+' を比べます。下のグラフは、いまのずらし方のまま傾き '+T('a')+' だけを変えたときの '+T('S')+' です。':
+    '(1) で求めた回帰直線 '+T('y=-3.45\\,(x-7.88)+9.4')+' を使って、気温 '+T('x')+' から開花日 '+T('y')+' を推測します。直線上の点の高さが推測した開花日で、下の 4 月の日付の帯にも写ります。';
+  document.getElementById('drag-hint').innerHTML=one?
+    '散布図を上下にドラッグすると直線を上下にずらせます。下のグラフを横にドラッグするかタップすると傾き '+T('a')+' を変えられます。':
+    '散布図を横にドラッグするかタップしても気温 '+T('x')+' を変えられます。';
+  document.getElementById('note-box').innerHTML=one?
+    '表のデータから計算し直すと '+NW(T('s_x^{\\,2}=1.8296')+'、')+T('s_{xy}=-6.312')+' で、傾きは '+T('-3.4499\\cdots')+' です。与えられた値から求めた '+T('-3.448\\cdots')+' と同じく、小数第 3 位を四捨五入すると '+T('-3.45')+' になります。表の 2 乗の値は小数第 3 位を四捨五入して表示しています。':
+    T('y')+' の値は 4 月の日付を表します。回帰直線から求めた '+T('y')+' は小数になるので、およそ何日かで答えます。傾きを丸めずに '+T('\\dfrac{-6.31}{1.83}')+' のまま使っても、'+T('x=8.0')+' のとき '+T('y\\fallingdotseq '+apx(-6.31/1.83*(8-7.88)+9.4))+' で、推測は同じく 9 日ごろです。';
+  calcKey=null; legKey=null; tabKey=null;
+  draw();
+}
+
+function px(x){ return mL+(x-6)/4*PW; }
+function yRange(){ return mode===1?[-4,24]:[0,18]; }
+function py(y){ const r=yRange(); return TT+TH-(y-r[0])/(r[1]-r[0])*TH; }
+function pa(a){ return mL+(a+6)/6*PW; }
+function pS(s){ return TB+BH-Math.min(s,SMAX)/SMAX*BH; }
+function pd(day){ return mL+(day-0.5)/18*PW; }
+function txt(x,y,s,anc,col,fs,fw){ return '<text x="'+x.toFixed(2)+'" y="'+y.toFixed(2)+'" text-anchor="'+anc+'" font-size="'+(fs||11)+'" font-weight="'+(fw||400)+'" fill="'+(col||'#888')+'" stroke="#fff" stroke-width="3" paint-order="stroke">'+mi(s)+'</text>'; }
+function fo(x,y,w,h,html,al){ return '<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;color:#777;white-space:nowrap;text-align:'+(al||'left')+'">'+html+'</div></foreignObject>'; }
+function seg(x1,y1,x2,y2,col,w,dash){ return '<line x1="'+x1.toFixed(2)+'" y1="'+y1.toFixed(2)+'" x2="'+x2.toFixed(2)+'" y2="'+y2.toFixed(2)+'" stroke="'+col+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="'+dash+'"':'')+'/>'; }
+function dot(x,y,col,r){ return '<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="'+(r||5.5)+'" fill="'+col+'" stroke="#fff" stroke-width="1.5"/>'; }
+function ring(x,y,col,r){ return '<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="'+r+'" fill="none" stroke="'+col+'" stroke-width="2.5"/>'; }
+// the line y=f(x) over 6<=x<=10, cut at the top and bottom of the frame
+function clipLine(f,col,w){
+  const r=yRange(), y0=f(6), y1=f(10), dy=y1-y0;
+  let t0=0,t1=1;
+  if(Math.abs(dy)<1e-12){ if(y0<r[0]||y0>r[1]) return ''; }
+  else { let ta=(r[0]-y0)/dy, tb=(r[1]-y0)/dy; if(ta>tb){ const t=ta; ta=tb; tb=t; } t0=Math.max(0,ta); t1=Math.min(1,tb); if(t0>=t1) return ''; }
+  return seg(px(6+4*t0),py(y0+dy*t0),px(6+4*t1),py(y0+dy*t1),col,w);
+}
+function scatterFrame(skipY,skipX){
+  const r=yRange(); let s='';
+  for(let y=r[0];y<=r[1];y+=2) s+=seg(mL,py(y),mL+PW,py(y),y===0?'#cfcfcf':'#eee',1);
+  for(let k=0;k<=8;k++) s+=seg(px(6+k/2),TT,px(6+k/2),TT+TH,'#eee',1);
+  s+='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="none" stroke="#999" stroke-width="1.5"/>';
+  return s;
+}
+function scatterTicks(skipY,skipX){
+  const r=yRange(); let s='';
+  for(let y=r[0];y<=r[1];y+=2){ if(skipY!==null && Math.abs(py(y)-skipY)<13) continue; s+=txt(mL-6,py(y)+4,String(y),'end'); }
+  for(let k=0;k<=8;k++){ const x=6+k/2; if(skipX!==null && Math.abs(px(x)-skipX)<34) continue; s+=txt(px(x),TT+TH+17,x.toFixed(1),'middle'); }
+  s+=fo(4,2,220,28,'開花日 '+T('y')+'（日）');
+  s+=fo(W-224,TT+TH+22,220,28,'気温 '+T('x')+'（°C）','right');
+  return s;
+}
+
+function draw(){
+  let s='', items=[], lines=[];
+  if(mode===1){
+    const reg=A===AREG&&D===0, lc=reg?'var(--c-green)':'var(--c-orange)';
+    const f=x=>A/100*(x-7.88)+9.4+D/10;
+    s+=scatterFrame();
+    const ln=clipLine(f,lc,3); s+=ln;
+    if(ln) items.push(LI('<i style="background:'+lc+'"></i>',reg?'回帰直線（いまの直線）':'いまの直線'));
+    items.push(LI('<i style="background:var(--c-red);height:2.5px"></i>','各点と直線との上下のずれ'));
+    for(let i=0;i<N;i++) s+=seg(px(+XS[i]),py(YV[i]),px(+XS[i]),py(yhat4(i,A,D)/1e4),'var(--c-red)',2.5);
+    s+=ring(px(7.88),py(9.4),'var(--c-purple)',6);
+    items.push(LI('<b class="ring" style="color:var(--c-purple)"></b>','平均の点'));
+    for(let i=0;i<N;i++) s+=dot(px(+XS[i]),py(YV[i]),'var(--c-blue)');
+    items.unshift(LI('<b class="dot" style="background:var(--c-blue)"></b>','表の 5 個の点'));
+    s+=scatterTicks(null,null);
+    // lower panel: S against the slope a, for the current shift
+    for(let v=0;v<=SMAX;v+=50) s+=seg(mL,pS(v),mL+PW,pS(v),'#eee',1);
+    for(let a=-6;a<=0;a++) s+=seg(pa(a),TB,pa(a),TB+BH,'#eee',1);
+    s+='<rect x="'+mL+'" y="'+TB+'" width="'+PW+'" height="'+BH+'" fill="none" stroke="#999" stroke-width="1.5"/>';
+    let d='';
+    for(let k=0;k<=240;k++){ const a=-6+6*k/240; d+=(k?'L':'M')+' '+pa(a).toFixed(2)+' '+pS(Scont(a,D/10)).toFixed(2)+' '; }
+    s+='<path d="'+d.trim()+'" fill="none" stroke="var(--c-blue)" stroke-width="2.5"/>';
+    items.push(LI('<i style="background:var(--c-blue);height:2.5px"></i>','傾きだけを変えたときの '+T('S')));
+    const sNow=S8(A,D), sMin=S8(AREG,0);
+    s+=seg(pa(A/100),pS(sNow/1e8),pa(A/100),TB+BH,'#999',1.5,'5 4');
+    s+=ring(pa(-3.45),pS(sMin/1e8),'var(--c-green)',9);
+    items.push(LI('<b class="ring" style="color:var(--c-green)"></b>',T('S')+' が最小（回帰直線）'));
+    s+=dot(pa(A/100),pS(sNow/1e8),lc,6);
+    items.push(LI('<b class="dot" style="background:'+lc+'"></b>','いまの直線の '+T('S')));
+    items.push(LI('<i class="dash" style="color:#999"></i>','いまの傾き '+T('a')+' の目もりへの補助線'));
+    for(let v=0;v<=SMAX;v+=50) s+=txt(mL-6,pS(v)+4,String(v),'end');
+    for(let a=-6;a<=0;a++) s+=txt(pa(a),TB+BH+17,String(a),'middle');
+    s+=txt(pa(-3.45),TB+BH+17,'-3.45','middle','var(--c-green)',11,700);
+    s+=fo(4,TB-30,220,28,'ずれの 2 乗の和 '+T('S'));
+    s+=fo(W-224,TB+BH+22,220,28,'傾き '+T('a'),'right');
+    lines.push('いまの直線：'+T(lineTex(A,D)));
+    lines.push('ずれの 2 乗の和：'+T('S '+Sfmt(sNow)));
+    if(reg) lines.push('<span style="color:var(--c-green);font-weight:600">この刻みの中で '+T('S')+' が最も小さい直線です。これが回帰直線です。</span>');
+    else lines.push('回帰直線のときの '+T('S '+Sfmt(sMin))+' より大きい'+(D!==0?'（上下にずらすと、どの傾きでも '+T('S')+' は大きくなります）':''));
+    const tk='1|'+A+'|'+D;
+    if(tk!==tabKey){ tabKey=tk; buildTable(); }
+  } else {
+    const x=X5/20, y4=AREG*(X5*5-788)+94000, yv=y4/1e4, day=Math.round(yv);
+    const PX=px(x), PY=py(yv);
+    s+=scatterFrame();
+    s+=clipLine(t=>-3.45*(t-7.88)+9.4,'var(--c-green)',3);
+    items.push(LI('<i style="background:var(--c-green)"></i>','回帰直線'));
+    s+=seg(PX,PY,PX,TT+TH,'var(--c-orange)',1.5,'5 4')+seg(mL,PY,PX,PY,'var(--c-orange)',1.5,'5 4');
+    s+='<line x1="'+pd(yv).toFixed(2)+'" y1="'+(TB+18)+'" x2="'+pd(yv).toFixed(2)+'" y2="'+(TB+8)+'" stroke="var(--c-orange)" stroke-width="2"/>';
+    s+=ring(px(7.88),py(9.4),'var(--c-purple)',4.5);
+    items.push(LI('<b class="ring" style="color:var(--c-purple)"></b>','平均の点'));
+    for(let i=0;i<N;i++) s+=dot(px(+XS[i]),py(YV[i]),'var(--c-blue)');
+    items.unshift(LI('<b class="dot" style="background:var(--c-blue)"></b>','表の 5 個の点'));
+    s+='<rect x="'+(px(8)-5).toFixed(2)+'" y="'+(py(9)-5).toFixed(2)+'" width="10" height="10" fill="var(--c-red)" stroke="#fff" stroke-width="1.5"/>';
+    items.push(LI('<b style="background:var(--c-red);width:10px;height:10px;border-radius:0"></b>','2010 年のデータ（実際の開花日）'));
+    s+=ring(PX,PY,'var(--c-orange)',7);
+    items.push(LI('<b class="ring" style="color:var(--c-orange)"></b>','直線上の点と推測した日（三角）'));
+    items.push(LI('<i class="dash" style="color:var(--c-orange)"></i>','直線上の点から軸へ写す補助線'));
+    s+=scatterTicks(PY,PX);
+    s+=txt(Math.min(mL-6,PX-18),PY+4,dec(y4,4),'end','var(--c-orange)',12,700);   // clear of the ring near the left axis
+    s+=txt(PX,TT+TH+17,fx(),'middle','var(--c-orange)',12,700);
+    // lower panel: the days of April
+    for(let k=1;k<=18;k++){
+      const x0=pd(k-0.5), hit=k===day, a10=k===9;
+      s+='<rect x="'+x0.toFixed(2)+'" y="'+(TB+18)+'" width="'+(PW/18).toFixed(2)+'" height="40" fill="'+(a10?'rgba(217,83,79,0.18)':'#fff')+'" stroke="'+(hit?'var(--c-orange)':'#ccc')+'" stroke-width="'+(hit?3:1)+'"/>';
+      s+=txt(pd(k),TB+43,String(k),'middle',hit?'var(--c-orange)':'#666',12,hit?700:400);
+    }
+    s+='<polygon points="'+pd(yv).toFixed(2)+','+(TB+8)+' '+(pd(yv)-7).toFixed(2)+','+(TB-4)+' '+(pd(yv)+7).toFixed(2)+','+(TB-4)+'" fill="var(--c-orange)"/>';
+    s+=txt(mL-6,TB+43,'4 月','end','#666',12,600);
+    s+=txt(pd(9),TB+76,'2010 年','middle','var(--c-red)',12,600);
+    s+=fo(4,TB-35,220,28,'推測した開花日（4 月の日付）');
+    lines.push(T('x='+fx())+' のとき '+T('y=-3.45\\times('+fx()+'-7.88)+9.4='+dec(y4,4)));
+    lines.push('開花日はおよそ 4 月 '+day+' 日と推測できます。');
+    lines.push(X5===160?'2010 年の実際の開花日は 4 月 9 日で、推測とほぼ一致します（差は '+T('9-8.986=0.014')+' 日）。':
+      T('x=8.0')+' にすると、2010 年のデータ（実際の開花日 4 月 9 日）と比べられます。');
+  }
+  document.getElementById('graph').innerHTML=s;
+  const lk=items.join('');
+  if(lk!==legKey){ legKey=lk; document.getElementById('legend').innerHTML=items.map(t=>'<span>'+t+'</span>').join(''); }
+  const ck=lines.join('|');
+  if(ck!==calcKey){ calcKey=ck; document.getElementById('live-calc').innerHTML=lines.map(t=>'<div>'+t+'</div>').join(''); }
+}
+
+function buildTable(){
+  let r=['<tr><th class="rowhead">年</th>','<tr><th class="rowhead">'+T('x_i')+'</th>','<tr><th class="rowhead">'+T('y_i')+'</th>',
+         '<tr><th class="rowhead">'+T('ax_i+b')+'</th>','<tr><th class="rowhead">'+T('y_i-(ax_i+b)')+'</th>','<tr><th class="rowhead">'+T('\\{y_i-(ax_i+b)\\}^2')+'</th>'];
+  for(let i=0;i<N;i++){
+    const e=err4(i);
+    r[0]+='<td>'+YR[i]+'</td>'; r[1]+='<td>'+T(String(XS[i]))+'</td>'; r[2]+='<td>'+T(String(YV[i]))+'</td>';
+    r[3]+='<td>'+T(dec(yhat4(i,A,D),4))+'</td>'; r[4]+='<td>'+T(dec(e,4))+'</td>';
+    r[5]+='<td>'+T((Math.round(e*e/1e6)/100).toFixed(2))+'</td>';
+  }
+  document.getElementById('res-table').innerHTML=r.map(t=>t+'</tr>').join('');
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let zone=null, grabY=0, grabD=0, lastTouch=0;
+  function pt(cx,cy){ const r=svg.getBoundingClientRect(); return {sx:(cx-r.left)/r.width*W, sy:(cy-r.top)/r.height*H}; }
+  function apply(p){
+    if(zone==='d'){ const r=yRange(); setD(grabD+(grabY-p.sy)/TH*(r[1]-r[0])); } else if(zone==='a') setA(-6+(p.sx-mL)/PW*6); else if(zone==='x') setX(6+(p.sx-mL)/PW*4);
+    draw();
+  }
+  function zoneAt(p){ if(p.sx<mL-16||p.sx>mL+PW+16) return null; if(p.sy>TT-14&&p.sy<TT+TH+14) return mode===1?'d':'x'; return mode===1&&p.sy>TB-14&&p.sy<TB+BH+14?'a':null; }
+  function startDrag(cx,cy){ const p=pt(cx,cy), z=zoneAt(p); if(!z) return; zone=z; stopAnim(); grabY=p.sy; grabD=D/10; if(zone!=='d') apply(p); }
+  function moveDrag(cx,cy){ if(zone) apply(pt(cx,cy)); } function endDrag(){ zone=null; }
+  // the strip over the upper panel of the first tab, placed from the same bounds as zoneAt
+  const st=document.getElementById('drag-strip').style; st.left=((mL-16)/W*100)+'%'; st.width=((PW+32)/W*100)+'%'; st.top=((TT-14)/H1*100)+'%'; st.height=((TH+28)/H1*100)+'%';
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(zone){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  // a sideways drag starts once the finger moves sideways, a vertical swipe scrolls; the strip takes the up-and-down drag
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=zoneAt(pt(tp.x,tp.y))==='d'?'d':(Math.abs(dx)>Math.abs(dy)?'h':'v'); if(tp.dir!=='v') startDrag(tp.x,tp.y); }
+    if(tp.dir!=='v'&&zone){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(zone&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

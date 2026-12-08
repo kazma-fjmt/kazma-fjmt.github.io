@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>海面の高さのデータに重ねる正弦曲線</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+  /* the answer figure is not draggable, so let the page scroll over it */
+  #ans-wrap { touch-action: auto; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto .5rem; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .45rem .55rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ring { border-radius: 50%; border: 2.5px solid var(--c-orange); background: none; width: 16px; height: 16px; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, #aaa 0 5px, transparent 5px 9px); height: 2px; }
+  .ok-line { color: var(--c-green); font-weight: 600; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>海面の高さのデータに重ねる正弦曲線</h1>
+  <p class="subtitle">測定した海面の高さの点の上に三角関数の曲線を重ねてかき、点の配置と近いかどうかを、ずれを計算して確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p id="intro1"></p>
+  <div class="formula-box" id="f-model"></div>
+  <p id="intro2"></p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+  <div class="table-wrap" id="data-table"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">曲線を重ねてかく</button>
+    <button class="tab" id="tab2">点とのずれを調べる</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label id="s-label"></label>
+    <input type="range" id="p-slider" min="0" max="24" step="0.01" value="0">
+    <span class="slider-val" id="p-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-btn">曲線をかいていく</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 372" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap" id="calc-table"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+  <div class="svg-container" id="ans-wrap">
+    <svg id="ans-graph" viewBox="0 0 600 372" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="ans-legend"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+/* $...$ to KaTeX; each formula and the brackets or punctuation touching it stay on one line */
+function md(s){ return s.replace(/([（「]*)\$([^$]+)\$([、。，,）」：・]*)/g,(m,a,x,b)=>'<span style="white-space:nowrap">'+a+T(x)+b+'</span>'); }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v); if(a===0) return '0';
+  if(a<1e-6){ const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e); let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); } return s+'\\times 10^{'+e+'}'; }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); } return s;
+}
+
+const W=600,H=372,mL=48,mR=34,PW=W-mL-mR,TT=30,TH=300;
+const XMIN=-0.5,XMAX=24.5,YMIN=-0.3,YMAX=4.2;
+const TV=[0,2,4,4.47,6,8,10,10.68,12,14,16,16.88,18,20,22,23,24];
+const TS=['0','2','4','4.47','6','8','10','10.68','12','14','16','16.88','18','20','22','23.00','24'];
+const HV=[2.94,1.44,0.16,0.09,0.85,2.49,3.62,3.76,3.22,1.72,0.44,0.21,0.64,2.28,3.41,3.63,3.33];
+const N=TV.length, BAND=0.5, STEP=600;
+const FTEX='1.84\\sin(0.51t-3.98)+1.93';
+let mode=1, tVal=0, kVal=0, animId=null, lastCalc='', lastLegend='', lastTable='';
+
+function f(t){ return 1.84*Math.sin(0.51*t-3.98)+1.93; }
+function px(x){ return mL+(x-XMIN)/(XMAX-XMIN)*PW; }
+function py(y){ return TT+TH-(y-YMIN)/(YMAX-YMIN)*TH; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function dstr(d){ return apx(d); }
+function fstr(t){ return apx(f(t)); }
+/* peak and trough times of f, and the largest gap between a data point and the curve */
+function tAt(a){ return (a+3.98)/0.51; }
+const PK1=apx(tAt(Math.PI/2)), PK2=apx(tAt(5*Math.PI/2)), TR1=apx(tAt(-Math.PI/2)), TR2=apx(tAt(3*Math.PI/2));
+const MAXD=apx(Math.max(...HV.map((h,i)=>Math.abs(h-f(TV[i])))));
+function argOf(t){ return (51*Math.round(t*100)-39800)/10000; }   // 0.51t-3.98, exact on the 0.01 grid
+function dataIdx(t){ for(let i=0;i<N;i++) if(Math.abs(TV[i]-t)<1e-9) return i; return -1; }
+function calcLines(ts,t){
+  return '<div>'+T('f('+ts+')=1.84\\sin(0.51 \\times '+ts+'-3.98)+1.93')+'</div>'+
+         '<div>'+T('=1.84\\sin('+fmt(argOf(t))+')+1.93 \\fallingdotseq '+fstr(t))+'</div>';
+}
+
+function init(){
+  document.getElementById('intro1').innerHTML=md('2019 年 3 月 22 日の広島湾で、午前 0 時からの経過時間 $t$（時間）と海面の高さ $h$（m）を測りました。潮の満ち引きは周期的なので、$h=f(t)$ を三角関数で表し、データの最大値・最小値と、満潮と干潮の時刻の差から定数を次のように定めました（角の単位はラジアン）。');
+  document.getElementById('intro2').innerHTML=md('この関数がデータを説明できるかは、点と曲線を同じ座標平面にかいて見比べれば分かります。点の高さ $h$ と曲線の高さ $f(t)$ の差 $h-f(t)$ が、どの点でも小さければ、曲線は点の配置に近いと言えます。');
+  tex('\\begin{gathered} f(t)=r\\sin(\\omega t+\\alpha)+\\beta \\\\ r=1.84,\\quad \\omega=0.51,\\quad \\alpha=-3.98,\\quad \\beta=1.93 \\end{gathered}', document.getElementById('f-model'), true);
+  tex('\\begin{gathered} \\text{情報機器などを用いて、下の表のデータの点 } (t,\\ h) \\text{ を}\\\\ \\text{記入した座標平面上に、曲線 } h=f(t)\\ (0 \\leqq t \\leqq 24) \\text{ を}\\\\ \\text{重ねてかけ。また、曲線 } h=f(t) \\text{ が点の配置と}\\\\ \\text{近いことを確かめよ。ただし } f(t)='+FTEX+' \\end{gathered}', document.getElementById('f-problem'), true);
+  document.getElementById('data-table').innerHTML=tableHtml(0,false);
+  tex('\\begin{gathered} \\text{曲線 } h='+FTEX+' \\text{ は下の図のようになり、}\\\\ \\text{17 個の点の近くを通る。ずれが最も大きいのは } t=20 \\text{ の点で}\\\\ |h-f(20)| \\fallingdotseq '+MAXD+' \\text{ だから、どの点でも } |h-f(t)|<0.5\\\\ \\text{山の時刻 } t \\fallingdotseq '+PK1+',\\ '+PK2+' \\text{ と谷の時刻 } t \\fallingdotseq '+TR1+',\\ '+TR2+' \\text{ も}\\\\ \\text{満潮・干潮の時刻と } 0.3 \\text{ 時間以内の差なので、点の配置と近い} \\end{gathered}', document.getElementById('result-box'), true);
+  document.getElementById('ans-graph').innerHTML=baseSvg(false)+curvePath(24)+dots()+tickSvg();
+  document.getElementById('ans-legend').innerHTML='<span><b class="dot" style="background:var(--c-blue)"></b><span>測定データの点 '+T('(t,\\ h)')+'</span></span><span><i style="background:var(--c-purple)"></i><span>曲線 '+T('h=f(t)\\ (0 \\leqq t \\leqq 24)')+'</span></span>';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 定めた定数を代入して関数を書く',
+      formula:'r=1.84,\\ \\omega=0.51,\\ \\alpha=-3.98,\\ \\beta=1.93 \\ \\text{より}\\quad f(t)='+FTEX },
+    { label:'Step 2: 曲線の山と谷の高さをデータと比べる',
+      formula:'\\begin{aligned} &\\text{最大値 } 1.93+1.84=3.77,\\qquad \\text{最小値 } 1.93-1.84=0.09\\\\ &\\text{（データの最大値は } 3.76 \\text{、最小値は } 0.09 \\text{）} \\end{aligned}' },
+    { label:'Step 3: 山になる時刻を求めて満潮の時刻と比べる',
+      formula:'\\begin{aligned} &0.51t-3.98=\\dfrac{\\pi}{2} \\text{ より } t \\fallingdotseq '+PK1+', \\qquad 0.51t-3.98=\\dfrac{5}{2}\\pi \\text{ より } t \\fallingdotseq '+PK2+'\\\\[4pt] &\\text{（満潮のデータは } t=10.68,\\ 23.00 \\text{）} \\end{aligned}' },
+    { label:'Step 4: 谷になる時刻を求めて干潮の時刻と比べる',
+      formula:'\\begin{aligned} &0.51t-3.98=-\\dfrac{\\pi}{2} \\text{ より } t \\fallingdotseq '+TR1+', \\qquad 0.51t-3.98=\\dfrac{3}{2}\\pi \\text{ より } t \\fallingdotseq '+TR2+'\\\\[4pt] &\\text{（干潮のデータは } t=4.47,\\ 16.88 \\text{）} \\end{aligned}' },
+    { label:'Step 5: 測定した時刻で関数の値を計算する',
+      formula:'\\begin{aligned} &f(0)=1.84\\sin(-3.98)+1.93 \\fallingdotseq '+fstr(0)+' \\qquad (h=2.94)\\\\ &f(6)=1.84\\sin(-0.92)+1.93 \\fallingdotseq '+fstr(6)+' \\qquad (h=0.85) \\end{aligned}' },
+    { label:'Step 6: 情報機器で細かく計算して点を結び、曲線をかく',
+      formula:'0 \\leqq t \\leqq 24 \\text{ を細かく区切って点 } (t,\\ f(t)) \\text{ を計算し、なめらかに結ぶ}' },
+    { label:'Step 7: 17 個の点すべてで曲線とのずれを調べる',
+      formula:'\\text{最も大きいのは } t=20 \\text{ の点で } h-f(20) \\fallingdotseq '+MAXD+',\\quad \\text{どの点も } |h-f(t)|<0.5' },
+    { label:'Step 8: 図の上での意味',
+      formula:'\\begin{aligned} &\\text{曲線 } h=f(t) \\text{ は、山と谷の位置も含めて}\\\\ &\\text{17 個の点の近くを通る（点の配置と近い）} \\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function tableHtml(k,withCalc){
+  let html='';
+  (withCalc?[[0,6],[6,12],[12,N]]:[[0,9],[9,N]]).forEach(([a,b])=>{
+    let r1='<tr><th class="rowhead">'+T('t')+'（時間）</th>', r2='<tr><th class="rowhead">'+T('h')+'（m）</th>';
+    let r3='<tr><th class="rowhead">'+T('f(t)')+' の値</th>', r4='<tr><th class="rowhead">'+T('h-f(t)')+'</th>';
+    for(let i=a;i<b;i++){
+      const cls=(withCalc&&i===k-1)?' class="mark"':'';
+      r1+='<td'+cls+'>'+T(TS[i])+'</td>'; r2+='<td'+cls+'>'+T(HV[i].toFixed(2))+'</td>';
+      const done=i<k, d=HV[i]-f(TV[i]);
+      r3+='<td'+cls+'>'+(done?T(fstr(TV[i])):'')+'</td>';
+      r4+='<td'+cls+'>'+(done?T(dstr(d)):'')+'</td>';
+    }
+    html+='<table class="compare-table">'+r1+'</tr>'+r2+'</tr>'+(withCalc?r3+'</tr>'+r4+'</tr>':'')+'</table>';
+  });
+  return html;
+}
+
+function curvePath(tEnd){
+  if(tEnd<=0) return '';
+  const n=Math.max(2,Math.ceil(tEnd*12));
+  let d='';
+  for(let i=0;i<=n;i++){ const t=tEnd*i/n; d+=(i?'L':'M')+' '+px(t).toFixed(2)+' '+py(f(t)).toFixed(2)+' '; }
+  return '<path d="'+d.trim()+'" fill="none" stroke="var(--c-purple)" stroke-width="3" stroke-linejoin="round"/>';
+}
+function bandPath(){
+  let up='', lo='';
+  for(let i=0;i<=288;i++){
+    const t=24*i/288;
+    up+=(i?'L':'M')+' '+px(t).toFixed(2)+' '+py(Math.min(YMAX,f(t)+BAND)).toFixed(2)+' ';
+    lo='L '+px(t).toFixed(2)+' '+py(Math.max(YMIN,f(t)-BAND)).toFixed(2)+' '+lo;
+  }
+  return '<path d="'+up+lo+'Z" fill="var(--c-purple)" opacity="0.13"/>';
+}
+function dots(){
+  let s='';
+  for(let i=0;i<N;i++) s+='<circle cx="'+px(TV[i]).toFixed(2)+'" cy="'+py(HV[i]).toFixed(2)+'" r="5" fill="var(--c-blue)" stroke="#fff" stroke-width="1.5"/>';
+  return s;
+}
+function baseSvg(withCenter){
+  let s='<rect x="'+px(XMIN)+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  for(let t=0;t<=24;t+=2) s+='<line x1="'+px(t)+'" y1="'+TT+'" x2="'+px(t)+'" y2="'+(TT+TH)+'" stroke="#eee"/>';
+  for(let h=1;h<=4;h++) s+='<line x1="'+px(XMIN)+'" y1="'+py(h)+'" x2="'+px(XMAX)+'" y2="'+py(h)+'" stroke="#eee"/>';
+  s+='<line x1="'+px(XMIN)+'" y1="'+py(0)+'" x2="'+px(XMAX)+'" y2="'+py(0)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+px(0)+'" y1="'+TT+'" x2="'+px(0)+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  if(withCenter) s+='<line x1="'+px(0)+'" y1="'+py(1.93)+'" x2="'+px(24)+'" y2="'+py(1.93)+'" stroke="#aaa" stroke-width="1.5" stroke-dasharray="6 5"/>';
+  return s;
+}
+function tickSvg(){
+  const HALO=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
+  const AXL='font-size:14px;color:#999;display:inline-block;background:#fff';
+  let s='';
+  for(let t=0;t<=24;t+=2) s+='<text x="'+px(t)+'" y="'+(TT+TH+17)+'" text-anchor="middle" font-size="11" fill="#aaa"'+HALO+'>'+t+'</text>';
+  for(let h=0;h<=4;h++) s+='<text x="'+(px(XMIN)-7)+'" y="'+(py(h)+4)+'" text-anchor="end" font-size="11" fill="#aaa"'+HALO+'>'+h+'</text>';
+  s+='<foreignObject x="'+(px(XMAX)+4)+'" y="'+(py(0)-14)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('t')+'</div></foreignObject>';
+  s+='<foreignObject x="'+(px(0)-6)+'" y="1" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AXL+'">'+T('h')+'</div></foreignObject>';
+  return s;
+}
+function ring(i){
+  return '<circle cx="'+px(TV[i]).toFixed(2)+'" cy="'+py(HV[i]).toFixed(2)+'" r="11" fill="none" stroke="var(--c-orange)" stroke-width="2.5"/>';
+}
+function resid(i,w){
+  return '<line x1="'+px(TV[i]).toFixed(2)+'" y1="'+py(HV[i]).toFixed(2)+'" x2="'+px(TV[i]).toFixed(2)+'" y2="'+py(f(TV[i])).toFixed(2)+'" stroke="var(--c-red)" stroke-width="'+w+'"/>';
+}
+
+function draw(){
+  let s=baseSvg(true), lg=[], calc='', note='';
+  lg.push('<span><b class="dot" style="background:var(--c-blue)"></b><span>測定データの点 '+T('(t,\\ h)')+'</span></span>');
+  lg.push('<span><i class="dash"></i><span>山と谷の中央 '+T('h=\\beta=1.93')+'</span></span>');
+  if(mode===1){
+    const t=tVal, di=dataIdx(t), yp=py(f(t));
+    s+=curvePath(t);
+    if(di>=0) s+=resid(di,3);
+    s+=dots();
+    if(di>=0) s+=ring(di);
+    s+='<line x1="'+px(t).toFixed(2)+'" y1="'+TT+'" x2="'+px(t).toFixed(2)+'" y2="'+(TT+TH)+'" stroke="var(--c-orange)" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.7"/>';
+    s+='<circle cx="'+px(t).toFixed(2)+'" cy="'+yp.toFixed(2)+'" r="7" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+    if(t>0) lg.push('<span><i style="background:var(--c-purple)"></i><span>かいた曲線 '+T('h=f(t)')+'</span></span>');
+    lg.push('<span><b class="dot" style="background:var(--c-orange)"></b><span>いま計算している点 '+T('(t,\\ f(t))')+'</span></span>');
+    if(di>=0){
+      lg.push('<span><b class="ring"></b><span>同じ時刻の測定データの点</span></span>');
+      lg.push('<span><i style="background:var(--c-red)"></i><span>点と曲線のずれ</span></span>');
+    }
+    const ts=fmt(t);
+    calc='<div>'+T('t='+ts)+'</div>'+calcLines(ts,t);
+    if(di>=0){
+      const d=HV[di]-f(t);
+      calc+='<div style="color:var(--c-red)">'+md('測定データ $h='+HV[di].toFixed(2)+'$ とのずれ $h-f('+ts+') \\fallingdotseq '+dstr(d)+'$')+'</div>';
+    } else {
+      calc+='<div>この時刻の測定データはありません。測定した時刻に合わせると、点とのずれが出ます。</div>';
+    }
+    note=md((t>=24?'かき終えました。':'')+'曲線の山の高さは $\\beta+r=3.77$、谷の高さは $\\beta-r=0.09$ で、データの最大値 $3.76$・最小値 $0.09$ とほぼ同じです。'+
+      '山の時刻 $t \\fallingdotseq '+PK1+',\\ '+PK2+'$ と谷の時刻 $t \\fallingdotseq '+TR1+',\\ '+TR2+'$ も、満潮・干潮の時刻と $0.3$ 時間以内の差です。');
+  } else {
+    const k=kVal;
+    s+=bandPath()+curvePath(24);
+    for(let i=0;i<k;i++) s+=resid(i,i===k-1?3:2);
+    s+=dots();
+    if(k>=1) s+=ring(k-1);
+    lg.push('<span><i style="background:var(--c-purple)"></i><span>曲線 '+T('h=f(t)')+'</span></span>');
+    lg.push('<span><b style="background:var(--c-purple);opacity:0.13"></b><span>曲線から上下に '+T('0.5')+' の帯</span></span>');
+    if(k>=1){
+      lg.push('<span><i style="background:var(--c-red)"></i><span>調べた点のずれ</span></span>');
+      lg.push('<span><b class="ring"></b><span>いま見ている点</span></span>');
+    }
+    if(k===0){
+      calc='<div>「順に調べる」をタップするか、スライダーを動かすと、左の点から順に曲線とのずれを計算します。</div>';
+      note='すべての点を調べ終えると、ずれの大きさがいちばん大きい点が分かります。';
+    } else {
+      const i=k-1, t=TV[i], d=HV[i]-f(t);
+      calc='<div>'+md(k+' 個目の点 $(t,\\ h)=('+TS[i]+',\\ '+HV[i].toFixed(2)+')$')+'</div>'+calcLines(TS[i],t)+
+        '<div style="color:var(--c-red)">'+T('h-f('+TS[i]+') \\fallingdotseq '+dstr(d))+(Math.abs(d)<0.0005?'　点は曲線とほぼ重なっています':'　点は曲線より'+(d>0?'上':'下')+'にあります')+'</div>';
+      let mi=0; for(let j=1;j<k;j++) if(Math.abs(HV[j]-f(TV[j]))>Math.abs(HV[mi]-f(TV[mi]))) mi=j;
+      const mx=Math.abs(HV[mi]-f(TV[mi]));
+      if(k>=2) calc+='<div>'+md('ここまでの '+k+' 個で、ずれの大きさが最も大きいのは $t='+TS[mi]+'$ の点（$|h-f(t)| \\fallingdotseq '+apx(mx)+'$）')+'</div>';
+      if(k===N) calc+='<div class="ok-line">'+md('17 個すべての点で $|h-f(t)|<0.5$。曲線は点の配置と近いと言えます。')+'</div>';
+      note=k<N ? 'ここまでに調べた点は、どれも帯の中にあります。残りの点も順に調べましょう。'
+        : md('17 個の点はすべて帯の中にあり、ずれが最も大きいのは $t=20$ の点（$h-f(20) \\fallingdotseq '+MAXD+'$）です。$t=10.68$ の点は、$\\alpha$ を定めるときに曲線が通るようにした点なので、ずれはほぼ $0$ です。点は曲線の上と下の両方にあり、片側に偏っていません。');
+    }
+  }
+  s+=tickSvg();
+  document.getElementById('graph').innerHTML=s;
+  const lk=lg.join('');
+  if(lk!==lastLegend){ lastLegend=lk; document.getElementById('legend').innerHTML=lk; }
+  if(calc!==lastCalc){ lastCalc=calc; document.getElementById('live-calc').innerHTML=calc; document.getElementById('note-box').innerHTML=note; }
+  const tk=mode===2?'k'+kVal:'';
+  if(tk!==lastTable){ lastTable=tk; document.getElementById('calc-table').innerHTML=mode===2?tableHtml(kVal,true):''; }
+  syncBtn();
+}
+
+function syncBtn(){
+  const b=document.getElementById('anim-btn');
+  if(animId){ b.textContent='止める'; return; }
+  if(mode===1) b.textContent=tVal>=24?'もう一度かく':'曲線をかいていく';
+  else b.textContent=kVal>=N?'もう一度順に調べる':'順に調べる';
+}
+
+function setT(v,snap){
+  v=Math.max(0,Math.min(24,v));
+  if(snap){ for(let i=0;i<N;i++) if(Math.abs(v-TV[i])<0.12){ v=TV[i]; break; } }
+  tVal=Math.round(v*100)/100;
+  if(mode===1){ document.getElementById('p-slider').value=tVal; document.getElementById('p-value').textContent=fmt(tVal); }
+}
+function setK(v){
+  kVal=Math.max(0,Math.min(N,Math.round(v)));
+  if(mode===2){ document.getElementById('p-slider').value=kVal; document.getElementById('p-value').textContent=String(kVal); }
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function sweepT(){
+  const from=tVal>=24?0:tVal, dur=Math.max(800,6000*(24-from)/24);
+  setT(from,false); draw();
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    setT(from+(24-from)*pr,false);
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  animId=requestAnimationFrame(frame);
+  syncBtn();
+}
+function runEnum(){
+  if(kVal>=N) setK(0);
+  draw();
+  let tLast=performance.now();
+  function frame(){
+    const now=performance.now();
+    if(now-tLast>=STEP){
+      tLast=now;
+      setK(kVal+1);
+      if(kVal>=N){ animId=null; draw(); return; }
+      draw();
+    }
+    animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+  syncBtn();
+}
+
+function applyMode(){
+  stopAnim();
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  const ps=document.getElementById('p-slider');
+  if(mode===1){
+    document.getElementById('s-label').innerHTML=T('t')+' =';
+    ps.min=0; ps.max=24; ps.step=0.01;
+    document.getElementById('mode-desc').innerHTML=
+      md('スライダーかボタンで $t$ を $0$ から $24$ まで動かすと、各時刻の $f(t)$ を計算した点が進み、その跡が曲線になります。'+
+      '情報機器は、このように細かい間隔で計算した点を結んで曲線をかきます。$t$ が測定した時刻の近くに来ると、その時刻に合わせて点とのずれを示します（ボタンでかいている途中は合わせません）。');
+    document.getElementById('drag-hint').innerHTML=md('図を横にドラッグするかタップしても $t$ が動きます。');
+    setT(tVal,false);
+  } else {
+    document.getElementById('s-label').textContent='調べた点の数';
+    ps.min=0; ps.max=N; ps.step=1;
+    document.getElementById('mode-desc').innerHTML=
+      md('曲線を $0 \\leqq t \\leqq 24$ の全体にかいた図で、測定した 17 個の点を左から順に 1 つずつ取り上げ、曲線とのずれ $h-f(t)$ を計算します。'+
+      '帯は、曲線から上下に $0.5$ 以内の範囲です。下の表に計算した値がたまっていきます（$f(t)$ の値もずれも近似値で、小数第 3 位まで、ずれが $0.1$ より小さいときは有効数字 3 けたまで示します。最後の桁が 0 になるときは、0 でない桁まで示します）。');
+    document.getElementById('drag-hint').innerHTML='図を横にドラッグするかタップすると、指に一番近い点までを調べた状態になります。';
+    setK(kVal);
+  }
+  lastCalc=''; lastLegend=''; lastTable='-';
+  draw();
+}
+
+function setupControls(){
+  const ps=document.getElementById('p-slider');
+  ps.addEventListener('input',()=>{ const v=parseFloat(ps.value); stopAnim(); if(mode===1) setT(v,true); else setK(v); draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ if(mode!==1){ mode=1; applyMode(); } });
+  document.getElementById('tab2').addEventListener('click',()=>{ if(mode!==2){ mode=2; applyMode(); } });
+  document.getElementById('anim-btn').addEventListener('click',()=>{
+    if(animId){ stopAnim(); draw(); return; }
+    if(mode===1) sweepT(); else runEnum();
+  });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toX(cx){
+    const rect=svg.getBoundingClientRect();
+    return XMIN+((cx-rect.left)/rect.width*W-mL)/PW*(XMAX-XMIN);
+  }
+  function apply(cx){
+    const x=toX(cx);
+    if(mode===1) setT(x,true);
+    else {
+      let best=0; for(let i=1;i<N;i++) if(Math.abs(TV[i]-x)<Math.abs(TV[best]-x)) best=i;
+      setK(x<-0.3?0:best+1);
+    }
+    draw();
+  }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
+    if(sy>TT-16 && sy<TT+TH+16 && sx>mL-16 && sx<mL+PW+16){ stopAnim(); dragging=true; apply(cx); }
+  }
+  function moveDrag(cx){ if(dragging) apply(cx); }
+  function endDrag(){ dragging=false; }
+  let lastTouch=0, tp=null;
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  /* the figure is tall on an iPad: a vertical swipe scrolls the page, a horizontal one drags, a still tap jumps */
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return;
+    const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>現象の変わり方とグラフの形</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .formula-box.problem { text-align: left; }
+  .problem > ul { margin: .4rem 0; padding-left: 1.2rem; }
+  .problem > ul > li { margin: .15rem 0; }
+  .row-cap { font-size: .88rem; color: var(--muted); margin: .6rem 0 0; }
+  .mini-graphs { display: flex; justify-content: center; gap: 1.2rem; flex-wrap: wrap; margin: .5rem 0; }
+  .mini-graphs > figure { margin: 0; text-align: center; font-size: .88rem; }
+  .mini-graphs svg { display: block; width: 120px; height: auto; margin: 0 auto; }
+  .tabs.cases > .tab { font-size: .92rem; padding: .6rem .2rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>現象の変わり方とグラフの形</h1>
+  <p class="subtitle" id="subtitle"></p>
+
+  <h2>基本の考え方</h2>
+  <p>自然や社会の現象の特徴をとらえ、ある程度簡略化して表したものを<b>モデル</b>といい、数学を用いて表したものを<b>数学的モデル</b>といいます。たとえばマルサスは、人口が一定の期間ごとに 2 倍、4 倍、8 倍、… と増えていくと考えました。</p>
+  <div class="formula-box" id="f-malthus"></div>
+  <p id="p-func"></p>
+  <div class="formula-box" id="f-ex1"></div>
+  <p id="p-shape"></p>
+  <div class="formula-box" id="f-shape"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box problem" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc"></p>
+  <p class="row-cap">(1)(2) の現象</p>
+  <div class="tabs cases" id="row-ph"></div>
+  <p class="row-cap">(3) の関数の候補</p>
+  <div class="tabs cases" id="row-fn"></div>
+
+  <div class="slider-row">
+    <label><span id="lbl-x"></span> =</label>
+    <input type="range" id="x-slider" min="0" max="60" step="0.5" value="0">
+    <span class="slider-val" id="x-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-x"></button>
+    <button class="btn" id="reset-x">はじめにもどす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 372" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="step-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NW(h){ return '<span style="white-space:nowrap">'+h+'</span>'; } // a formula stays on one line with its brackets and punctuation
+function P(s){ return s.replace(/([（「]?)\$([^$]+)\$([、。，）」]*)/g,(m,a,b,c)=>NW(a+T(b)+c)); }
+
+const W=600,H=372,mL=56,PW=316,TT=28,TH=290,NS=6;
+const BX=398,BY=28,BW=190,BH=160;
+const ORA='var(--c-orange)',BLU='var(--c-blue)',PUR='var(--c-purple)';
+const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+const DEG='\\,{}^{\\circ}\\mathrm{C}';
+
+const CASES=[
+  { k:'ア', ph:'動く歩道に乗っている時間 $x$ と移動した距離 $y$', cap:'動く歩道',
+    xu:'\\text{秒}', yu:'\\ \\mathrm{m}', x0:0, x1:60, Y:[0,35], f:x=>0.5*x, fx:'y=0.5x',
+    why:'動く歩道は一定の速さ（このモデルでは毎秒 0.5 m）で進むので、同じ時間だけ乗れば同じ距離だけ進みます。$y$ は $x$ に比例します。' },
+  { k:'イ', ph:'走る速さ $x$ と目的地に到着するまでにかかる時間 $y$', cap:'道のり 1200 m を走る',
+    xu:'\\mathrm{m}/\\text{分}', yu:'\\ \\text{分}', x0:100, x1:400, Y:[0,14], f:x=>1200/x, fx:'y=\\dfrac{1200}{x}',
+    why:'目的地までの道のり（このモデルでは 1200 m）は変わらないので、かかる時間は道のりを速さで割った値です。速く走るほど時間は短くなり、$y$ は $x$ に反比例します。' },
+  { k:'ウ', ph:'ある年の元日からの経過日数 $x$ と日ごとの日照時間 $y$', cap:'1 日 24 時間のうち昼の長さ',
+    xu:'\\text{日}', yu:'\\ \\text{時間}', x0:0, x1:720, Y:[8,16], f:x=>12.2+2.4*Math.sin(2*Math.PI*(x-80)/365), fx:'y=12.2+2.4\\sin\\dfrac{2\\pi(x-80)}{365}',
+    why:'ここでは日照時間を昼の長さ（日の出から日の入りまで）として考えます。昼の長さは夏至のころに最も長く、冬至のころに最も短くなり、1 年ごとに同じ変化を繰り返します。式は東京のおよその値をまねたモデルで、2 年分（720 日）を調べます。' },
+  { k:'エ', ph:'厚みが一定なピザの直径 $x$ と重量 $y$', cap:'厚みが一定なピザ',
+    xu:'\\mathrm{cm}', yu:'\\ \\mathrm{g}', x0:0, x1:36, Y:[0,700], f:x=>0.5*x*x, fx:'y=0.5x^2',
+    why:'厚みが一定なら、重量はピザの面積に比例します。面積 $\\pi\\left(\\dfrac{x}{2}\\right)^2$ は直径の 2 乗に比例するので、直径を 2 倍にすると重量は 4 倍になります。' },
+  { k:'オ', ph:'植物の死後の経過年数 $x$ と炭素 14 の数が半減する期間 $y$', cap:'炭素 14（緑の点）',
+    xu:'\\text{年}', yu:'\\ \\text{年}', x0:0, x1:30000, Y:[0,8000], f:x=>5730, fx:'y=5730',
+    why:'炭素 14 の数（図の緑の点）は時間とともに減っていきますが、その数が半分になるまでの期間（半減期）はいつでも同じで、約 5730 年です。$y$ は $x$ によらず一定です。' },
+  { k:'カ', ph:'ある金額を年利率 $1\\%$ で預金してからの経過年数 $x$ と元利合計 $y$', cap:'元利合計（100 万円を預ける）',
+    xu:'\\text{年}', yu:'\\ \\text{万円}', x0:0, x1:120, Y:[0,350], f:x=>100*Math.pow(1.01,x), fx:'y=100\\times 1.01^x',
+    why:'利息を元金に繰り入れていく複利法では、元利合計は 1 年ごとに 1.01 倍になります。1 年で増える額は 1、1.01、1.0201 万円、… と元利合計が大きいほど大きくなります。変化が見えるように 120 年まで調べます。' },
+  { k:'キ', ph:'光源からの距離 $x$ と照らされるスクリーンの明るさ $y$', cap:'光源とスクリーン',
+    xu:'\\mathrm{m}', yu:'', x0:1, x1:4, Y:[0,110], f:x=>100/(x*x), fx:'y=\\dfrac{100}{x^2}',
+    why:'光は光源から広がって進むので、距離が 2 倍になると照らす面積は 4 倍に広がり、明るさは $\\dfrac{1}{4}$ になります。明るさは距離の 2 乗に反比例します（1 m のときの明るさを 100 としたモデル）。' },
+  { k:'ク', ph:'冷たい飲み物を常温の部屋に放置した時間 $x$ と飲み物の温度 $y$', cap:'室温 25 度の部屋の飲み物',
+    xu:'\\text{分}', yu:DEG, x0:0, x1:120, Y:[0,30], f:x=>25-20*Math.pow(0.5,x/20), fx:'y=25-20\\left(\\dfrac{1}{2}\\right)^{x/20}',
+    why:'飲み物は部屋の空気に温められますが、部屋の温度（このモデルでは $25'+DEG+'$）との差が小さくなるほど温まり方はゆるやかになり、部屋の温度をこえることはありません。20 分ごとに温度差が半分になるモデルです。' },
+  { fn:1, fx:'y=2x', x0:0, x1:6, Y:[0,14], f:x=>2*x, why:'$y=2x$ のグラフは直線で、$x$ を 1 増やすたびに $y$ は 2 ずつ増えます。一定に増加する形で、加速はしません。' },
+  { fn:1, fx:'y=\\sqrt{x}', x0:0, x1:6, Y:[0,3], f:x=>Math.sqrt(x), why:'$y=\\sqrt{x}$ は増加しますが、増加量は 1、0.41、0.32、… と小さくなっていきます。増加が鈍化する形なので、(3) の答えにはなりません。' },
+  { fn:1, rng:1, fx:'y=x^2', x0:0, x1:6, Y:[0,40], f:x=>x*x, why:'$x \\geqq 0$ の範囲で $y=x^2$ の増加量は 1、3、5、7、… と大きくなります。$y=4.9x^2$ のように $y=ax^2\\ (a>0)$ の形はどれも増加が加速します。' },
+  { fn:1, rng:1, fx:'y=x^3', x0:0, x1:6, Y:[0,230], f:x=>x*x*x, why:'$x \\geqq 0$ の範囲で $y=x^3$ の増加量は 1、7、19、37、… と、$y=x^2$ よりもさらに速く大きくなります。' },
+  { fn:1, fx:'y=2^x', x0:0, x1:6, Y:[0,70], f:x=>Math.pow(2,x), why:'$y=2^x$ は $x$ を 1 増やすたびに 2 倍になり、増加量は 1、2、4、8、… と大きくなります。$a>1$ の $y=a^x$ はどれも増加が加速します（マルサスのモデルもこの形です）。' }
+];
+const CH1=['増加する','減少する','増減を繰り返す','変化しない'], CH2=['一定に増加する','増加が加速する','増加が鈍化する'];
+const CIR=['①','②','③','④'];
+let ci=0, C=CASES[0], xVal=0, animId=null, xs=[], ys=[], ds=[], fine=0.5;
+
+function fmt(v){ if(Math.abs(v)<5e-13) v=0; let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,''); return s==='-0'?'0':s; }
+function r2(v){ let r=Math.round(v*100)/100; if(Math.abs(r)<5e-13) r=0; return r; }
+function val(v){ return Math.abs(r2(v)-v)<1e-9 ? fmt(r2(v)) : v.toFixed(2); }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v); if(a===0) return '0';
+  if(a<1e-6){ const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e); let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); } return s+'\\times 10^{'+e+'}'; }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12; let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); } return s;
+}
+function exact6(v){ // the model values are exact when they are finite decimals of at most 6 places (checked on every slider position)
+  return Math.abs(Math.round(v*1e6)/1e6-v)<1e-12*Math.max(1,Math.abs(v)); }
+function yRead(v){ return exact6(v) ? '= '+fmt(v) : '\\fallingdotseq '+apx(v); }
+function h(){ return (C.x1-C.x0)/NS; }
+function pxc(x){ return mL+(x-C.x0)/(C.x1-C.x0)*PW; }
+function pyc(y){ return TT+TH-(y-C.Y[0])/(C.Y[1]-C.Y[0])*TH; }
+function reached(){ return Math.min(NS,Math.floor((xVal-C.x0)/h()+1e-9)); }
+function ticks(lo,hi,n){
+  const raw=(hi-lo)/n, p=Math.pow(10,Math.floor(Math.log10(raw)));
+  const st=[1,2,2.5,5,10].map(c=>c*p).find(c=>c>=raw)||10*p, out=[];
+  for(let v=Math.ceil(lo/st)*st; v<=hi+1e-9; v+=st) out.push(parseFloat((Math.round(v/st)*st).toFixed(6)));
+  return out;
+}
+// classify from the exact increments: [kind of change, kind of increase or -1]
+function judge(){
+  const pos=ds.every(d=>d>1e-9), neg=ds.every(d=>d<-1e-9), zero=ds.every(d=>Math.abs(d)<1e-9);
+  if(zero) return [3,-1];
+  if(neg) return [1,-1];
+  if(!pos) return [2,-1];
+  let up=true, dn=true, eq=true;
+  for(let i=1;i<NS;i++){ const e=ds[i]-ds[i-1]; if(e<=1e-9) up=false; if(e>=-1e-9) dn=false; if(Math.abs(e)>1e-9) eq=false; }
+  return [0, eq?0:up?1:dn?2:-1];
+}
+function lab(x,y,t,col){
+  return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;display:inline-block;color:'+(col||'#555')+';text-shadow:0 0 3px #fff,0 0 3px #fff">'+T(t)+'</div></foreignObject>';
+}
+
+function init(){
+  document.getElementById('subtitle').innerHTML=P('身の回りの現象で $x$ を同じ幅ずつ増やしたときの $y$ の変わり方をグラフで見て、増加・減少や、増加が加速するか鈍化するかを見分けましょう。');
+  tex('\\begin{gathered}N_t=N_0\\cdot a^t\\\\ \\text{（} N_t \\text{ は時刻 } t \\text{ における人口、} a \\text{ は定数。マルサスの仮説では } a=2 \\text{）}\\end{gathered}', document.getElementById('f-malthus'), true);
+  document.getElementById('p-func').innerHTML=P('数学的モデルの最も基本的なものは、ともなって変わる 2 つの数量 $x$, $y$ の関係を関数 $y=f(x)$ の形で表したものです。たとえば次の関係が知られています。');
+  tex('\\begin{aligned}&\\text{落下し始めてからの時間 } x\\text{（秒）と落下した距離 } y\\text{（}\\mathrm{m}\\text{）}&&y=4.9x^2\\\\&\\quad\\text{（空気抵抗は考えない）}&&\\\\[6pt]&\\text{高度 } x\\text{（}\\mathrm{m}\\text{）と気温 } y\\text{（}{}^{\\circ}\\mathrm{C}\\text{）}&&y=15-0.0065x\\\\&\\quad\\text{（高度 }0\\,\\mathrm{m}\\text{ で }15\\,{}^{\\circ}\\mathrm{C}\\text{、} 0 \\leqq x \\leqq 11000\\text{）}&&\\end{aligned}', document.getElementById('f-ex1'), true);
+  document.getElementById('p-shape').innerHTML=P('モデルに使う関数の候補を絞り込むには、現象の変化のしかたを観察してグラフに表し、その特徴を手がかりにします。$x$ を同じ幅ずつ増やしたときの $y$ の増加量に注目すると、増え方は次のように見分けられます。');
+  tex('\\begin{aligned}&\\text{増加量がいつも同じ}&&\\text{一定に増加する（グラフは直線）}\\\\&\\text{増加量がだんだん大きくなる}&&\\text{増加が加速する（グラフは下に凸）}\\\\&\\text{増加量がだんだん小さくなる}&&\\text{増加が鈍化する（グラフは上に凸）}\\end{aligned}', document.getElementById('f-shape'), true);
+  let pr=P('次の (ア)〜(ク) の現象における $x$ と $y$ の関係について考えよう。')+'<ul>';
+  CASES.filter(c=>c.k).forEach(c=>{ pr+='<li>('+c.k+') '+P(c.ph)+'</li>'; });
+  pr+='</ul>'+P('(1) 変量 $x$ の増加にともなって、変量 $y$ はどのように変化すると考えられるか。次の ①〜④ からそれぞれ選べ。')+
+    '<br>　'+CH1.map((s,i)=>CIR[i]+' '+s).join('　')+'<br>'+
+    P('(2) (1) において ① を選んだ現象について、$y$ の増加のしかたは、どのようであると考えられるか。次の ①〜③ のグラフから選べ。')+
+    '<div class="mini-graphs">'+[x=>x,x=>x*x,x=>Math.sqrt(x)].map((g,i)=>{
+      let d=''; for(let j=0;j<=30;j++){ const u=j/30; d+=(j?'L':'M')+(14+u*92).toFixed(1)+' '+(82-g(u)*70).toFixed(1)+' '; }
+      return '<figure><svg viewBox="0 0 120 90" xmlns="http://www.w3.org/2000/svg"><line x1="14" y1="84" x2="114" y2="84" stroke="#999"/><line x1="14" y1="84" x2="14" y2="6" stroke="#999"/>'+
+        '<path d="'+d+'" fill="none" stroke="#7b61ff" stroke-width="2.5"/></svg>'+CIR[i]+' '+CH2[i]+'</figure>';
+    }).join('')+'</div>'+
+    P('(3) (2) の ② のように、$x$ の増加にともなって $y$ の増加が加速する関数は、どのようなものがあるか。思いつくだけ挙げよ。');
+  document.getElementById('f-problem').innerHTML=pr;
+  let rt='<div class="table-wrap"><table class="compare-table"><tr><th class="rowhead"></th>';
+  CASES.filter(c=>c.k).forEach(c=>{ rt+='<th class="rowhead">('+c.k+')</th>'; });
+  rt+='</tr><tr><th class="rowhead">(1)</th>'+'①②③①④①②①'.split('').map(s=>'<td>'+s+'</td>').join('')+'</tr>';
+  rt+='<tr><th class="rowhead">(2)</th>'+'①　　②　②　③'.split('').map(s=>'<td>'+(s==='　'?'—':s)+'</td>').join('')+'</tr></table></div>';
+  document.getElementById('result-box').innerHTML=rt+'<div>'+T('\\text{(3) } x \\geqq 0 \\text{ の範囲で } y=x^2,\\ y=4.9x^2,\\ y=x^3,\\quad y=2^x,\\ y=a^x\\ (a>1) \\ \\text{など}')+'</div>'+'<div class="row-cap">(カ) は、利息を元金に繰り入れる複利法で考えた場合です。</div>';
+  document.getElementById('mode-desc').innerHTML=P('上の (ア)〜(ク) か (3) の関数の候補を選び、「$x$ を増やしていく」をタップします。$x$ を同じ幅（1 区切り）ずつ増やすたびの $y$ の増加量が、グラフの縦の線、右下の棒、下の表に出ます。現象の式は、変化のようすを表すために数値を決めたモデルの例です。');
+  document.getElementById('lbl-x').innerHTML=T('x');
+  document.getElementById('anim-x').innerHTML=T('x')+' を増やしていく';
+  document.getElementById('drag-hint').innerHTML=P('グラフの上を横にドラッグするかタップしても $x$ が動きます。');
+  let b1='', b2='';
+  CASES.forEach((c,i)=>{ const b='<button class="tab" id="case'+i+'">'+(c.k?'('+c.k+')':T(c.fx))+'</button>'; if(c.k) b1+=b; else b2+=b; });
+  document.getElementById('row-ph').innerHTML=b1;
+  document.getElementById('row-fn').innerHTML=b2;
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 見分け方を決める',
+      formula:'\\begin{aligned}&x \\text{ を同じ幅ずつ増やしたとき、} y \\text{ が増えるか減るかを見る}\\\\&\\text{増える場合は、その増加量が一定か、大きくなるか、小さくなるかを見る}\\end{aligned}' },
+    { label:'Step 2: (ア) は (1) ①、(2) ①',
+      formula:'\\begin{aligned}&\\text{歩道の速さは一定なので、} y=(\\text{速さ})\\times x\\\\&y \\text{ は } x \\text{ に比例し、増加量はいつも同じ}\\end{aligned}' },
+    { label:'Step 3: (イ) と (キ) は (1) ②',
+      formula:'\\begin{aligned}&(\\text{イ})\\quad y=\\dfrac{\\text{道のり}}{x}\\ \\text{（道のりは一定）なので、速いほど時間は短い}\\\\[10pt]&(\\text{キ})\\quad \\text{距離が 2 倍になると照らす面積は 4 倍、明るさは } \\dfrac{1}{4}\\end{aligned}' },
+    { label:'Step 4: (ウ) は (1) ③、(オ) は (1) ④',
+      formula:'\\begin{aligned}&(\\text{ウ})\\quad \\text{夏至のころ最も長く、冬至のころ最も短い。1 年ごとに繰り返す}\\\\&(\\text{オ})\\quad \\text{炭素 14 は減るが、半分になるまでの期間は約 5730 年で一定}\\end{aligned}' },
+    { label:'Step 5: (エ) は (1) ①、(2) ②',
+      formula:'\\begin{aligned}&y=(1\\,\\mathrm{cm}^2 \\text{ あたりの重さ})\\times\\pi\\left(\\dfrac{x}{2}\\right)^2 \\text{ より、} y \\text{ は } x^2 \\text{ に比例}\\\\[4pt]&x \\text{ を 2 倍にすると } y \\text{ は 4 倍。増加量はだんだん大きくなる}\\end{aligned}' },
+    { label:'Step 6: (カ) は (1) ①、(2) ②（利息を元金に繰り入れる複利法で考える）',
+      formula:'\\begin{aligned}&\\text{預けた金額を } A \\text{ とすると } y=A\\times 1.01^x\\\\&1 \\text{ 年で増える額は } A\\times 1.01^{x+1}-A\\times 1.01^x=0.01\\times A\\times 1.01^x\\\\&\\text{これは } x \\text{ が大きいほど大きい。増加量はだんだん大きくなる}\\end{aligned}' },
+    { label:'Step 7: (ク) は (1) ①、(2) ③',
+      formula:'\\begin{aligned}&\\text{部屋の温度との差が小さくなるほど、温まり方はゆるやかになる}\\\\&\\text{部屋の温度をこえることはないので、増加量はだんだん小さくなる}\\end{aligned}' },
+    { label:'Step 8: (3) 増加が加速する関数を挙げる',
+      formula:'\\begin{aligned}&x \\geqq 0 \\text{ の範囲で } y=x^2,\\ y=4.9x^2,\\ y=x^3\\\\&y=2^x,\\ y=a^x\\ (a>1)\\ \\text{など}\\end{aligned}' },
+    { label:'Step 9: 図の上での意味',
+      formula:'\\begin{aligned}&\\text{増加が加速する関数のグラフは、右上がりで下に凸}\\\\&\\text{同じ幅だけ } x \\text{ を増やしたときの縦の線（増加量）がだんだん長くなる}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} }); nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function scene(){
+  const x=xVal, y=C.f(x), p=(x-C.x0)/(C.x1-C.x0);
+  let s='<rect x="'+BX+'" y="'+BY+'" width="'+BW+'" height="'+BH+'" rx="8" fill="#fcfcfd" stroke="#e3e3e3"/>';
+  if(C.fn){
+    return s+'<foreignObject x="'+BX+'" y="'+(BY+40)+'" width="'+BW+'" height="80"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:22px;color:#7b61ff">'+T(C.fx)+'</div></foreignObject>';
+  }
+  s+='<text x="'+(BX+8)+'" y="'+(BY+18)+'" font-size="12" fill="#888">'+C.cap+'</text>';
+  const k=C.k;
+  if(k==='ア'){
+    s+='<rect x="408" y="122" width="170" height="16" rx="8" fill="#d5dbe5"/>';
+    for(let i=0;i<9;i++){ const lx=412+((i*20+x*6)%162); s+='<line x1="'+lx.toFixed(1)+'" y1="125" x2="'+lx.toFixed(1)+'" y2="135" stroke="#aab3c2" stroke-width="2"/>'; }
+    const q=414+p*150;
+    s+='<circle cx="'+q.toFixed(1)+'" cy="90" r="7" fill="#555"/><line x1="'+q.toFixed(1)+'" y1="97" x2="'+q.toFixed(1)+'" y2="120" stroke="#555" stroke-width="4" stroke-linecap="round"/>';
+    if(q-414>3) s+='<line x1="414" y1="150" x2="'+q.toFixed(1)+'" y2="150" stroke="'+ORA+'" stroke-width="3"/>';
+    s+='<line x1="414" y1="144" x2="414" y2="156" stroke="'+ORA+'" stroke-width="2"/>'+lab(414+(q-414)/2-7,152,'y',ORA);
+  }else if(k==='イ'){
+    const al=0.36*x, tl=150*y/12;
+    s+='<circle cx="420" cy="78" r="6" fill="#555"/><line x1="420" y1="84" x2="420" y2="100" stroke="#555" stroke-width="4" stroke-linecap="round"/>';
+    s+='<line x1="430" y1="90" x2="'+(430+al-8).toFixed(1)+'" y2="90" stroke="'+ORA+'" stroke-width="3"/><polygon points="'+(430+al)+',90 '+(430+al-9)+',85 '+(430+al-9)+',95" fill="'+ORA+'"/>';
+    s+=lab(430+al/2-7,60,'x',ORA)+'<text x="414" y="132" font-size="12" fill="#666">かかる時間</text>';
+    s+='<rect x="414" y="140" width="'+tl.toFixed(1)+'" height="14" rx="3" fill="#8fb4f7"/>'+lab(414+tl+4,134,'y',BLU);
+  }else if(k==='ウ'){
+    const dl=170*y/24;
+    s+='<rect x="408" y="104" width="170" height="20" rx="4" fill="#3b4a6b"/><rect x="'+(493-dl/2).toFixed(1)+'" y="104" width="'+dl.toFixed(1)+'" height="20" fill="#ffd34d"/>';
+    s+='<circle cx="493" cy="'+(96-(y-9)*6).toFixed(1)+'" r="9" fill="#ffb800"/>'+lab(486,128,'y','#a07800');
+    s+='<text x="410" y="170" font-size="11" fill="#888">0 時</text><text x="576" y="170" font-size="11" fill="#888" text-anchor="end">24 時</text>';
+  }else if(k==='エ'){
+    const r=56*x/36;
+    s+='<circle cx="480" cy="120" r="'+r.toFixed(1)+'" fill="#f4c27a" stroke="#d79a3b" stroke-width="2"/>';
+    [[0.4,0.3],[-0.45,0.2],[0.1,-0.5],[-0.2,0.55],[0.55,-0.3],[-0.5,-0.35]].forEach(a=>{ s+='<circle cx="'+(480+a[0]*r).toFixed(1)+'" cy="'+(120+a[1]*r).toFixed(1)+'" r="'+(r*0.11).toFixed(1)+'" fill="#c0392b"/>'; });
+    if(r>=1) s+='<line x1="'+(480-r).toFixed(1)+'" y1="120" x2="'+(480+r).toFixed(1)+'" y2="120" stroke="#555" stroke-width="2"/>'+lab(480+r+4,106,'x','#555');
+  }else if(k==='オ'){
+    const n=16*Math.pow(0.5,x/5730);
+    for(let i=0;i<16;i++){ const o=Math.max(0,Math.min(1,n-i)); s+='<circle cx="'+(430+(i%4)*24)+'" cy="'+(62+Math.floor(i/4)*22)+'" r="7" fill="'+(o>0?'var(--c-green)':'none')+'" fill-opacity="'+o.toFixed(2)+'" stroke="#c7d3c9" stroke-width="1"/>'; }
+    s+='<text x="414" y="158" font-size="12" fill="#666">半減期</text><rect x="458" y="148" width="'+(120*5730/8000).toFixed(1)+'" height="14" rx="3" fill="#8fb4f7"/>'+lab(546,142,'y',BLU);
+  }else if(k==='カ'){
+    const bh=120*y/350, b0=120*100/350;
+    s+='<rect x="470" y="'+(178-bh).toFixed(1)+'" width="46" height="'+bh.toFixed(1)+'" fill="#f5b26b" stroke="#d98a2b"/>';
+    s+='<line x1="440" y1="'+(178-b0).toFixed(1)+'" x2="540" y2="'+(178-b0).toFixed(1)+'" stroke="#888" stroke-dasharray="4 3"/><text x="436" y="'+(182-b0).toFixed(1)+'" font-size="11" fill="#888" text-anchor="end">元金</text>';
+    s+=lab(522,Math.min(150,178-bh-4),'y',ORA);
+  }else if(k==='キ'){
+    const sx=414+38.5*x, hh=(sx-414)*0.3;
+    s+='<polygon points="420,108 '+sx.toFixed(1)+','+(108-hh).toFixed(1)+' '+sx.toFixed(1)+','+(108+hh).toFixed(1)+'" fill="#ffe680" opacity="0.45"/>';
+    s+='<circle cx="414" cy="108" r="9" fill="#ffcc00" stroke="#d4a300"/>';
+    s+='<rect x="'+sx.toFixed(1)+'" y="'+(108-hh).toFixed(1)+'" width="7" height="'+(2*hh).toFixed(1)+'" fill="#ffd000" fill-opacity="'+Math.max(0.06,y/100).toFixed(2)+'" stroke="#999"/>';
+    s+='<line x1="414" y1="164" x2="'+sx.toFixed(1)+'" y2="164" stroke="'+ORA+'" stroke-width="2.5"/>'+lab(414+(sx-414)/2-7,162,'x',ORA);
+  }else{
+    const c=Math.max(0,Math.min(1,(y-5)/20)), col='rgb('+Math.round(90+150*c)+','+Math.round(169-6*c)+','+Math.round(230-136*c)+')';
+    s+='<path d="M436 80 L442 172 L486 172 L492 80" fill="none" stroke="#999" stroke-width="2"/><path d="M438 100 L442 172 L486 172 L490 100 Z" fill="'+col+'"/>';
+    const ty=172-110*y/30, ry=172-110*25/30;
+    s+='<rect x="532" y="58" width="10" height="116" rx="5" fill="#fff" stroke="#999"/><rect x="534" y="'+ty.toFixed(1)+'" width="6" height="'+(172-ty).toFixed(1)+'" fill="var(--c-red)"/>';
+    s+='<line x1="520" y1="'+ry.toFixed(1)+'" x2="584" y2="'+ry.toFixed(1)+'" stroke="#888" stroke-dasharray="4 3"/><text x="561" y="'+(ry-4).toFixed(1)+'" font-size="11" fill="#888">室温</text>'+lab(548,ty+2,'y','var(--c-red)');
+  }
+  return s;
+}
+
+function draw(){
+  const used=new Set(), R=reached();
+  let s='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  const yt=ticks(C.Y[0],C.Y[1],5);
+  xs.forEach(x=>{ s+='<line x1="'+pxc(x)+'" y1="'+TT+'" x2="'+pxc(x)+'" y2="'+(TT+TH)+'" stroke="#eee"/>'; });
+  yt.forEach(y=>{ s+='<line x1="'+mL+'" y1="'+pyc(y)+'" x2="'+(mL+PW)+'" y2="'+pyc(y)+'" stroke="#eee"/>'; });
+  s+='<line x1="'+mL+'" y1="'+(TT+TH)+'" x2="'+(mL+PW)+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/><line x1="'+mL+'" y1="'+TT+'" x2="'+mL+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  let d='';
+  for(let i=0;i<=240;i++){ const x=C.x0+(xVal-C.x0)*i/240; d+=(i?'L':'M')+pxc(x).toFixed(2)+' '+pyc(C.f(x)).toFixed(2)+' '; }
+  if(xVal>C.x0){ s+='<path d="'+d+'" fill="none" stroke="'+PUR+'" stroke-width="3"/>'; used.add('curve'); }
+  for(let k=1;k<=R;k++){
+    const xa=pxc(xs[k-1]), xb=pxc(xs[k]), ya=pyc(ys[k-1]), yb=pyc(ys[k]);
+    s+='<line x1="'+xa+'" y1="'+ya+'" x2="'+xb+'" y2="'+ya+'" stroke="#999" stroke-dasharray="4 3"/>'; used.add('prev');
+    if(Math.abs(ds[k-1])>1e-9){ const up=ds[k-1]>0; s+='<line x1="'+xb+'" y1="'+ya+'" x2="'+xb+'" y2="'+yb+'" stroke="'+(up?ORA:BLU)+'" stroke-width="4"/>'; used.add(up?'up':'down'); }
+  }
+  xs.forEach(x=>{ s+='<text x="'+pxc(x)+'" y="'+(TT+TH+16)+'" text-anchor="middle" font-size="11" fill="#999"'+HALO+'>'+fmt(x)+'</text>'; });
+  yt.forEach(y=>{ s+='<text x="'+(mL-10)+'" y="'+(pyc(y)+4)+'" text-anchor="end" font-size="11" fill="#999"'+HALO+'>'+fmt(y)+'</text>'; });
+  const cx=pxc(xVal), cy=pyc(C.f(xVal));
+  s+='<circle cx="'+cx.toFixed(2)+'" cy="'+cy.toFixed(2)+'" r="7" fill="'+ORA+'" stroke="#fff" stroke-width="2"/>'; used.add('pt');
+  s+=lab(mL+PW+12,TT+TH-26,'x','#999')+lab(mL+4,0,'y','#999');
+  s+=scene();
+  // increments as bars
+  const bt=BY+BH+26, bb=360, mx=Math.max(...ds.map(Math.abs));
+  const anyN=ds.some(v=>v<-1e-9), anyP=ds.some(v=>v>1e-9);
+  const base=anyN&&anyP?(bt+12+bb)/2:anyN?bt+14:bb-4, sc=mx<1e-9?0:(anyN&&anyP?(bb-bt-16)/2:(bb-bt-22))/mx;
+  s+='<text x="'+BX+'" y="'+(bt-4)+'" font-size="12" fill="#666">1 区切りごとの増加量</text>';
+  s+='<line x1="'+BX+'" y1="'+base+'" x2="'+(BX+BW)+'" y2="'+base+'" stroke="#bbb"/>';
+  for(let k=1;k<=R;k++){
+    const v=ds[k-1], bx=BX+8+(k-1)*30, len=Math.max(2.5,Math.abs(v)*sc);
+    if(Math.abs(v)<1e-9){ s+='<rect x="'+bx+'" y="'+(base-1.5)+'" width="20" height="3" fill="#777"/>'; used.add('zero'); continue; }
+    s+='<rect x="'+bx+'" y="'+(v>0?base-len:base).toFixed(1)+'" width="20" height="'+len.toFixed(1)+'" fill="'+(v>0?ORA:BLU)+'" opacity="0.8"/>';
+  }
+  document.getElementById('graph').innerHTML=s;
+  updateLegend(used); updateCalc(R); buildTable(R);
+}
+
+const LEG={ curve:'<i style="background:'+PUR+'"></i><span>グラフ</span>',
+  prev:'<i style="background:repeating-linear-gradient(90deg,#999 0 4px,transparent 4px 7px)"></i><span>1 区切り前の高さ</span>',
+  up:'<b style="background:'+ORA+'"></b><span>増加（増加量が正）</span>', down:'<b style="background:'+BLU+'"></b><span>減少（増加量が負）</span>',
+  zero:'<b style="background:#777;height:3px"></b><span>増加量 0</span>', pt:'<b style="background:'+ORA+';border-radius:50%"></b><span>いまの点</span>' };
+let legKey='';
+function updateLegend(used){
+  const keys=Object.keys(LEG).filter(k=>used.has(k)), key=keys.join('|');
+  if(key===legKey) return; legKey=key;
+  document.getElementById('legend').innerHTML=keys.map(k=>'<span>'+LEG[k]+'</span>').join('');
+}
+
+function updateCalc(R){
+  const y=C.f(xVal), L=[];
+  if(C.k){ L.push('('+C.k+') '+P(C.ph)); L.push('モデルの例 '+T(C.fx)); }
+  else L.push('関数 '+T(C.fx)+(C.rng?'　'+NW('（'+T('x \\geqq 0')+' の範囲）'):''));
+  L.push(T('x='+fmt(xVal)+(C.xu?'\\ '+C.xu:''))+'　'+T('y '+yRead(y)+(C.yu||'')));
+  if(R<NS) L.push(P('$x$ を最後まで増やすと、増加量の並びから変わり方を判定します。'));
+  else{
+    const [a,b]=judge();
+    L.push(C.k ? '判定　(1) '+CIR[a]+' '+CH1[a]+(a===0?'　(2) '+CIR[b]+' '+CH2[b]:'')
+               : '判定　'+CH2[b]+'（(2) の '+CIR[b]+' の形）'+(b===1?'　(3) の答えになる':''));
+  }
+  document.getElementById('live-calc').innerHTML=L.map(t=>'<div>'+t+'</div>').join('');
+}
+
+function buildTable(R){
+  const yu=C.yu?NW('（'+T(C.yu.replace(/^\\[ ,]/,''))+'）'):'';
+  let r1='<tr><th class="rowhead">'+T('x')+(C.xu?NW('（'+T(C.xu)+'）'):'')+'</th>', r2r='<tr><th class="rowhead">'+T('y')+yu+'</th>', r3='<tr><th class="rowhead">増加量</th>';
+  let rounded=false;
+  for(let k=0;k<=NS;k++){
+    const on=k<=R, cls=k===R?' class="mark"':'', yr=r2(ys[k]);
+    if(Math.abs(yr-ys[k])>1e-9) rounded=true;
+    r1+='<td'+cls+'>'+T(fmt(xs[k]))+'</td>';
+    r2r+='<td'+cls+'>'+(on?T(val(ys[k])):'')+'</td>';
+    const dr=k>0?r2(yr-r2(ys[k-1])):0, rr=k>0&&(Math.abs(yr-ys[k])>1e-9||Math.abs(r2(ys[k-1])-ys[k-1])>1e-9); r3+='<td'+cls+'>'+(on&&k>0?T(rr?dr.toFixed(2):fmt(dr)):(k===0?'—':''))+'</td>';
+  }
+  document.getElementById('step-table').innerHTML=r1+'</tr>'+r2r+'</tr>'+r3+'</tr>';
+  document.getElementById('note-box').innerHTML=P(C.why)+(rounded?'<br>表の '+T('y')+' は小数第 3 位を四捨五入した値で、増加量はその差です。':'');
+}
+
+function setX(v){
+  const nv=Math.max(C.x0,Math.min(C.x1,v));
+  xVal=+(Math.round(nv/fine)*fine).toFixed(6);
+  const sl=document.getElementById('x-slider'); sl.value=xVal;
+  document.getElementById('x-value').innerHTML=T(fmt(xVal)+(C.xu?'\\ '+C.xu:''));
+  document.getElementById('reset-x').disabled=xVal<=C.x0;
+}
+
+function applyMode(){
+  stopAnim();
+  C=CASES[ci];
+  CASES.forEach((c,i)=>{ document.getElementById('case'+i).className='tab'+(i===ci?' active':''); });
+  xs=[]; ys=[]; ds=[];
+  for(let k=0;k<=NS;k++){ xs.push(+(C.x0+h()*k).toFixed(6)); ys.push(C.f(xs[k])); if(k) ds.push(ys[k]-ys[k-1]); }
+  fine=h()/20;
+  const sl=document.getElementById('x-slider');
+  sl.min=C.x0; sl.max=C.x1; sl.step=fine;
+  setX(C.x0);
+  draw();
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function sweep(){
+  stopAnim();
+  if(xVal>=C.x1-1e-9) setX(C.x0);
+  const from=xVal, dur=4800*(C.x1-from)/(C.x1-C.x0);
+  let t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    setX(from+(C.x1-from)*pr);
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const sl=document.getElementById('x-slider');
+  sl.addEventListener('input',()=>{ const v=parseFloat(sl.value); stopAnim(); setX(v); draw(); });
+  CASES.forEach((c,i)=>{ document.getElementById('case'+i).addEventListener('click',()=>{ ci=i; applyMode(); }); });
+  document.getElementById('anim-x').addEventListener('click',sweep);
+  document.getElementById('reset-x').addEventListener('click',()=>{ stopAnim(); setX(C.x0); draw(); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, tp=null, lastTouch=0;
+  function toX(cx){
+    const rect=svg.getBoundingClientRect();
+    return C.x0+((cx-rect.left)/rect.width*W-mL)/PW*(C.x1-C.x0);
+  }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
+    if(sx>mL-12 && sx<mL+PW+12 && sy>TT-12 && sy<TT+TH+12){ stopAnim(); dragging=true; setX(toX(cx)); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ setX(toX(cx)); draw(); } } function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } }); window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false}); wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init(); else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);} });
+</script>
+</body>
+</html>

@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>海に浮かぶ神社が見える時間帯</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+  /* the scene below the graph is not draggable, so let the page scroll over it */
+  .svg-container.still { touch-action: auto; }
+  .drag-zone { /* the unit circle's disc: the only part that blocks page scrolling */ position: absolute; border-radius: 50%; touch-action: none; display: none; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 5.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > i.dash { width: 21px; height: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--c-red) 0 8px, transparent 8px 13px); }
+  .ok { color: var(--c-green); font-weight: 700; }
+  .ng { color: var(--c-red); font-weight: 700; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>海に浮かぶ神社が見える時間帯</h1>
+  <p class="subtitle">潮の満ち引きを表す関数 <span id="f-sub"></span> を使い、海面が <span id="f-25a"></span> 以上になる翌日の時間帯を不等式とグラフで推測しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>3 月 22 日のデータから、海面の高さ <span id="f-h"></span>（m）を経過時間 <span id="f-t"></span>（時間）の関数として次のように定めました。<span id="f-t2"></span> は 3 月 22 日午前 0 時から数えた時間です。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>このモデルが翌日も使えると考えると、3 月 23 日は <span id="f-range"></span> にあたります。海に浮かんで見える条件は、海面の高さが <span id="f-25b"></span> 以上であることです。</p>
+  <div class="formula-box" id="f-cond"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">グラフで読む</button>
+    <button class="tab" id="tab2">単位円で読む</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label><span id="lbl-t"></span></label>
+    <input type="range" id="t-slider" min="24" max="48" step="0.01" value="24">
+    <span class="slider-val" id="t-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="play">3月23日を再生</button>
+    <button class="btn" id="jump">次の境目へ</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 316" xmlns="http://www.w3.org/2000/svg"></svg><div class="drag-zone" id="drag-zone"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="svg-container still" id="scene-wrap">
+    <svg id="scene" viewBox="0 0 600 170" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="scene-legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// keep a formula together with the brackets and punctuation around it
+function NW(s){return '<span style="white-space:nowrap">'+s+'</span>';}
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+
+const R=1.84, BETA=1.93, OM=0.51, AL=-3.98, LV=2.5;
+const K=(LV-BETA)/R, TH0=Math.asin(K);
+function f(t){ return R*Math.sin(OM*t+AL)+BETA; }
+const DATA=[[0,2.94],[2,1.44],[4,0.16],[4.47,0.09],[6,0.85],[8,2.49],[10,3.62],[10.68,3.76],[12,3.22],
+  [14,1.72],[16,0.44],[16.88,0.21],[18,0.64],[20,2.28],[22,3.41],[23,3.63],[24,3.33]];
+// intervals of 24 <= t <= 48 where f(t) >= 2.5, and the crossing times inside
+const INTS=[], BNDS=[];
+for(let n=0;n<5;n++){
+  const a=(TH0+2*Math.PI*n-AL)/OM, b=(Math.PI-TH0+2*Math.PI*n-AL)/OM;
+  const lo=Math.max(a,24), hi=Math.min(b,48);
+  if(lo<hi){ INTS.push([lo,hi]); if(a>24) BNDS.push(a); if(b<48) BNDS.push(b); }
+}
+BNDS.sort((x,y)=>x-y);
+
+let mode=1, tVal=24, snapped=false, playId=null, jumpId=null;
+const W=600,H=316,mL=44,mR=30,PW=W-mL-mR,TT=34,TH=232,YMAX=4.2;
+function px(t){ return mL+t/48*PW; }
+function py(h){ return TT+TH-h/YMAX*TH; }
+const CX=300,CY=135,RC=95,NX0=48,NX1=548,TMIN=7.8,TMAX=21.0,NY=280;
+function nx(th){ return NX0+(th-TMIN)/(TMAX-TMIN)*(NX1-NX0); }
+const AXL='font-size:14px;color:#999;display:inline-block;';
+const HALO='text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;';
+function fo(x,y,w,h,inner,style){
+  return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="'+(style||AXL)+'">'+inner+'</div></foreignObject>';
+}
+function txt(x,y,s,o){ o=o||{};
+  return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+(o.a||'middle')+'" font-size="'+(o.fs||11)+'" fill="'+(o.c||'#999')+'"'+(o.b?' font-weight="700"':'')+' stroke="#fff" stroke-width="3" paint-order="stroke">'+s+'</text>';
+}
+function thetaOf(t){ return OM*t+AL; }
+function tStr(){ return snapped ? '\\fallingdotseq '+apx(tVal) : '='+tVal.toFixed(2); }
+function clock(){
+  const mins=(tVal-24)*60, m=Math.round(mins), exact=!snapped&&Math.abs(mins-m)<1e-6;
+  return Math.floor(m/60)+' 時 '+(m%60)+' 分'+(exact?'':'ごろ');
+}
+
+function setT(v,exact){
+  v=Math.max(24,Math.min(48,v));
+  tVal = exact ? v : Math.round(v*100)/100;
+  snapped = !!exact && BNDS.some(b=>Math.abs(b-v)<1e-12);
+  document.getElementById('t-slider').value=tVal;
+  document.getElementById('t-value').innerHTML=T(tStr());
+}
+function stopAll(){
+  if(playId){ cancelAnimationFrame(playId); playId=null; }
+  if(jumpId){ cancelAnimationFrame(jumpId); jumpId=null; }
+}
+function syncButtons(){
+  const pb=document.getElementById('play');
+  pb.textContent = playId ? 'とめる' : (tVal>=48-1e-9 ? 'はじめから再生' : (tVal<=24+1e-9 ? '3月23日を再生' : '続きを再生'));
+  document.getElementById('jump').textContent = BNDS.some(b=>b>tVal+1e-9) ? '次の境目へ' : '最初の境目へ';
+}
+// play the day at a steady pace; stop for a moment at each crossing of the 2.5 m line
+function play(){
+  if(playId){ stopAll(); draw(); return; }
+  stopAll();
+  if(tVal>=48-1e-9) setT(24);
+  let tc=tVal, last=null, hold=0;
+  const RATE=24/7200, HOLD=600;
+  function frame(ts){
+    if(last===null) last=ts;
+    const dt=ts-last; last=ts;
+    if(ts>=hold){
+      const nt=tc+dt*RATE, b=BNDS.find(x=>x>tc+1e-9&&x<=nt);
+      if(b!==undefined){ tc=b; setT(b,true); hold=ts+HOLD; }
+      else { tc=Math.min(nt,48); setT(tc); }
+    }
+    playId = tc<48 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  playId=requestAnimationFrame(frame);
+  syncButtons();
+}
+function jump(){
+  stopAll();
+  const to=BNDS.find(b=>b>tVal+1e-9) ?? BNDS[0], from=tVal;
+  const dur=Math.min(2600,Math.max(800,160*Math.abs(to-from)));
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1), e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    if(pr<1) setT(from+(to-from)*e); else setT(to,true);
+    jumpId = pr<1 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  jumpId=requestAnimationFrame(frame);
+}
+
+// try spots around P and keep the first one clear of the curve, the guide line and the tick rows
+function pLabelPos(X,Y){
+  const pts=BNDS.map(b=>[px(b),py(LV)]);
+  for(let t=Math.max(0,tVal-5);t<=Math.min(48,tVal+5);t+=0.05) pts.push([px(t),py(f(t))]);
+  for(const r of [26,34,44,56,68]) for(let k=0;k<16;k++){
+    const a=-Math.PI/2+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/8;
+    const x=X+r*Math.cos(a)-11, y=Y+r*Math.sin(a)-12;
+    if(x<mL+2||x+22>W-2||y<TT-4||y+24>py(0)-4) continue;
+    if(pts.some(([a,b])=>a>x-3&&a<x+25&&b>y-3&&b<y+27)) continue;
+    if(X>x-3&&X<x+25&&y+24>Y) continue;
+    return {x,y};
+  }
+  return {x:X+8,y:Y-30};
+}
+function drawGraph(){
+  let s='<rect x="'+px(24)+'" y="'+TT+'" width="'+(px(48)-px(24))+'" height="'+TH+'" fill="#f4f7ff"/>';
+  for(let t=0;t<=48;t+=6) s+='<line x1="'+px(t)+'" y1="'+TT+'" x2="'+px(t)+'" y2="'+(TT+TH)+'" stroke="'+(t===24?'#c9d6f2':'#eee')+'"/>';
+  for(let h=1;h<=4;h++) s+='<line x1="'+mL+'" y1="'+py(h)+'" x2="'+(mL+PW)+'" y2="'+py(h)+'" stroke="#eee"/>';
+  s+=txt(px(12),22,'3月22日のデータ',{fs:12,c:'#888'})+txt(px(36),22,'3月23日の推測',{fs:12,c:'#2a6df4'});
+  INTS.forEach(([a,b])=>{
+    let d='';
+    for(let i=0;i<=60;i++){ const t=a+(b-a)*i/60; d+=(i?'L':'M')+px(t).toFixed(2)+' '+py(f(t)).toFixed(2)+' '; }
+    s+='<path d="'+d+'" fill="none" stroke="var(--c-green)" stroke-width="11" stroke-opacity=".3" stroke-linecap="round"/>';
+    s+='<rect x="'+px(a).toFixed(2)+'" y="'+(py(0)-3)+'" width="'+(px(b)-px(a)).toFixed(2)+'" height="6" fill="var(--c-green)"/>';
+  });
+  s+='<line x1="'+mL+'" y1="'+py(0)+'" x2="'+(mL+PW)+'" y2="'+py(0)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+mL+'" y1="'+TT+'" x2="'+mL+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+mL+'" y1="'+py(LV)+'" x2="'+(mL+PW)+'" y2="'+py(LV)+'" stroke="var(--c-red)" stroke-width="2" stroke-dasharray="8 5"/>';
+  let d='';
+  for(let i=0;i<=480;i++){ const t=48*i/480; d+=(i?'L':'M')+px(t).toFixed(2)+' '+py(f(t)).toFixed(2)+' '; }
+  s+='<path d="'+d+'" fill="none" stroke="var(--c-blue)" stroke-width="2.5"/>';
+  DATA.forEach(([t,h])=>{ s+='<circle cx="'+px(t).toFixed(2)+'" cy="'+py(h).toFixed(2)+'" r="3.5" fill="#888"/>'; });
+  const X=px(tVal), Y=py(f(tVal));
+  s+='<line x1="'+X.toFixed(2)+'" y1="'+Y.toFixed(2)+'" x2="'+X.toFixed(2)+'" y2="'+py(0)+'" stroke="var(--c-orange)" stroke-width="1.5" stroke-dasharray="4 4"/>';
+  BNDS.forEach(b=>{ s+='<circle cx="'+px(b).toFixed(2)+'" cy="'+py(LV).toFixed(2)+'" r="4.5" fill="var(--c-green)"/>'; });
+  s+= snapped ? '<circle cx="'+X.toFixed(2)+'" cy="'+Y.toFixed(2)+'" r="9" fill="none" stroke="var(--c-orange)" stroke-width="3"/>'
+              : '<circle cx="'+X.toFixed(2)+'" cy="'+Y.toFixed(2)+'" r="6" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+  for(let t=0;t<=48;t+=6) s+=txt(px(t),284,String(t));
+  for(let h=1;h<=4;h++) s+=txt(mL-7,py(h)+4,String(h),{a:'end'});
+  s+=txt(mL-7,py(LV)+4,'2.5',{a:'end',c:'var(--c-red)',b:1});
+  BNDS.forEach(b=>{ s+=txt(px(b),302,b.toFixed(2),{c:'var(--c-green)',b:1}); });
+  s+=fo(mL+PW+4,py(0)-28,24,24,T('t'))+fo(mL+5,TT-30,24,24,T('h'));
+  const L=pLabelPos(X,Y);
+  s+=fo(L.x,L.y,22,24,T('\\mathrm{P}'),'font-size:14px;color:var(--c-orange);display:inline-block;font-weight:700;'+HALO);
+  return s;
+}
+function drawCircle(){
+  const th=thetaOf(tVal), ph=((th%(2*Math.PI))+2*Math.PI)%(2*Math.PI);
+  const qx=CX+RC*Math.cos(ph), qy=CY-RC*Math.sin(ph);
+  let s='<line x1="'+(CX-RC-4)+'" y1="'+CY+'" x2="'+(CX+RC+4)+'" y2="'+CY+'" stroke="#bbb"/>'+
+        '<line x1="'+CX+'" y1="'+(CY-RC-4)+'" x2="'+CX+'" y2="'+(CY+RC+4)+'" stroke="#bbb"/>'+
+        '<circle cx="'+CX+'" cy="'+CY+'" r="'+RC+'" fill="none" stroke="#999" stroke-width="1.5"/>';
+  const a0=TH0, a1=Math.PI-TH0;
+  s+='<path d="M'+(CX+RC*Math.cos(a0)).toFixed(2)+' '+(CY-RC*Math.sin(a0)).toFixed(2)+' A'+RC+' '+RC+' 0 0 0 '+(CX+RC*Math.cos(a1)).toFixed(2)+' '+(CY-RC*Math.sin(a1)).toFixed(2)+'" fill="none" stroke="var(--c-green)" stroke-width="7"/>';
+  s+='<line x1="'+(CX-RC)+'" y1="'+(CY-RC*K).toFixed(2)+'" x2="'+(CX+RC)+'" y2="'+(CY-RC*K).toFixed(2)+'" stroke="var(--c-red)" stroke-width="2" stroke-dasharray="8 5"/>';
+  const ar=22, big=ph>Math.PI?1:0;
+  if(ph>0.02) s+='<path d="M'+(CX+ar)+' '+CY+' A'+ar+' '+ar+' 0 '+big+' 0 '+(CX+ar*Math.cos(ph)).toFixed(2)+' '+(CY-ar*Math.sin(ph)).toFixed(2)+'" fill="none" stroke="var(--c-orange)" stroke-width="1.5"/>';
+  s+='<line x1="'+CX+'" y1="'+CY+'" x2="'+qx.toFixed(2)+'" y2="'+qy.toFixed(2)+'" stroke="var(--c-orange)" stroke-width="2"/>';
+  s+='<line x1="'+qx.toFixed(2)+'" y1="'+qy.toFixed(2)+'" x2="'+qx.toFixed(2)+'" y2="'+CY+'" stroke="var(--c-orange)" stroke-width="1.5" stroke-dasharray="4 4"/>';
+  s+= snapped ? '<circle cx="'+qx.toFixed(2)+'" cy="'+qy.toFixed(2)+'" r="9" fill="none" stroke="var(--c-orange)" stroke-width="3"/>'
+              : '<circle cx="'+qx.toFixed(2)+'" cy="'+qy.toFixed(2)+'" r="6" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+  const lr=RC+20;
+  s+=fo(CX+lr*Math.cos(ph)-11,CY-lr*Math.sin(ph)-12,22,24,T('\\mathrm{Q}'),'font-size:14px;color:var(--c-orange);display:block;width:22px;text-align:center;font-weight:700;'+HALO);
+  // number line of theta for 24 <= t <= 48
+  const e0=thetaOf(24), e1=thetaOf(48);
+  s+='<line x1="'+nx(TMIN)+'" y1="'+NY+'" x2="'+nx(TMAX)+'" y2="'+NY+'" stroke="#ccc" stroke-width="1.5"/>';
+  s+='<line x1="'+nx(e0)+'" y1="'+NY+'" x2="'+nx(e1)+'" y2="'+NY+'" stroke="#999" stroke-width="3"/>';
+  INTS.forEach(([a,b])=>{ s+='<line x1="'+nx(thetaOf(a)).toFixed(2)+'" y1="'+NY+'" x2="'+nx(thetaOf(b)).toFixed(2)+'" y2="'+NY+'" stroke="var(--c-green)" stroke-width="7"/>'; });
+  [4,6].forEach(m=>{ const X=nx(m*Math.PI);
+    s+='<line x1="'+X.toFixed(2)+'" y1="'+(NY-6)+'" x2="'+X.toFixed(2)+'" y2="'+(NY+6)+'" stroke="#999" stroke-width="1.5"/>';
+    s+=fo(X-14,NY+6,28,22,T(m+'\\pi'),'font-size:12px;color:#999;display:inline-block;'); });
+  const ends=[e0].concat(BNDS.map(thetaOf),[e1]);
+  ends.forEach((v,i)=>{ const crossing=i>0&&i<ends.length-1;
+    if(crossing) s+='<circle cx="'+nx(v).toFixed(2)+'" cy="'+NY+'" r="4.5" fill="var(--c-green)"/>';
+    s+=txt(nx(v),i%2===0?NY-12:NY+20,crossing?v.toFixed(2):String(+v.toFixed(2)),{c:crossing?'var(--c-green)':'#888',b:crossing?1:0}); });
+  const tx=nx(th);
+  s+= snapped ? '<circle cx="'+tx.toFixed(2)+'" cy="'+NY+'" r="9" fill="none" stroke="var(--c-orange)" stroke-width="3"/>'
+              : '<circle cx="'+tx.toFixed(2)+'" cy="'+NY+'" r="6" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+  s+=fo(NX1+6,NY-12,26,24,T('\\theta'));
+  return s;
+}
+function drawScene(){
+  const h=f(tVal), sy=v=>150-28*v, lv=sy(h), ph=tVal*2.4;
+  let s='<rect x="0" y="150" width="600" height="20" fill="#e8dcc4"/>';
+  const red='#c8553d';
+  s+='<rect x="128" y="40" width="9" height="110" fill="'+red+'"/><rect x="213" y="40" width="9" height="110" fill="'+red+'"/>'+
+     '<path d="M108 34 Q175 42 242 34 L240 44 Q175 50 110 44 Z" fill="'+red+'"/><rect x="118" y="58" width="114" height="7" fill="'+red+'"/>';
+  for(let x=360;x<=540;x+=36) s+='<rect x="'+x+'" y="'+sy(2.6)+'" width="6" height="'+(150-sy(2.6))+'" fill="#a0522d"/>';
+  s+='<rect x="350" y="'+(sy(2.6)-6)+'" width="206" height="8" fill="#8b5a2b"/><rect x="372" y="'+(sy(2.6)-38)+'" width="162" height="32" fill="#fff" stroke="'+red+'" stroke-width="3"/>'+
+     '<path d="M350 '+(sy(2.6)-38)+' L453 18 L556 '+(sy(2.6)-38)+' Z" fill="#7a7a7a"/>';
+  let d='M60 170 L60 '+lv.toFixed(2);
+  for(let x=60;x<=600;x+=10) d+=' L'+x+' '+(lv+2.5*Math.sin(x/18+ph)).toFixed(2);
+  s+='<path d="'+d+' L600 170 Z" fill="rgba(42,109,244,.28)" stroke="var(--c-blue)" stroke-width="1.5"/>';
+  s+='<line x1="60" y1="'+sy(LV)+'" x2="600" y2="'+sy(LV)+'" stroke="var(--c-red)" stroke-width="2" stroke-dasharray="8 5"/>';
+  s+='<line x1="40" y1="'+sy(0)+'" x2="40" y2="'+sy(4.2)+'" stroke="#999" stroke-width="1.5"/>';
+  for(let v=0;v<=4;v++){ s+='<line x1="36" y1="'+sy(v)+'" x2="44" y2="'+sy(v)+'" stroke="#999"/>'+txt(32,sy(v)+4,String(v),{a:'end'}); }
+  s+='<line x1="36" y1="'+sy(LV)+'" x2="44" y2="'+sy(LV)+'" stroke="var(--c-red)" stroke-width="2"/>'+txt(32,sy(LV)+4,'2.5',{a:'end',c:'var(--c-red)',b:1})+txt(36,14,'(m)',{a:'middle'});
+  return s;
+}
+
+let legKey='', calcKey='';
+function draw(){
+  document.getElementById('graph').innerHTML = mode===1 ? drawGraph() : drawCircle();
+  document.getElementById('scene').innerHTML = drawScene();
+  const lk=mode+'|'+snapped;
+  if(lk!==legKey){ legKey=lk;
+    const P = snapped ? '<b class="dot" style="background:transparent;border:3px solid var(--c-orange);width:14px;height:14px"></b>' : '<b class="dot" style="background:var(--c-orange)"></b>';
+    document.getElementById('legend').innerHTML = mode===1 ?
+      '<span><b class="dot" style="background:#888"></b><span>3 月 22 日の測定値</span></span>'+
+      '<span><i style="background:var(--c-blue)"></i><span>'+T('h=f(t)')+'</span></span>'+
+      '<span><i class="dash"></i><span>'+T('h=2.5')+'</span></span>'+
+      '<span><i style="background:var(--c-green);height:6px"></i><span>海に浮かんで見える時間帯</span></span>'+
+      '<span><b class="dot" style="background:var(--c-green)"></b><span>境目'+NW('（'+T('f(t)=2.5')+'）')+'</span></span>'+
+      '<span>'+P+'<span>'+T('\\mathrm{P}(t,\\ f(t))')+'</span></span>'
+    : '<span><i style="background:#999;height:2px"></i><span>単位円</span></span>'+
+      '<span><i class="dash"></i><span>高さ '+T('k')+' の線</span></span>'+
+      '<span><i style="background:var(--c-green);height:6px"></i><span>'+T('\\sin\\theta \\geqq k')+' となる弧と '+T('\\theta')+' の範囲</span></span>'+
+      '<span><b class="dot" style="background:var(--c-green)"></b><span>境目'+NW('（'+T('\\sin\\theta=k')+'）')+'</span></span>'+
+      '<span><i style="background:#999;height:3px"></i><span>3 月 23 日の '+T('\\theta')+' の範囲</span></span>'+
+      '<span>'+P+'<span>'+T('\\mathrm{Q}')+' と数直線上の '+T('\\theta')+'</span></span>';
+  }
+  const ck=mode+'|'+tVal+'|'+snapped;
+  if(ck!==calcKey){ calcKey=ck; updateCalc(); }
+  syncButtons();
+}
+function updateCalc(){
+  const h=f(tVal), on = snapped || h>=LV;
+  let out='<div>'+T('t'+tStr())+'（3 月 23 日 '+clock()+'）</div>';
+  if(mode===1){
+    out+='<div>'+T('h=f(t)'+(snapped?'=2.5':'\\fallingdotseq '+apx(h)))+'</div>';
+    out+='<div>'+(snapped?T('f(t)=2.5')+' <span class="ok">ちょうど境目。ここも見える時間帯にふくまれる</span>'
+         : on?T('f(t) \\geqq 2.5')+' なので <span class="ok">海に浮かんで見える</span>'
+             :T('f(t) < 2.5')+' なので <span class="ng">浮かんでは見えない</span>')+'</div>';
+  }else{
+    const th=thetaOf(tVal), sn=Math.sin(th);
+    out+='<div>'+T('\\theta=0.51t-3.98'+(snapped?'\\fallingdotseq '+apx(th):'='+String(+th.toFixed(4))))+'</div>';
+    out+='<div>'+T(snapped?'\\sin\\theta=k':'\\sin\\theta \\fallingdotseq '+apx(sn))+'</div>';
+    out+='<div>'+(snapped?'<span class="ok">ちょうど境目。'+T('f(t)=2.5')+' で、見える時間帯にふくまれる</span>'
+         : on?T('\\sin\\theta \\geqq k')+' なので '+NW(T('f(t) \\geqq 2.5')+'、')+'<span class="ok">海に浮かんで見える</span>'
+             :T('\\sin\\theta < k')+' なので '+NW(T('f(t) < 2.5')+'、')+'<span class="ng">浮かんでは見えない</span>')+'</div>';
+  }
+  document.getElementById('live-calc').innerHTML=out;
+  if(!document.getElementById('scene-legend').innerHTML)
+    document.getElementById('scene-legend').innerHTML='<span><b style="background:rgba(42,109,244,.28);border:1px solid var(--c-blue)"></b><span>いまの海面</span></span>'+
+      '<span><i class="dash"></i><span>高さ '+T('2.5\\,\\mathrm{m}')+'</span></span>';
+}
+
+function applyMode(){
+  stopAll();
+  document.getElementById('tab1').classList.toggle('active',mode===1);
+  document.getElementById('tab2').classList.toggle('active',mode===2);
+  document.getElementById('mode-desc').innerHTML = mode===1 ?
+    '横の位置が経過時間 '+NW(T('t')+'、')+'縦の位置が海面の高さ '+T('h')+' です。曲線 '+T('h=f(t)')+' が赤い破線 '+T('h=2.5')+' 以上にある部分が、海に浮かんで見える時間帯です。下の絵の海面も '+T('t')+' に合わせて上下します。' :
+    '角 '+T('\\theta=0.51t-3.98')+' を単位円の上の点 '+T('\\mathrm{Q}')+' で表します。'+T('\\mathrm{Q}')+' の高さ '+T('\\sin\\theta')+' が赤い破線の高さ '+NW(T('k=\\dfrac{0.57}{1.84}\\fallingdotseq 0.3098'))+' 以上になるのは、'+T('\\mathrm{Q}')+' が緑の弧の上にあるときです。下の数直線は '+T('\\theta')+' の値で、灰色が 3 月 23 日の範囲です。';
+  document.getElementById('drag-hint').innerHTML = mode===1 ?
+    'グラフを横にドラッグするかタップすると、'+T('t')+' が '+T('24')+' から '+T('48')+' の範囲で動きます。' :
+    '単位円のまわりをドラッグすると '+T('\\mathrm{Q}')+' が回り、'+T('t')+' も '+T('24')+' から '+T('48')+' の範囲で動きます。';
+  document.getElementById('drag-zone').style.display = mode===2 ? 'block' : 'none';
+  legKey=null; calcKey=null; draw();
+}
+
+function setupControls(){
+  const sl=document.getElementById('t-slider');
+  sl.addEventListener('input',()=>{ const v=parseFloat(sl.value); stopAll(); setT(v); draw(); });
+  document.getElementById('play').addEventListener('click',play);
+  document.getElementById('jump').addEventListener('click',jump);
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0, dragTh=0, tp=null; const zs=document.getElementById('drag-zone').style, RZ=RC+40;
+  zs.left=((CX-RZ)/W*100)+'%'; zs.top=((CY-RZ)/H*100)+'%'; zs.width=(2*RZ/W*100)+'%'; zs.height=(2*RZ/H*100)+'%';
+  function pt(cx,cy){ const r=svg.getBoundingClientRect(); return {x:(cx-r.left)/r.width*W, y:(cy-r.top)/r.height*H}; }
+  function apply(p){
+    if(mode===1) setT((p.x-mL)/PW*48);
+    else{
+      // follow the finger continuously (even past the ends) so the angle never jumps a turn
+      const ang=Math.atan2(CY-p.y,p.x-CX), n=Math.round((dragTh-ang)/(2*Math.PI));
+      dragTh=ang+2*Math.PI*n; setT((dragTh-AL)/OM);
+    }
+    draw();
+  }
+  function startDrag(cx,cy){
+    const p=pt(cx,cy), ok = mode===1 ? (p.x>mL-12&&p.x<mL+PW+12&&p.y>TT-12&&p.y<TT+TH+12)
+                                 : (Math.hypot(p.x-CX,p.y-CY)<RZ&&Math.hypot(p.x-CX,p.y-CY)>8);
+    if(!ok) return; stopAll(); dragging=true; dragTh=thetaOf(tVal); apply(p);
+  }
+  function moveDrag(cx,cy){ if(dragging) apply(pt(cx,cy)); } function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } }); window.addEventListener('mouseup',endDrag);
+  // graph tab: the first 6px of movement decide between a sideways drag and a vertical page scroll
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); tp=null; if(e.touches.length!==1) return; const t=e.touches[0]; if(mode===2) startDrag(t.clientX,t.clientY); else tp={x:t.clientX,y:t.clientY,dir:''}; },{passive:true});
+  wrap.addEventListener('touchmove',e=>{ const t=e.touches[0], dx=t.clientX-(tp?tp.x:0), dy=t.clientY-(tp?tp.y:0);
+    if(tp&&!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 3 月 23 日を経過時間の範囲で表す',
+      formula:'\\text{3 月 22 日 0 時から数えるので、3 月 23 日は }24 \\leqq t \\leqq 48' },
+    { label:'Step 2: 見える条件を不等式にする',
+      formula:'f(t) \\geqq 2.5 \\quad\\text{つまり}\\quad 1.84\\sin(0.51t-3.98)+1.93 \\geqq 2.5' },
+    { label:'Step 3: サインについて解き、右辺の値に名前を付ける',
+      formula:'\\begin{aligned}&1.84\\sin(0.51t-3.98) \\geqq 0.57 \\quad\\text{より}\\quad \\sin(0.51t-3.98) \\geqq k \\\\ &k=\\dfrac{0.57}{1.84} \\fallingdotseq 0.3098\\end{aligned}' },
+    { label:'Step 4: 角をひとまとめにして、その範囲を求める',
+      formula:'\\theta=0.51t-3.98 \\text{ とおくと、}24 \\leqq t \\leqq 48 \\text{ より } 8.26 \\leqq \\theta \\leqq 20.5' },
+    { label:'Step 5: 三角比の表で、基準になる鋭角を探す',
+      formula:'\\begin{aligned}&\\sin 18^\\circ \\fallingdotseq 0.3090,\\quad \\sin 19^\\circ \\fallingdotseq 0.3256 \\text{ より、} \\sin\\theta_0=k \\text{ となる鋭角 } \\theta_0 \\text{ は約 } 18^\\circ \\\\ &\\text{比例配分すると } \\theta_0 \\fallingdotseq \\left(18+\\dfrac{0.3098-0.3090}{0.3256-0.3090}\\right)^\\circ \\fallingdotseq 18.05^\\circ \\\\ &\\text{弧度法に直すと } \\theta_0 \\fallingdotseq 18.05 \\cdot \\dfrac{\\pi}{180} \\fallingdotseq 0.315 \\\\ &\\text{情報機器で詳しく求めると } \\theta_0 \\fallingdotseq 0.31496,\\qquad \\pi-\\theta_0 \\fallingdotseq 2.8266\\end{aligned}' },
+    { label:'Step 6: 単位円で、サインが基準以上になる角の範囲を書く',
+      formula:'\\sin\\theta \\geqq k \\iff \\theta_0+2n\\pi \\leqq \\theta \\leqq \\pi-\\theta_0+2n\\pi \\quad (n \\text{ は整数})' },
+    { label:'Step 7: 3 月 23 日の角の範囲と重なる部分を選ぶ'+NW('（'+T('\\theta_0 \\fallingdotseq 0.31496'))+' を使い、端は小数第 5 位を四捨五入）',
+      formula:'\\begin{aligned}&n=1:\\ 8.26 \\leqq \\theta \\leqq 9.1098 \\\\ &n=2:\\ 12.8813 \\leqq \\theta \\leqq 15.3930 \\\\ &n=3:\\ 19.1645 \\leqq \\theta \\leqq 20.5\\end{aligned}' },
+    { label:'Step 8: 経過時間に戻す（端の値は小数第 3 位を四捨五入）',
+      formula:'\\begin{aligned}&t=\\dfrac{\\theta+3.98}{0.51} \\text{ より} \\\\[4pt] &24 \\leqq t \\leqq 25.67,\\quad 33.06 \\leqq t \\leqq 37.99,\\quad 45.38 \\leqq t \\leqq 48\\end{aligned}' },
+    { label:'Step 9: 24 を引いて 3 月 23 日 0 時からの時間にし、時刻に直す（「グラフで読む」の緑の部分）',
+      formula:'\\begin{aligned}25.67-24&=1.67 \\text{ 時間} \\fallingdotseq 1 \\text{ 時間 } 40 \\text{ 分} \\\\ 33.06-24&=9.06 \\text{ 時間} \\fallingdotseq 9 \\text{ 時間 } 4 \\text{ 分} \\\\ 37.99-24&=13.99 \\text{ 時間} \\fallingdotseq 13 \\text{ 時間 } 59 \\text{ 分} \\\\ 45.38-24&=21.38 \\text{ 時間} \\fallingdotseq 21 \\text{ 時間 } 23 \\text{ 分} \\\\[4pt] \\text{境目の時刻は}&\\text{ 1 時 40 分ごろ、9 時 4 分ごろ、} \\\\ &\\text{ 13 時 59 分ごろ、21 時 23 分ごろ}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nxb=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nxb.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nxb.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function init(){
+  const spans={'f-sub':'f(t)','f-h':'h','f-t':'t','f-t2':'t','lbl-t':'t','f-range':'24 \\leqq t \\leqq 48',
+    'f-25a':'2.5\\,\\mathrm{m}','f-25b':'2.5\\,\\mathrm{m}'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('h=f(t)=1.84\\sin(0.51t-3.98)+1.93',document.getElementById('f-rule'),true);
+  tex('f(t) \\geqq 2.5',document.getElementById('f-cond'),true);
+  document.getElementById('f-problem').innerHTML='海面の高さが '+T('2.5\\,\\mathrm{m}')+' 以上であれば、嚴島神社が海に浮かんで見えるという。<br>これまでに求めた関数 '+T('f(t)')+' やそのグラフを利用して、<br>3 月 23 日における「海に浮かぶ嚴島神社」が見える時間帯を推測せよ。';
+  tex('\\begin{gathered}\\text{3 月 23 日に海に浮かんで見えるのは、およそ次の時間帯} \\\\ \\text{0 時から 1 時 40 分ごろまで} \\\\ \\text{9 時 4 分ごろから 13 時 59 分ごろまで} \\\\ \\text{21 時 23 分ごろから 24 時まで}\\end{gathered}',document.getElementById('result-box'),true);
+  document.getElementById('note-box').innerHTML='関数 '+T('f(t)')+' は 3 月 22 日のデータだけから作ったモデルで、短い期間にだけ近似的に成り立つと考えられます。翌日の時刻は推測なので、実際に海辺へ出かけるときは、官公庁や自治体が公表している潮位表で確かめましょう。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  setT(24);
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

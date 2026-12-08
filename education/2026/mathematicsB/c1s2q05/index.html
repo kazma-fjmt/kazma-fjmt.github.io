@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>直線を増やして数える交点の総数</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents; keep hit-testing on the wrapper */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #ccc; width: 14px; height: 14px; }
+  .legend > span > b.pt { width: 8px; height: 8px; border-radius: 50%; }
+  .legend > span > b.badge { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid var(--c-orange); color: var(--c-orange); font-size: 11px; line-height: 14px; text-align: center; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>直線を増やして数える交点の総数</h1>
+  <p class="subtitle">直線を 1 本ずつ引き足して、交点がいくつ増えるかから漸化式を作り、<span id="f-sub-n"></span> 本の直線の交点の総数を求めましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>平面上の <span id="f-n1"></span> 本の直線について、どの 2 本も平行でなく、どの 3 本も同じ点で交わらないとします。直線を 1 本増やしたときに何がいくつ増えるかを調べると、隣り合う項の関係、つまり漸化式が作れます。</p>
+  <p>たとえば、これらの直線で平面がいくつの部分に分けられるかを考えます。その個数を <span id="f-cn"></span> とすると、<span id="f-n2"></span> 本目の直線はそれまでの <span id="f-n3"></span> 本と <span id="f-n4"></span> 個の点で交わって <span id="f-n5"></span> 個の部分に区切られ、その 1 つ 1 つが平面の部分を 2 つに分けます。</p>
+  <div class="formula-box" id="f-ex"></div>
+  <p>数列 <span id="f-an"></span> の階差数列を <span id="f-bn"></span> とすると、次の式で一般項が求められます。</p>
+  <div class="formula-box" id="f-diff"></div>
+  <p><span id="f-cseq"></span> の階差数列は <span id="f-cdiff"></span> なので、</p>
+  <div class="formula-box" id="f-ex2"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">交点を数える</button>
+    <button class="tab" id="tab2">平面の部分を数える</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>直線の本数 <span id="lbl-n"></span></label>
+    <input type="range" id="n-slider" min="1" max="7" step="1" value="4">
+    <span class="slider-val" id="n-value">4</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-next">次の直線を引く</button>
+    <button class="btn" id="anim-all">1 本目から引き直す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 420" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="count-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=420,FX0=10,FY0=10,FX1=590,FY1=410,NMAX=7;
+// endpoints on the frame; no two parallel, no three through one point, every crossing inside the frame
+const LINES=[[369.8,10,436.6,410],[590,277.4,10,260.1],[492,10,10,374.5],[100.2,10,466.7,410],
+             [32.1,10,590,307.4],[399.6,10,225.5,410],[590,109.3,10,294.6]];
+const SPEED=300, HOLD=380, ENDHOLD=450;
+let mode=1, m=4, u=1, animId=null, seq=false;
+
+function A(k){ return {x:LINES[k][0],y:LINES[k][1]}; }
+function B(k){ return {x:LINES[k][2],y:LINES[k][3]}; }
+function side(k,p){ const a=A(k),b=B(k); return (b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x); }
+function paramOn(k,p){ const a=A(k),b=B(k),dx=b.x-a.x,dy=b.y-a.y; return ((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy); }
+function cross(i,j){
+  const a=A(i),b=B(i),c=A(j),d=B(j);
+  const r={x:b.x-a.x,y:b.y-a.y}, s={x:d.x-c.x,y:d.y-c.y}, den=r.x*s.y-r.y*s.x;
+  const t=((c.x-a.x)*s.y-(c.y-a.y)*s.x)/den;
+  return {x:a.x+r.x*t,y:a.y+r.y*t};
+}
+function lenOf(k){ const a=A(k),b=B(k); return Math.hypot(b.x-a.x,b.y-a.y); }
+// crossing parameters of line k with lines 0..k-1, in order along line k
+function newParams(k){ const ts=[]; for(let j=0;j<k;j++) ts.push(paramOn(k,cross(k,j))); return ts.sort((a,b)=>a-b); }
+function aOf(n){ return n*(n-1)/2; }
+function cOf(n){ return (n*n+n+2)/2; }
+
+// split a convex polygon by line k: [negative side, positive side]
+function splitPoly(poly,k){
+  const neg=[],pos=[], n=poly.length;
+  for(let i=0;i<n;i++){
+    const p=poly[i], q=poly[(i+1)%n], sp=side(k,p), sq=side(k,q);
+    if(sp<=0) neg.push(p); if(sp>=0) pos.push(p);
+    if((sp<0&&sq>0)||(sp>0&&sq<0)){ const t=sp/(sp-sq); const r={x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t}; neg.push(r); pos.push(r); }
+  }
+  return [neg,pos];
+}
+function cen(poly){ let x=0,y=0; poly.forEach(p=>{x+=p.x;y+=p.y;}); return {x:x/poly.length,y:y/poly.length}; }
+function crosses(poly,k){ let lo=0,hi=0; poly.forEach(p=>{ const s=side(k,p); if(s<-1e-6) lo++; if(s>1e-6) hi++; }); return lo>0&&hi>0; }
+// regions cut by lines 0..cnt-1; par = parity of the lines whose positive side holds the region (neighbours always differ)
+function regions(cnt){
+  let R=[{poly:[{x:FX0,y:FY0},{x:FX1,y:FY0},{x:FX1,y:FY1},{x:FX0,y:FY1}],par:0}];
+  for(let k=0;k<cnt;k++){
+    const out=[];
+    R.forEach(r=>{ if(!crosses(r.poly,k)){ out.push(side(k,cen(r.poly))>0?{poly:r.poly,par:r.par^1}:r); return; }
+      const [ng,ps]=splitPoly(r.poly,k); out.push({poly:ng,par:r.par},{poly:ps,par:r.par^1}); });
+    R=out;
+  }
+  return R;
+}
+function polyPath(P){ return 'M '+P.map(p=>p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' L ')+' Z'; }
+
+function init(){
+  const spans={'f-sub-n':'n','f-n1':'n','f-cn':'c_n','f-n2':'(n+1)','f-n3':'n','f-n4':'n','f-n5':'(n+1)',
+               'f-an':'\\{p_n\\}','f-bn':'\\{q_n\\}','lbl-n':'n',
+               'f-cseq':'\\{c_n\\}','f-cdiff':'c_{n+1}-c_n=n+1'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('c_1=2, \\qquad c_{n+1}=c_n+(n+1)', document.getElementById('f-ex'), true);
+  tex('n \\geqq 2 \\text{ のとき} \\quad p_n=p_1+\\sum_{k=1}^{n-1}q_k', document.getElementById('f-diff'), true);
+  tex('\\begin{gathered}n \\geqq 2 \\text{ のとき} \\quad c_n=2+\\sum_{k=1}^{n-1}(k+1)=\\dfrac{1}{2}(n^2+n+2)\\\\[4pt]\\text{この式は } n=1 \\text{ のときも成り立つ}\\end{gathered}', document.getElementById('f-ex2'), true);
+  tex('\\begin{gathered}\\text{平面上に } n \\text{ 本の直線があって、どの 2 本も平行でなく、}\\\\'+
+      '\\text{どの 3 本も同一の点で交わらない。このとき、}\\\\'+
+      '\\text{これらの直線の交点の総数 } a_n \\text{ を求めよ。}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('a_n=\\dfrac{1}{2}n(n-1)', document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 直線が 1 本のときを調べる',
+      formula:'\\text{直線 1 本だけでは交点はできないから} \\quad a_1=0' },
+    { label:'Step 2: 直線を 1 本増やすと交点はいくつ増えるかを調べる',
+      formula:'(n+1)\\text{ 本目の直線は、} n \\text{ 本の直線と } n \\text{ 個の点で交わる}' },
+    { label:'Step 3: 増えた交点がどれも新しい点であることを確かめる',
+      formula:'\\begin{aligned}&\\text{どの 2 本も平行でないから、それまでのどの直線とも交わる}\\\\&\\text{どの 3 本も同一の点で交わらないから、前の交点と重ならない}\\end{aligned}' },
+    { label:'Step 4: 漸化式をつくる',
+      formula:'a_{n+1}=a_n+n' },
+    { label:'Step 5: 数列 '+T('\\{a_n\\}')+' の階差数列 '+T('\\{b_n\\}')+' を求める',
+      formula:'b_n=a_{n+1}-a_n=n' },
+    { label:'Step 6: '+T('n \\geqq 2')+' のときの一般項を求める',
+      formula:'\\begin{aligned}a_n&=a_1+\\sum_{k=1}^{n-1}b_k=0+\\sum_{k=1}^{n-1}k\\\\&=\\dfrac{1}{2}(n-1)n\\end{aligned}' },
+    { label:'Step 7: '+T('n=1')+' のときも成り立つか確かめる',
+      formula:'\\dfrac{1}{2}\\times(1-1)\\times 1=0 \\text{ で } a_1=0 \\text{ と一致するから、} n=1 \\text{ でも成り立つ}' },
+    { label:'Step 8: 下の図の「交点を数える」で、直線を 4 本にして確かめる',
+      formula:'n=4 \\text{ のとき } \\dfrac{1}{2}\\times 4\\times 3=6 \\quad (\\text{4 本の直線の交点は 6 個})' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function chordMid(poly,k){
+  const pts=[], n=poly.length;
+  for(let i=0;i<n;i++){ const p=poly[i], q=poly[(i+1)%n], sp=side(k,p), sq=side(k,q);
+    if((sp<0&&sq>0)||(sp>0&&sq<0)){ const t=sp/(sp-sq); pts.push({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t}); } }
+  return pts.length===2 ? (paramOn(k,pts[0])+paramOn(k,pts[1]))/2 : null;
+}
+
+let lastCalc='';
+function draw(){
+  const k=m-1, ts=newParams(k), P=[0].concat(ts,[1]), EPS=1e-9;
+  const passed=ts.filter(t=>t<=u+EPS).length;
+  let done=0; for(let q=0;q+1<P.length;q++) if(P[q+1]<=u+EPS) done++;
+  const a=A(k), b=B(k), tip={x:a.x+(b.x-a.x)*u, y:a.y+(b.y-a.y)*u};
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke"';
+  let s='';
+  if(mode===2){
+    regions(k).forEach(r=>{
+      const tm=crosses(r.poly,k)?chordMid(r.poly,k):null;
+      let cut=false;
+      if(tm!==null){ for(let q=0;q+1<P.length;q++) if(tm>P[q]&&tm<P[q+1]&&P[q+1]<=u+EPS) cut=true; }
+      if(cut){ const [ng,ps]=splitPoly(r.poly,k);
+        s+='<path d="'+polyPath(ng)+'" fill="'+(r.par?'#fde3c4':'#dce7fd')+'"/>';
+        s+='<path d="'+polyPath(ps)+'" fill="'+(r.par?'#dce7fd':'#fde3c4')+'"/>';
+      } else { const p=(u>=1&&side(k,cen(r.poly))>0)?r.par^1:r.par;
+        s+='<path d="'+polyPath(r.poly)+'" fill="'+(p?'#fde3c4':'#dce7fd')+'"/>'; }
+    });
+  }
+  s+='<rect x="'+FX0+'" y="'+FY0+'" width="'+(FX1-FX0)+'" height="'+(FY1-FY0)+'" fill="none" stroke="#e3e3e3"/>';
+  for(let j=0;j<k;j++){ const p=A(j),q=B(j);
+    s+='<line x1="'+p.x+'" y1="'+p.y+'" x2="'+q.x+'" y2="'+q.y+'" stroke="#8d97aa" stroke-width="2"/>'; }
+  if(u>0) s+='<line x1="'+a.x+'" y1="'+a.y+'" x2="'+tip.x.toFixed(2)+'" y2="'+tip.y.toFixed(2)+'" stroke="var(--c-orange)" stroke-width="3.5" stroke-linecap="round"/>';
+  const newPts=[]; for(let j=0;j<k;j++){ const p=cross(k,j); newPts.push({p:p,t:paramOn(k,p)}); }
+  newPts.sort((x,y)=>x.t-y.t);
+  if(mode===1){
+    for(let i=0;i<k;i++) for(let j=i+1;j<k;j++){ const p=cross(i,j);
+      s+='<circle cx="'+p.x.toFixed(2)+'" cy="'+p.y.toFixed(2)+'" r="5.5" fill="var(--c-blue)" stroke="#fff" stroke-width="2"/>'; }
+    newPts.forEach((o,i)=>{ if(o.t>u+EPS) return; const cx=o.p.x.toFixed(2), cy=o.p.y.toFixed(2);
+      s+='<circle cx="'+cx+'" cy="'+cy+'" r="9" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.5">'+
+         '<animate attributeName="r" values="9;16;9" dur="1.8s" repeatCount="indefinite"/>'+
+         '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+      s+='<circle cx="'+cx+'" cy="'+cy+'" r="9" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+      s+='<text x="'+cx+'" y="'+(o.p.y+4).toFixed(2)+'" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">'+(i+1)+'</text>';
+    });
+  } else {
+    for(let i=0;i<k;i++) for(let j=i+1;j<k;j++){ const p=cross(i,j);
+      s+='<circle cx="'+p.x.toFixed(2)+'" cy="'+p.y.toFixed(2)+'" r="3.5" fill="#6b7489"/>'; }
+    newPts.forEach(o=>{ if(o.t<=u+EPS) s+='<circle cx="'+o.p.x.toFixed(2)+'" cy="'+o.p.y.toFixed(2)+'" r="4" fill="var(--c-orange)"/>'; });
+    for(let q=0;q+1<P.length;q++){ if(P[q+1]>u+EPS) continue;
+      const tm=(P[q]+P[q+1])/2, cx=(a.x+(b.x-a.x)*tm).toFixed(2), cy=(a.y+(b.y-a.y)*tm);
+      s+='<circle cx="'+cx+'" cy="'+cy.toFixed(2)+'" r="9.5" fill="#fff" stroke="var(--c-orange)" stroke-width="2"/>';
+      s+='<text x="'+cx+'" y="'+(cy+4).toFixed(2)+'" text-anchor="middle" font-size="11" font-weight="700" fill="var(--c-orange)">'+(q+1)+'</text>';
+    }
+  }
+  if(u<1) s+='<circle cx="'+tip.x.toFixed(2)+'" cy="'+tip.y.toFixed(2)+'" r="6" fill="var(--c-orange)" stroke="#fff" stroke-width="2"/>';
+  document.getElementById('graph').innerHTML=s;
+
+  document.getElementById('anim-next').disabled=(m>=NMAX && !animId);
+  const key=mode+'|'+m+'|'+passed+'|'+done+'|'+(u>=1?1:0);
+  if(key===lastCalc) return;
+  lastCalc=key;
+  buildLegend(k,passed,done);
+  buildCalc(passed,done);
+  buildTable();
+}
+
+function buildLegend(k,passed,done){
+  let L='';
+  if(k>0) L+='<span><i style="background:#8d97aa"></i><span>それまでに引いた直線</span></span>';
+  L+='<span><i style="background:var(--c-orange)"></i><span>'+T(String(m))+' 本目の直線'+(u<1?'（引いている途中）':'')+'</span></span>';
+  if(mode===1){
+    if(k>=2) L+='<span><b class="dot" style="background:var(--c-blue)"></b><span>それまでの交点</span></span>';
+    if(passed>0) L+='<span><b class="dot" style="background:var(--c-orange)"></b><span>'+T(String(m))+' 本目で増えた交点（番号つき）</span></span>';
+  } else {
+    if(k===0&&done===0) L+='<span><b style="background:#dce7fd"></b><span>平面全体（まだ分かれていない）</span></span>';
+    else L+='<span><b style="background:#dce7fd"></b><b style="background:#fde3c4"></b><span>'+(u>=1?'分けられた平面の部分（隣どうしは色ちがい）':'平面の部分（引き終えると隣どうしが色ちがいになる）')+'</span></span>';
+    if(k>=2) L+='<span><b class="pt" style="background:#6b7489"></b><span>それまでの交点</span></span>';
+    if(passed>0) L+='<span><b class="pt" style="background:var(--c-orange)"></b><span>'+T(String(m))+' 本目で増えた交点</span></span>';
+    if(done>0) L+='<span><b class="badge">1</b><span>'+(k===0?'1 本目の直線（交点がないので、全体で 1 つの部分）':T(String(m))+' 本目の直線が交点で区切られた部分')+'</span></span>';
+  }
+  document.getElementById('legend').innerHTML=L;
+}
+
+function buildCalc(passed,done){
+  const n=m, el=document.getElementById('live-calc'); let h='';
+  if(mode===1){
+    if(n===1){
+      h='<div>直線が 1 本だけのときは交点がありません。</div><div>'+T('a_1=0')+'</div>';
+    } else if(u<1){
+      h='<div>'+T(String(n))+' 本目を引いています。新しい交点 '+T(String(n-1))+' 個のうち、'+T(String(passed))+' 個を通りました。</div>'+
+        '<div>交点はいま '+T(String(aOf(n-1)+passed))+' 個</div>';
+    } else {
+      h='<div>'+T(String(n))+' 本目の直線は、それまでの '+T(String(n-1))+' 本と '+T(String(n-1))+' 個の点で交わります。</div>'+
+        '<div>'+T('a_{'+n+'}=a_{'+(n-1)+'}+'+(n-1))+'</div>'+
+        '<div>'+T('a_{'+(n-1)+'}='+aOf(n-1))+' なので '+T('a_{'+n+'}='+aOf(n))+'</div>'+
+        '<div style="color:var(--c-purple)">'+T('\\dfrac{1}{2}n(n-1)')+' に '+T('n='+n)+' を代入しても '+T(String(aOf(n)))+'</div>';
+    }
+  } else {
+    if(u<1 && n===1){
+      h='<div>1 本目を引いています。引き終えると、平面が 2 つの部分に分かれます。</div>'+
+        '<div>平面の部分はいま '+T('1')+' 個</div>';
+    } else if(u<1){
+      h='<div>'+T(String(n))+' 本目を引いています。区切られた '+T(String(n))+' 個の部分のうち、'+T(String(done))+' 個を引き終えました。</div>'+
+        '<div>平面の部分はいま '+T(String((n===1?1:cOf(n-1))+done))+' 個</div>';
+    } else if(n===1){
+      h='<div>直線が 1 本のとき、平面は 2 つの部分に分けられます。</div><div>'+T('c_1=2')+'</div>';
+    } else {
+      h='<div>'+T(String(n))+' 本目の直線は '+T(String(n-1))+' 個の交点で '+T(String(n))+' 個の部分に区切られ、平面の部分が '+T(String(n))+' 個増えます。</div>'+
+        '<div>'+T('c_{'+n+'}=c_{'+(n-1)+'}+'+n)+'</div>'+
+        '<div>'+T('c_{'+(n-1)+'}='+cOf(n-1))+' なので '+T('c_{'+n+'}='+cOf(n))+'</div>'+
+        '<div style="color:var(--c-purple)">'+T('\\dfrac{1}{2}(n^2+n+2)')+' に '+T('n='+n)+' を代入しても '+T(String(cOf(n)))+'</div>';
+    }
+  }
+  el.innerHTML=h;
+}
+
+function buildTable(){
+  const f=mode===1?aOf:cOf, sym=mode===1?'a_n':'c_n';
+  let r1='<tr><th class="rowhead">'+T('n')+'</th>', r2='<tr><th class="rowhead">'+(mode===1?'交点の個数 ':'部分の個数 ')+T(sym)+'</th>',
+      r3='<tr><th class="rowhead">前より増えた数</th>';
+  for(let n=1;n<=NMAX;n++){ const c=n===m?' class="mark"':'';
+    r1+='<td'+c+'>'+T(String(n))+'</td>'; r2+='<td'+c+'>'+T(String(f(n)))+'</td>';
+    r3+='<td'+c+'>'+(n===1?'—':T(String(f(n)-f(n-1))))+'</td>'; }
+  document.getElementById('count-table').innerHTML=r1+'</tr>'+r2+'</tr>'+r3+'</tr>';
+}
+
+function setM(v){
+  m=Math.max(1,Math.min(NMAX,Math.round(v)));
+  document.getElementById('n-slider').value=m;
+  document.getElementById('n-value').textContent=m;
+}
+
+function applyMode(){
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  if(mode===1){
+    document.getElementById('mode-desc').innerHTML=
+      'スライダーで直線の本数を変えるか「次の直線を引く」をタップすると、いちばん新しい直線（オレンジ）が引かれ、それまでの直線と交わる点に順に番号がつきます。'+
+      '番号の最後の数が、その直線で増えた交点の個数です。';
+    document.getElementById('note-box').innerHTML=
+      'どの 2 本も平行でないので、新しい直線はそれまでのどの直線とも 1 点で交わります。どの 3 本も同一の点で交わらないので、その点は前の交点と重なりません。'+
+      'だから '+T('n')+' 本目の直線を引くと、交点はちょうど '+T('n-1')+' 個増えます。新しい直線がそれまでのどれかと平行だったり、前の交点を通ったりすると、増える交点はこれより少なくなります。';
+  } else {
+    document.getElementById('mode-desc').innerHTML=
+      '新しい直線（オレンジ）は、それまでの直線との交点で区切られます。区切られた 1 つの部分を引き終えるたびに番号がつき、その部分が通っていた平面の部分が 2 つに分かれて色が塗り分けられます。1 本を引き終えると新しい直線の片側の色をそろえて入れかえるので、隣どうしの部分はいつも色ちがいになります。';
+    document.getElementById('note-box').innerHTML=
+      T('n')+' 本目の直線の上には新しい交点が '+T('n-1')+' 個あり、直線は '+T('n')+' 個の部分に区切られます。'+
+      T('n')+' 本目の直線を引くと、交点は '+T('n-1')+' 個、平面の部分は '+T('n')+' 個増えるので、2 つの漸化式は増える数が 1 だけちがいます。';
+  }
+  lastCalc='';
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } seq=false; }
+
+function startLine(){
+  const k=m-1, ts=newParams(k), P=[0].concat(ts,[1]), len=lenOf(k), segs=[];
+  segs.push({u0:0,u1:0,d:220});   // let the starting count stay readable
+  for(let q=0;q+1<P.length;q++){
+    segs.push({u0:P[q],u1:P[q+1],d:(P[q+1]-P[q])*len/SPEED*1000});
+    if(q+2<P.length) segs.push({u0:P[q+1],u1:P[q+1],d:HOLD});
+  }
+  if(seq && m<NMAX) segs.push({u0:1,u1:1,d:ENDHOLD});
+  const t0=performance.now();
+  u=0; draw();
+  function frame(){
+    let e=performance.now()-t0, v=1, fin=true;
+    for(const g of segs){ if(e<g.d){ v=g.u0+(g.u1-g.u0)*e/g.d; fin=false; break; } e-=g.d; }
+    u=fin?1:v;
+    if(fin){
+      if(seq && m<NMAX){ setM(m+1); startLine(); return; }
+      animId=null; seq=false; draw(); return;
+    }
+    draw();
+    animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ns=document.getElementById('n-slider');
+  ns.addEventListener('input',()=>{ const v=parseFloat(ns.value); stopAnim(); setM(v); u=1; draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ stopAnim(); u=1; mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ stopAnim(); u=1; mode=2; applyMode(); });
+  document.getElementById('anim-next').addEventListener('click',()=>{
+    if(animId){ stopAnim(); u=1; }
+    if(m<NMAX){ setM(m+1); startLine(); } else draw();
+  });
+  document.getElementById('anim-all').addEventListener('click',()=>{ stopAnim(); seq=true; setM(1); startLine(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

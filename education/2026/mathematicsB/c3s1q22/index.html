@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>回復を含む感染症の推移のグラフ</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .nw { white-space: nowrap; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ring { border-radius: 50%; background: #fff; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, var(--c-orange) 0 5px, transparent 5px 9px); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>回復を含む感染症の推移のグラフ</h1>
+  <p class="subtitle">回復を含めた漸化式で 1 週ずつ人数を計算してグラフに表し、発症者が最初の人数より少なくなる週を見つけましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>人口 10000 人の都市で、第 <span class="nw"><span id="f-n"></span> 週</span>の感染可能者を <span class="nw"><span id="f-S"></span> 人、</span>発症者を <span class="nw"><span id="f-I"></span> 人、</span>回復者を <span class="nw"><span id="f-R"></span> 人とします。</span>はじめは次の人数です。</p>
+  <div class="formula-box" id="f-init"></div>
+  <p>発症者 1 人あたり 1 人と濃厚接触するので、接触する人は <span class="nw"><span id="f-In"></span> 人です。</span>そのうち感染可能者の割合は <span class="nw"><span id="f-ratio"></span> なので、</span>第 <span class="nw"><span id="f-n2"></span> 週</span>に感染して次の週から発症者になる人は</p>
+  <div class="formula-box" id="f-alpha"></div>
+  <p>です。感染した人は次の週から 2 週間は発症者で、3 週間後に回復者になります。はじめの発症者 <span class="nw"><span id="f-I1"></span> 人</span>は第 3 週に回復者になります。これを式にしたのが、回復者を含めた漸化式です。</p>
+  <div class="formula-box" id="f-rec"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">3 つの人数の推移</button>
+    <button class="tab" id="tab2">発症者を拡大</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>週 <span id="lbl-n"></span> =</label>
+    <input type="range" id="n-slider" min="1" max="22" step="1" value="1">
+    <span class="slider-val" id="n-value">1</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-main">週を進めて描く</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 362" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグするかタップしても週 <span class="nw"><span id="f-n3"></span> が</span>変わります。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <p id="table-desc"></p>
+  <div class="table-wrap"><table class="compare-table" id="week-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NB(h){ return '<span class="nw">'+h+'</span>'; }
+
+const W=600,H=362,mL=56,mR=40,PW=W-mL-mR,TT=26,TH=300;
+const NW=22, XMIN=0.4, XMAX=22.6, POP=10000, STEP=320;
+const S=[0,9900], I=[0,100], R=[0,0], A=[0];
+let mode=1, nVal=1, animId=null, tLast=0, YMAX=10000;
+
+function computeAll(){
+  for(let n=1;n<=NW;n++){
+    A[n]=S[n]*I[n]/POP;
+    if(n===NW) break;
+    const out = n===1 ? 0 : (n===2 ? I[1] : A[n-2]);
+    S[n+1]=S[n]-A[n];
+    R[n+1]=R[n]+out;
+    I[n+1]=I[n]+A[n]-out;
+  }
+}
+function outFrom(k){ return k===1 ? 0 : (k===2 ? I[1] : A[k-2]); }
+function FIRST(){ for(let n=2;n<=NW;n++){ if(I[n]<I[1]) return n; } return 0; }
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+// Approximate value shown after \\fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// values that end within 4 decimal places are shown exactly, the rest approximately
+function exact4(v){ return Math.abs(v*1e4-Math.round(v*1e4))<1e-4; }
+function fx(v){ return exact4(v) ? '= '+fmt(Math.round(v*1e4)/1e4) : '\\fallingdotseq '+apx(v); }
+function r1(v){ return v.toFixed(1); }
+
+function px(x){ return mL+(x-XMIN)/(XMAX-XMIN)*PW; }
+function py(y){ return TT+TH-y/YMAX*TH; }
+
+function init(){
+  computeAll();
+  const spans={'f-n':'n','f-n2':'n','f-n3':'n','lbl-n':'n','f-S':'S_n','f-I':'I_n','f-R':'R_n','f-In':'I_n',
+               'f-ratio':'\\dfrac{S_n}{10000}','f-I1':'I_1=100'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('S_1=9900, \\qquad I_1=100, \\qquad R_1=0, \\qquad S_n+I_n+R_n=10000', document.getElementById('f-init'), true);
+  tex('I_n \\times \\dfrac{S_n}{10000}=\\dfrac{S_n I_n}{10000} \\ \\text{(人)}', document.getElementById('f-alpha'), true);
+  tex('\\begin{aligned}'+
+      '&S_{n+1}=S_n-\\dfrac{S_n I_n}{10000} \\quad (n \\geqq 1)\\\\[10pt]'+
+      '&I_2=I_1+\\dfrac{S_1 I_1}{10000}, \\qquad I_3=I_2+\\dfrac{S_2 I_2}{10000}-I_1\\\\[10pt]'+
+      '&I_{n+1}=I_n+\\dfrac{S_n I_n}{10000}-\\dfrac{S_{n-2}I_{n-2}}{10000} \\quad (n \\geqq 3)\\\\[10pt]'+
+      '&R_2=0, \\qquad R_3=I_1, \\qquad R_{n+1}=R_n+\\dfrac{S_{n-2}I_{n-2}}{10000} \\quad (n \\geqq 3)'+
+      '\\end{aligned}', document.getElementById('f-rec'), true);
+  tex('\\begin{gathered}\\text{回復者を含めた漸化式と情報機器などを利用して、}\\\\'+
+      '\\text{感染可能者 } S_n \\text{、発症者 } I_n \\text{、回復者 } R_n \\text{ の人数の}\\\\'+
+      '\\text{週ごとの推移の様子をグラフに表せ。}\\\\'+
+      '\\text{また、初めて } I_n<I_1 \\text{ となるのは第何週か。}\\end{gathered}',
+      document.getElementById('f-problem'), true);
+  const f=FIRST();
+  let pk=1; for(let n=2;n<=NW;n++){ if(I[n]>I[pk]) pk=n; }
+  tex('\\begin{gathered}\\text{グラフ：感染可能者 } S_n \\text{ は減り続け、回復者 } R_n \\text{ は第 3 週から増え続ける}\\\\'+
+      '\\text{発症者 } I_n \\text{ は第 } '+pk+' \\text{ 週を頂点とする山を 1 つ作る}\\\\[10pt]'+
+      'I_{'+(f-1)+'} '+fx(I[f-1])+', \\qquad I_{'+f+'} '+fx(I[f])+'\\\\[6pt]'+
+      'I_2,\\ I_3,\\ \\ldots,\\ I_{'+(f-1)+'} \\text{ はすべて } I_1 \\text{ より大きく、} I_{'+f+'}<I_1\\\\[6pt]'+
+      '\\text{よって、初めて } I_n<I_1 \\text{ となるのは第 } '+f+' \\text{ 週}\\end{gathered}',
+      document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const f=FIRST();
+  let pk=1; for(let n=2;n<=NW;n++){ if(I[n]>I[pk]) pk=n; }
+  const steps=[
+    { label:'Step 1: 第 1 週の人数を確かめる',
+      formula:'S_1=9900, \\qquad I_1=100, \\qquad R_1=0' },
+    { label:'Step 2: 第 2 週を求める（まだ回復者はいない）',
+      formula:'\\begin{aligned}&\\dfrac{S_1 I_1}{10000}=\\dfrac{9900 \\times 100}{10000}=99 \\quad\\text{より}\\\\ &S_2=9900-99=9801, \\quad I_2=100+99=199, \\quad R_2=0\\end{aligned}' },
+    { label:'Step 3: 第 3 週を求める（はじめの発症者 100 人が回復者になる）',
+      formula:'\\begin{aligned}&\\dfrac{S_2 I_2}{10000}=\\dfrac{9801 \\times 199}{10000}=195.0399 \\quad\\text{より}\\\\ &S_3=9801-195.0399=9605.9601\\\\ &I_3=199+195.0399-100=294.0399\\\\ &R_3=0+100=100\\end{aligned}' },
+    { label:'Step 4: 第 4 週からは同じ式をくり返し使う（情報機器で計算する）',
+      formula:'\\begin{aligned}&S_{n+1}=S_n-\\dfrac{S_n I_n}{10000}, \\qquad R_{n+1}=R_n+\\dfrac{S_{n-2}I_{n-2}}{10000}\\\\ &I_{n+1}=I_n+\\dfrac{S_n I_n}{10000}-\\dfrac{S_{n-2}I_{n-2}}{10000}\\end{aligned}' },
+    { label:'Step 5: 求めた点を週ごとに打って線で結ぶ（下の図で週を進める）',
+      formula:'(1,\\ S_1),\\ (2,\\ S_2),\\ \\ldots,\\ (22,\\ S_{22}) \\quad\\text{のように、}\\ I_n,\\ R_n \\text{ も同じように描く}' },
+    { label:'Step 6: 発症者は山を 1 つ作る',
+      formula:'I_{'+(pk-1)+'} '+fx(I[pk-1])+', \\quad I_{'+pk+'} '+fx(I[pk])+', \\quad I_{'+(pk+1)+'} '+fx(I[pk+1])+' \\quad\\text{第 } '+pk+' \\text{ 週が最大}' },
+    { label:'Step 7: 山を過ぎた後の発症者の人数を、最初の 100 人とくらべる',
+      formula:'I_{'+(f-2)+'} '+fx(I[f-2])+', \\quad I_{'+(f-1)+'} '+fx(I[f-1])+', \\quad I_{'+f+'} '+fx(I[f])+'' },
+    { label:'Step 8: 初めて 100 より少なくなる週を答える',
+      formula:'I_{'+(f-1)+'}>100, \\quad I_{'+f+'}<100 \\quad\\text{だから、初めて } I_n<I_1 \\text{ となるのは第 } '+f+' \\text{ 週}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+// polyline through (k, arr[k]), cut exactly at the top edge of the frame
+function lineD(arr,n){
+  let d='', pen=false;
+  const P=(x,y)=>px(x).toFixed(2)+' '+py(y).toFixed(2)+' ';
+  for(let k=1;k<=n;k++){
+    const y=arr[k];
+    if(k>1){
+      const y0=arr[k-1];
+      if((y0>YMAX)!==(y>YMAX)){
+        const xc=k-1+(YMAX-y0)/(y-y0);
+        d+=(pen?'L ':'M ')+P(xc,YMAX); pen=!(y>YMAX);
+      }
+    }
+    if(y<=YMAX){ d+=(pen?'L ':'M ')+P(k,y); pen=true; } else pen=false;
+  }
+  return d.trim();
+}
+function series(arr,n,color,ring){
+  let s='';
+  const d=lineD(arr,n);
+  if(d) s+='<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linejoin="round" clip-path="url(#plotclip)"/>';
+  for(let k=1;k<=n;k++){
+    if(arr[k]>YMAX) continue;
+    const c='cx="'+px(k).toFixed(2)+'" cy="'+py(arr[k]).toFixed(2)+'" ';
+    if(ring) s+='<circle '+c+'r="'+(k===n?7:5)+'" fill="none" stroke="'+color+'" stroke-width="2"/>';
+    else s+='<circle '+c+'r="'+(k===n?5:3.2)+'" fill="'+color+'"/>';
+  }
+  return s;
+}
+
+function draw(){
+  const n=nVal, f=FIRST();
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  let s='<defs><clipPath id="plotclip"><rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'"/></clipPath>'+
+    '<clipPath id="pulseclip"><rect x="0" y="0" width="'+W+'" height="'+(TT+TH+7)+'"/></clipPath></defs>';
+  s+='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  const ystep = mode===1 ? 1000 : 100;
+  for(let v=ystep; v<=YMAX; v+=ystep) s+='<line x1="'+mL+'" y1="'+py(v)+'" x2="'+(mL+PW)+'" y2="'+py(v)+'" stroke="#eee"/>';
+  for(let k=1;k<=NW;k++) s+='<line x1="'+px(k)+'" y1="'+(TT+TH)+'" x2="'+px(k)+'" y2="'+(TT+TH+5)+'" stroke="#bbb"/>';
+  s+='<line x1="'+mL+'" y1="'+py(0)+'" x2="'+(mL+PW)+'" y2="'+py(0)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+mL+'" y1="'+TT+'" x2="'+mL+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  const lg=[];
+  if(mode===2){
+    s+='<line x1="'+mL+'" y1="'+py(I[1])+'" x2="'+(mL+PW)+'" y2="'+py(I[1])+'" stroke="var(--c-orange)" stroke-width="2" stroke-dasharray="7 5"/>';
+    lg.push('<span><i class="dash"></i><span>'+T('I_1=100')+' の高さ</span></span>');
+  }
+  s+='<line x1="'+px(n)+'" y1="'+TT+'" x2="'+px(n)+'" y2="'+(TT+TH)+'" stroke="var(--c-purple)" stroke-width="2" opacity="0.55"/>';
+  lg.push('<span><i style="background:var(--c-purple);opacity:.55"></i><span>いまの週 '+T('n='+n)+'</span></span>');
+  if(mode===1){
+    s+=series(R,n,'var(--c-green)',true);
+    s+=series(S,n,'var(--c-blue)',false);
+    s+=series(I,n,'var(--c-red)',false);
+    lg.unshift('<span><i style="background:var(--c-blue)"></i><span>感染可能者 '+T('S_n')+'</span></span>',
+               '<span><i style="background:var(--c-red)"></i><span>発症者 '+T('I_n')+'</span></span>',
+               '<span><b class="ring" style="border:2px solid var(--c-green)"></b><span>回復者 '+T('R_n')+'（白抜きの点）</span></span>');
+  }else{
+    let below=false;
+    s+='<path d="'+lineD(I,n)+'" fill="none" stroke="var(--c-red)" stroke-width="2.5" stroke-linejoin="round" clip-path="url(#plotclip)"/>';
+    for(let k=1;k<=n;k++){
+      if(I[k]>YMAX) continue;
+      const c='cx="'+px(k).toFixed(2)+'" cy="'+py(I[k]).toFixed(2)+'" ', rr=k===n?6:4;
+      if(k>1 && I[k]<I[1]){ below=true; s+='<circle '+c+'r="'+rr+'" fill="#fff" stroke="var(--c-red)" stroke-width="2"/>'; }
+      else s+='<circle '+c+'r="'+rr+'" fill="var(--c-red)"/>';
+    }
+    lg.unshift('<span><i style="background:var(--c-red)"></i><span>発症者 '+T('I_n')+'</span></span>');
+    if(below) lg.push('<span><b class="ring" style="border:2px solid var(--c-red)"></b><span>'+T('I_n<I_1')+' の週（白抜き）</span></span>');
+    if(n>=f){
+      const c='cx="'+px(f).toFixed(2)+'" cy="'+py(I[f]).toFixed(2)+'" ';
+      s+='<circle '+c+'r="10" fill="none" stroke="var(--c-orange)" stroke-width="2.5"/>';
+      lg.push('<span><b class="ring" style="border:2.5px solid var(--c-orange)"></b><span>初めて '+T('I_n<I_1')+' となる週</span></span>');
+    }
+  }
+  const cy = I[n]<=YMAX ? py(I[n]) : null;
+  if(cy!==null) s+='<circle cx="'+px(n)+'" cy="'+cy+'" r="6" fill="none" stroke="var(--c-red)" stroke-width="2" opacity="0.5" clip-path="url(#pulseclip)">'+
+     '<animate attributeName="r" values="6;14;6" dur="1.8s" repeatCount="indefinite"/>'+
+     '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+  let tk='';
+  for(let k=1;k<=NW;k++) tk+='<text x="'+px(k)+'" y="'+(TT+TH+18)+'" text-anchor="middle" font-size="11" fill="'+(k===n?'var(--c-purple)':'#999')+'"'+(k===n?' font-weight="700"':'')+HALO+'>'+k+'</text>';
+  for(let v=0; v<=YMAX; v+=ystep) tk+='<text x="'+(mL-6)+'" y="'+(py(v)+4)+'" text-anchor="end" font-size="11" fill="#999"'+HALO+'>'+v+'</text>';
+  tk+='<text x="'+(mL-6)+'" y="'+(TT-10)+'" text-anchor="end" font-size="12" fill="#777">(人)</text>';
+  tk+='<text x="'+(mL+PW+4)+'" y="'+(TT+TH+18)+'" font-size="12" fill="#777">(週)</text>';
+  s+=tk;
+  document.getElementById('graph').innerHTML=s;
+  const lgs=lg.join('');
+  const le=document.getElementById('legend');
+  if(le.dataset.k!==lgs){ le.dataset.k=lgs; le.innerHTML=lgs; }
+  updateCalc();
+  buildTable();
+  syncBtn();
+}
+
+function updateCalc(){
+  const n=nVal, f=FIRST();
+  let h='<div>第 '+n+' 週'+NB('（'+T('n='+n)+'）')+'</div>';
+  if(mode===1){
+    h+='<div><span class="nw" style="color:var(--c-blue)">'+T('S_{'+n+'} '+fx(S[n]))+'</span>　'+
+       '<span class="nw" style="color:var(--c-red)">'+T('I_{'+n+'} '+fx(I[n]))+'</span>　'+
+       '<span class="nw" style="color:var(--c-green)">'+T('R_{'+n+'} '+fx(R[n]))+'</span></div>';
+    if(n===1) h+='<div>第 1 週は最初の状態です。週を進めると、前の週から人数を計算して点を足します。</div>';
+    else{
+      const k=n-1;
+      h+='<div>第 '+k+' 週に感染した人 '+NB(T('\\dfrac{S_{'+k+'}I_{'+k+'}}{10000} '+fx(A[k]))+' 人が')+'発症者になり、</div>';
+      if(k===1) h+='<div style="color:var(--c-green)">回復者になる人はまだいません。</div>';
+      else if(k===2) h+='<div style="color:var(--c-green)">はじめの発症者 '+NB(T('I_1=100')+' 人が')+'回復者になりました。</div>';
+      else h+='<div style="color:var(--c-green)">第 '+(k-2)+' 週に感染した '+NB(T('\\dfrac{S_{'+(k-2)+'}I_{'+(k-2)+'}}{10000} '+fx(A[k-2]))+' 人が')+'回復者になりました。</div>';
+    }
+  }else{
+    h+='<div style="color:var(--c-red)">'+T('I_{'+n+'} '+fx(I[n]))+'</div>';
+    if(I[n]>YMAX) h+='<div>この週の発症者は 1000 人を超えるので、点は枠の上の外にあります。</div>';
+    if(n>1){
+      const ud=I[n]>I[n-1]?'増えました':'減りました';
+      h+='<div>前の週の '+NB(T('I_{'+(n-1)+'} '+fx(I[n-1]))+' から')+ud+'。</div>';
+    }
+  }
+  if(n===1) h+='<div>'+NB(T('I_1=100')+' が')+'くらべる基準の人数です。</div>';
+  else{
+    const rel=I[n]>I[1]?'>':'<';
+    h+='<div style="color:var(--c-orange)">'+NB(T('I_1=100')+' だから')+'　'+NB(T('I_{'+n+'}'+rel+'I_1'))+'</div>';
+    if(n===f) h+='<div style="color:var(--c-orange)">第 '+f+' 週で初めて '+NB(T('I_n<I_1')+' に')+'なりました。</div>';
+    else if(n>f) h+='<div>初めて '+NB(T('I_n<I_1')+' に')+'なったのは第 '+f+' 週です。</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function buildTable(){
+  const n=nVal, lo=Math.max(1,n-4);
+  let r0='<tr><th class="rowhead">週</th>', rs='<tr><th class="rowhead">'+T('S_n')+'</th>',
+      ri='<tr><th class="rowhead">'+T('I_n')+'</th>', rr='<tr><th class="rowhead">'+T('R_n')+'</th>',
+      rc='<tr><th class="rowhead">'+T('I_n')+' と '+T('I_1')+'</th>';
+  for(let k=lo;k<=n;k++){
+    const cl=k===n?' class="mark"':'';
+    r0+='<td'+cl+'>'+k+'</td>'; rs+='<td>'+r1(S[k])+'</td>'; ri+='<td>'+r1(I[k])+'</td>'; rr+='<td>'+r1(R[k])+'</td>';
+    rc+='<td>'+(k===1?'基準':T(I[k]>I[1]?'>':'<'))+'</td>';
+  }
+  const rows = mode===1 ? [r0,rs,ri,rr,rc] : [r0,ri,rc];
+  document.getElementById('week-table').innerHTML=rows.map(r=>r+'</tr>').join('');
+}
+
+function setN(v){
+  nVal=Math.max(1,Math.min(NW,Math.round(v)));
+  document.getElementById('n-slider').value=nVal;
+  document.getElementById('n-value').textContent=nVal;
+}
+
+function applyMode(){
+  YMAX = mode===1 ? 10000 : 1000;
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  const md=document.getElementById('mode-desc'), nb=document.getElementById('note-box'), td=document.getElementById('table-desc');
+  if(mode===1){
+    md.innerHTML='週を横に、人数を縦にとって、第 1 週から第 '+NB(T('n')+' 週')+'までの '+NB(T('S_n')+'、')+NB(T('I_n')+'、')+NB(T('R_n')+' を')+'描きます。'+
+      '下のボタンをタップすると、1 週ずつ計算した点が足されていきます。';
+    nb.innerHTML='感染可能者 '+NB(T('S_n')+' は')+'減り続けますが 0 にはならず、第 22 週でも '+NB(T('S_{22} '+fx(S[22]))+' 人が')+'感染しないまま残ります。'+
+      '回復者 '+NB(T('R_n')+' は')+'第 3 週から増え続け、発症者 '+NB(T('I_n')+' は')+'山を 1 つ作ってから 0 に近づきます。'+
+      '縦の目盛りが 10000 人までだと '+NB(T('I_1=100')+' の')+'高さは 0 のすぐ上なので、くらべるときは「発症者を拡大」を使いましょう。';
+    td.innerHTML='いまの週までの直近 5 週の人数です（小数第 2 位を四捨五入）。';
+  }else{
+    md.innerHTML='縦の目盛りを 0 から 1000 人に拡大して、発症者 '+NB(T('I_n')+' だけ')+'を描きます。'+
+      'オレンジの破線が '+NB(T('I_1=100')+' の')+'高さで、点がこの線より下にくると '+NB(T('I_n<I_1')+' です。');
+    nb.innerHTML='第 6 週から第 12 週は発症者が 1000 人を超えるので、線は枠の外まで続いています。'+
+      '第 13 週を過ぎると発症者は毎週ほぼ半分ずつ減り、第 '+(FIRST()-1)+' 週まではまだ 100 人より多くいます。';
+    td.innerHTML='いまの週までの直近 5 週の発症者の人数です（小数第 2 位を四捨五入）。';
+  }
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function syncBtn(){
+  const b=document.getElementById('anim-main');
+  b.textContent = animId ? '止める' : (nVal>=NW ? '第 1 週から描き直す' : '週を進めて描く');
+}
+function toggleAnim(){
+  if(animId){ stopAnim(); syncBtn(); return; }
+  if(nVal>=NW){ setN(1); draw(); }
+  tLast=performance.now();
+  function frame(){
+    const now=performance.now();
+    if(now-tLast>=STEP){
+      tLast=now; setN(nVal+1);
+      animId = nVal<NW ? requestAnimationFrame(frame) : null;
+      draw();
+    }else animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+  syncBtn();
+}
+
+function setupControls(){
+  const ns=document.getElementById('n-slider');
+  ns.addEventListener('input',()=>{ const v=parseFloat(ns.value); stopAnim(); setN(v); draw(); });
+  document.getElementById('anim-main').addEventListener('click',toggleAnim);
+  document.getElementById('tab1').addEventListener('click',()=>{ stopAnim(); mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ stopAnim(); mode=2; applyMode(); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toW(cx){
+    const rect=svg.getBoundingClientRect();
+    return XMIN+((cx-rect.left)/rect.width*W-mL)/PW*(XMAX-XMIN);
+  }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
+    if(sx>mL-12 && sx<mL+PW+12 && sy>TT-12 && sy<TT+TH+26){ stopAnim(); dragging=true; setN(toW(cx)); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ const before=nVal; setN(toW(cx)); if(nVal!==before) draw(); } }
+  function endDrag(){ dragging=false; }
+  let lastTouch=0, tp=null;
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  /* the wrapper is pan-y: decide on the first 6px whether the finger drags sideways or scrolls the page */
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return;
+    const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

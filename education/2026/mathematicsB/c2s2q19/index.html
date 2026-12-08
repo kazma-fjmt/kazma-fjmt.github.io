@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>試合の勝ち数の平均と標準偏差</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, var(--c-red) 0 5px, transparent 5px 10px); }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ring { border-radius: 50%; background: #fff; border: 1.5px solid #bbb; }
+
+  .nw { white-space: nowrap; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>試合の勝ち数の平均と標準偏差</h1>
+  <p class="subtitle">20 回の試合で <span id="f-subA"></span> が勝つ回数 <span id="f-sub"></span> が二項分布に従うことを見抜き、公式で平均と標準偏差を求めましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>1 回の試行である事柄の起こる確率が <span id="f-p"></span> である試行を <span id="f-n"></span> 回繰り返す反復試行において、その事柄の起こる回数 <span id="f-X"></span> は二項分布 <span id="f-B"></span> に従います。このとき、<span id="f-X2"></span> の平均・分散・標準偏差は、1 回の確率 <span id="f-p2"></span> と繰り返す回数 <span id="f-n2"></span> だけで求められます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>たとえば、赤球 3 個と黒球 1 個が入っている袋から 1 個取り出して色を調べ、袋に戻すことを 100 回繰り返すとき、赤球を取り出す回数 <span id="f-X3"></span> は <span id="f-ex"></span> に従うので、平均と標準偏差は次のようになります。</p>
+  <div class="formula-box" id="f-example"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">勝ち数の分布</button>
+    <button class="tab" id="tab2">20 試合をくり返す</button>
+    <button class="tab" id="tab3">球の例と比べる</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="n-row">
+    <label><span id="lbl-n"></span> <span id="lbl-n2"></span> =</label>
+    <input type="range" id="n-slider" min="1" max="20" step="1" value="20">
+    <span class="slider-val" id="n-value">20</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-n">1 試合ずつ増やす</button>
+    <button class="btn primary" id="play-one">20 試合を 1 回行う</button>
+    <button class="btn" id="play-many">100 回くり返す</button>
+    <button class="btn" id="clear-rec">記録を消す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 360" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function TN(l,p,b){return '<span class="nw">'+(b||'')+T(l)+(p||'')+'</span>';}
+let TA='A';
+
+const W=600,H=360,mL=56,mR=34,PW=W-mL-mR,BASE=316,STEP=200,GSTEP=180,GAMES=20;
+const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+const BAR='#9fbcf5';
+const CASES={
+  1:{ pn:2, pd:3, nmax:20, inc:1, xstep:2, word:'試合数', btn:'1 試合ずつ増やす' },
+  2:{ pn:2, pd:3, nmax:20, inc:1, xstep:2 },
+  3:{ pn:3, pd:4, nmax:100, inc:5, xstep:10, word:'取り出す回数', btn:'5 回ずつ増やす' }
+};
+let mode=1, C=CASES[1], nVal=20, animId=null, simId=null, simTo=0, tLast=0;
+let series=null, shown=0, hist=new Array(GAMES+1).fill(0), recN=0, recSum=0, recSum2=0, legendKey=null;
+
+function gcd(a,b){ a=Math.abs(a); b=Math.abs(b); while(b){ [a,b]=[b,a%b]; } return a; }
+function frac(a,b){ const g=gcd(a,b); a/=g; b/=g; return b===1 ? String(a) : '\\dfrac{'+a+'}{'+b+'}'; }
+function pTex(c){ return '\\dfrac{'+c.pn+'}{'+c.pd+'}'; }
+function qTex(c){ return '\\dfrac{'+(c.pd-c.pn)+'}{'+c.pd+'}'; }
+function binTex(c,n){ return 'B\\left('+n+','+pTex(c)+'\\right)'; }
+function eq2(v){ return Math.abs(Math.round(v*100)/100-v)<1e-9 ? '=' : '\\fallingdotseq'; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// exact values (at most 2 decimals) drop trailing zeros; approximate ones go through apx
+function dec(v,ex){
+  if(ex===undefined) ex=eq2(v)==='=';
+  if(!ex) return '\\fallingdotseq '+apx(v);
+  const t=v.toFixed(2).replace(/\.?0+$/,'');
+  return '= '+t;
+}
+// square root of a/b in the form c*sqrt(d)/e
+function rootFrac(a,b){
+  const g=gcd(a,b); a/=g; b/=g;
+  let m=a*b, c=1, d=1;
+  for(let k=2;k*k<=m;k++){ while(m%(k*k)===0){ m/=k*k; c*=k; } }
+  d=m;
+  const h=gcd(c,b); c/=h; const e=b/h;
+  if(d===1) return e===1 ? String(c) : '\\dfrac{'+c+'}{'+e+'}';
+  const num=(c===1?'':c)+'\\sqrt{'+d+'}';
+  return e===1 ? num : '\\dfrac{'+num+'}{'+e+'}';
+}
+function probs(c,n){
+  const p=c.pn/c.pd, q=1-p, out=[Math.pow(q,n)];
+  for(let k=0;k<n;k++) out.push(out[k]*(n-k)/(k+1)*p/q);
+  return out;
+}
+function niceMax(v){ return [0.05,0.1,0.15,0.2,0.25,0.3,0.4,0.5,0.6,0.7,0.8,1].find(x=>x>=v*1.08)||1; }
+function yStep(m){ return m<=0.1 ? 0.02 : m<=0.3 ? 0.05 : m<=0.6 ? 0.1 : 0.2; }
+
+function init(){
+  TA=T('\\mathrm{A}');
+  const spans={'f-subA':'\\mathrm{A}','f-sub':'X','f-p':'p','f-n':'n','f-X':'X','f-B':'B(n,p)','f-X2':'X','f-p2':'p','f-n2':'n','f-X3':'X',
+    'f-ex':'B\\left(100,\\tfrac{3}{4}\\right)','lbl-n2':'n'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('E(X)=np,\\qquad V(X)=npq,\\qquad \\sigma(X)=\\sqrt{npq}\\qquad (q=1-p)', document.getElementById('f-rule'), true);
+  tex('E(X)=100\\cdot\\dfrac{3}{4}=75\\ \\text{(回)},\\qquad \\sigma(X)=\\sqrt{100\\cdot\\dfrac{3}{4}\\cdot\\dfrac{1}{4}}=\\dfrac{5\\sqrt{3}}{2}\\ \\text{(回)}', document.getElementById('f-example'), true);
+  tex('\\begin{gathered}\\text{A と B の 2 人が 20 回続けて試合を行う。}\\\\ \\text{A の勝つ確率は } \\dfrac{2}{3} \\text{ で、A の勝つ回数を } X \\text{ とする。}\\\\ X \\text{ の平均と標準偏差を求めよ。}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('E(X)=\\dfrac{40}{3}\\ \\text{(回)},\\qquad \\sigma(X)=\\dfrac{2\\sqrt{10}}{3}\\ \\text{(回)}', document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 1 試合を 1 回の試行とみて、確率を書き出す',
+      formula:'p=\\dfrac{2}{3},\\qquad q=1-\\dfrac{2}{3}=\\dfrac{1}{3}\\quad(\\text{A が勝たない確率})' },
+    { label:'Step 2: 20 回の試合は反復試行なので、勝つ回数は二項分布に従う',
+      formula:'\\begin{aligned}&\\text{1 試合の結果はほかの試合に影響しないので}\\\\ &X \\text{ は二項分布 } B\\left(20,\\dfrac{2}{3}\\right) \\text{ に従う}\\end{aligned}' },
+    { label:'Step 3: 二項分布の平均・分散・標準偏差の公式を用意する',
+      formula:'E(X)=np,\\qquad V(X)=npq,\\qquad \\sigma(X)=\\sqrt{V(X)}' },
+    { label:'Step 4: 平均を求める',
+      formula:'E(X)=20\\cdot\\dfrac{2}{3}=\\dfrac{40}{3}\\ \\text{(回)}' },
+    { label:'Step 5: 分散を求める',
+      formula:'V(X)=20\\cdot\\dfrac{2}{3}\\cdot\\dfrac{1}{3}=\\dfrac{40}{9}' },
+    { label:'Step 6: 分散の正の平方根をとって標準偏差を求める',
+      formula:'\\sigma(X)=\\sqrt{\\dfrac{40}{9}}=\\dfrac{\\sqrt{40}}{3}=\\dfrac{2\\sqrt{10}}{3}\\ \\text{(回)}' },
+    { label:'Step 7: 図の上での意味（「勝ち数の分布」のタブで '+T('n=20')+' のとき）',
+      formula:'\\begin{aligned}&\\text{縦線の位置が平均 } \\dfrac{40}{3}\\ (\\fallingdotseq 13.333),\\\\ &\\text{帯の左右の幅がそれぞれ標準偏差 } \\dfrac{2\\sqrt{10}}{3}\\ (\\fallingdotseq 2.108)\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function xk(k){ return mL+(k+0.5)/(C.nmax+1)*PW; }
+
+function axes(TT,ymax,ys){
+  let s='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+(BASE-TT)+'" fill="#fff" stroke="#e3e3e3"/>';
+  const py=v=>BASE-v/ymax*(BASE-TT);
+  for(let v=ys;v<=ymax+1e-9;v+=ys) s+='<line x1="'+mL+'" y1="'+py(v).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(v).toFixed(2)+'" stroke="#eee"/>';
+  return s;
+}
+function ticks(TT,ymax,ys){
+  const py=v=>BASE-v/ymax*(BASE-TT);
+  let s='<line x1="'+mL+'" y1="'+BASE+'" x2="'+(mL+PW)+'" y2="'+BASE+'" stroke="#999" stroke-width="1.5"/>';
+  for(let v=ys;v<=ymax+1e-9;v+=ys){
+    const r=Math.round(v*100)/100;
+    s+='<text x="'+(mL-6)+'" y="'+(py(r)+4).toFixed(2)+'" text-anchor="end" font-size="11" fill="#aaa"'+HALO+'>'+r.toFixed(2)+'</text>';
+  }
+  for(let k=0;k<=C.nmax;k+=C.xstep)
+    s+='<text x="'+xk(k).toFixed(2)+'" y="'+(BASE+17)+'" text-anchor="middle" font-size="11" fill="#999"'+HALO+'>'+k+'</text>';
+  s+='<foreignObject x="'+(mL+PW+4)+'" y="'+(BASE-32)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#999;display:inline-block">'+T('X')+'</div></foreignObject>';
+  return s;
+}
+function meanLine(TT,m){
+  const x=xk(m);
+  let s='<line x1="'+x.toFixed(2)+'" y1="'+(TT-4)+'" x2="'+x.toFixed(2)+'" y2="'+BASE+'" stroke="var(--c-orange)" stroke-width="2.5"/>';
+  const lx=Math.max(4,Math.min(W-64,x-30));
+  s+='<foreignObject x="'+lx.toFixed(2)+'" y="'+(TT-30)+'" width="60" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:13px;white-space:nowrap;color:var(--c-orange)">'+T('E(X)')+'</div></foreignObject>';
+  return s;
+}
+
+function drawDist(){
+  const TT=44, n=nVal, P=probs(C,n), p=C.pn/C.pd, m=n*p, sd=Math.sqrt(n*p*(1-p));
+  const ymax=niceMax(Math.max(...P)), ys=yStep(ymax), py=v=>BASE-v/ymax*(BASE-TT);
+  const bw=PW/(C.nmax+1)*0.72;
+  let s=axes(TT,ymax,ys);
+  const x0=Math.max(mL,xk(m-sd)), x1=Math.min(mL+PW,xk(m+sd));
+  s+='<rect x="'+x0.toFixed(2)+'" y="'+TT+'" width="'+(x1-x0).toFixed(2)+'" height="'+(BASE-TT)+'" fill="var(--c-green)" opacity="0.13"/>';
+  s+='<line x1="'+x0.toFixed(2)+'" y1="'+TT+'" x2="'+x0.toFixed(2)+'" y2="'+BASE+'" stroke="var(--c-green)" stroke-width="1.5" stroke-dasharray="4 4"/>';
+  s+='<line x1="'+x1.toFixed(2)+'" y1="'+TT+'" x2="'+x1.toFixed(2)+'" y2="'+BASE+'" stroke="var(--c-green)" stroke-width="1.5" stroke-dasharray="4 4"/>';
+  for(let k=0;k<=n;k++){
+    const h=BASE-py(P[k]);
+    if(h>0.05) s+='<rect x="'+(xk(k)-bw/2).toFixed(2)+'" y="'+py(P[k]).toFixed(2)+'" width="'+bw.toFixed(2)+'" height="'+h.toFixed(2)+'" fill="'+BAR+'"/>';
+  }
+  s+=meanLine(TT,m)+ticks(TT,ymax,ys);
+  document.getElementById('graph').innerHTML=s;
+  setLegend('d',
+    '<span><b style="background:'+BAR+'"></b><span>確率 '+T('P(X=k)')+'</span></span>'+
+    '<span><i style="background:var(--c-orange)"></i><span>平均 '+T('E(X)')+' の位置</span></span>'+
+    '<span><b style="background:var(--c-green);opacity:.3"></b><span>'+T('E(X)-\\sigma(X)')+' から '+T('E(X)+\\sigma(X)')+' まで</span></span>');
+
+  const vT=frac(n*C.pn*(C.pd-C.pn),C.pd*C.pd), eT=frac(n*C.pn,C.pd);
+  const rad='\\sqrt{'+vT+'}', sT=rootFrac(n*C.pn*(C.pd-C.pn),C.pd*C.pd);
+  const eNum=n*C.pn/C.pd, isInt=Number.isInteger(eNum);
+  document.getElementById('live-calc').innerHTML=
+    '<div>'+T('X')+' は '+T(binTex(C,n))+' に従います</div>'+
+    '<div style="color:var(--c-orange)">'+T('E(X)='+n+'\\cdot'+pTex(C)+'='+eT+(isInt?'':'\\;('+dec(eNum)+')'))+'</div>'+
+    '<div>'+T('V(X)='+n+'\\cdot'+pTex(C)+'\\cdot'+qTex(C)+'='+vT)+'</div>'+
+    '<div style="color:var(--c-green)">'+T('\\sigma(X)=\\sqrt{V(X)}='+rad+(sT===rad?'':'='+sT)+(Math.abs(sd-Math.round(sd))<1e-9?'':'\\;('+dec(sd)+')'))+'</div>';
+}
+
+function drawSim(){
+  const TT=96, P=probs(C,GAMES), m=GAMES*C.pn/C.pd;
+  const fr=hist.map(v=>recN?v/recN:0);
+  const ymax=niceMax(Math.max(...P,...fr)), ys=yStep(ymax), py=v=>BASE-v/ymax*(BASE-TT);
+  const bw=PW/(C.nmax+1)*0.72;
+  let s=axes(TT,ymax,ys), wins=0;
+  for(let i=0;i<GAMES;i++){
+    const cx=(mL+(i+0.5)*PW/GAMES).toFixed(2);
+    if(series && i<shown){
+      const w=series[i]; if(w) wins++;
+      s+='<circle cx="'+cx+'" cy="34" r="10" fill="'+(w?'var(--c-orange)':'#9a9a9a')+'"/>';
+      if(w) s+='<text x="'+cx+'" y="38" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">A</text>';
+    } else s+='<circle cx="'+cx+'" cy="34" r="9" fill="#fff" stroke="#bbb" stroke-width="1.5"/>';
+  }
+  for(let k=0;k<=GAMES;k++){
+    const h=BASE-py(fr[k]);
+    if(h>0.05) s+='<rect x="'+(xk(k)-bw/2).toFixed(2)+'" y="'+py(fr[k]).toFixed(2)+'" width="'+bw.toFixed(2)+'" height="'+h.toFixed(2)+'" fill="'+BAR+'"/>';
+  }
+  for(let k=0;k<=GAMES;k++){
+    if(BASE-py(P[k])<0.5) continue;
+    s+='<line x1="'+(xk(k)-bw/2-2).toFixed(2)+'" y1="'+py(P[k]).toFixed(2)+'" x2="'+(xk(k)+bw/2+2).toFixed(2)+'" y2="'+py(P[k]).toFixed(2)+'" stroke="var(--c-purple)" stroke-width="3"/>';
+  }
+  const xbar=recN?recSum/recN:0;
+  if(recN) s+='<line x1="'+xk(xbar).toFixed(2)+'" y1="'+TT+'" x2="'+xk(xbar).toFixed(2)+'" y2="'+BASE+'" stroke="var(--c-red)" stroke-width="2" stroke-dasharray="5 4"/>';
+  s+=meanLine(TT,m)+ticks(TT,ymax,ys);
+  document.getElementById('graph').innerHTML=s;
+
+  const done=series?series.slice(0,shown):[], anyW=done.some(v=>v), anyL=done.some(v=>!v), anyE=!series||shown<GAMES;
+  let lg='';
+  if(anyW) lg+='<span><b class="dot" style="background:var(--c-orange)"></b><span>'+TA+' が勝った試合</span></span>';
+  if(anyL) lg+='<span><b class="dot" style="background:#9a9a9a"></b><span>'+TA+' が勝たなかった試合</span></span>';
+  if(anyE) lg+='<span><b class="ring"></b><span>まだ行っていない試合</span></span>';
+  if(recN) lg+='<span><b style="background:'+BAR+'"></b><span>記録した勝ち数の相対度数</span></span>';
+  lg+='<span><i style="background:var(--c-purple)"></i><span>確率 '+T('P(X=k)')+'</span></span>';
+  lg+='<span><i style="background:var(--c-orange)"></i><span>平均 '+T('E(X)')+'</span></span>';
+  if(recN) lg+='<span><i class="dash"></i><span>記録の平均 '+T('\\bar{x}')+'</span></span>';
+  setLegend('s'+[anyW,anyL,anyE,recN>0].join(''),lg);
+
+  let h='';
+  if(series && shown<GAMES) h+='<div>いまの 20 試合：'+T(String(shown))+' 試合目まで終わって、'+TA+' の勝ちは '+T(String(wins))+' 回</div>';
+  else if(series) h+='<div>いまの 20 試合：'+TA+' の勝つ回数 '+T('X='+wins)+'</div>';
+  else h+='<div>まだ試合をしていません。「20 試合を 1 回行う」をタップしましょう。</div>';
+  h+='<div>記録した回数 '+T(String(recN))+' 回</div>';
+  if(recN){
+    // exactness judged with integers: s = sqrt(A)/N, A = N*sum(x^2) - (sum x)^2
+    const A=Math.max(0,recN*recSum2-recSum*recSum), sd=Math.sqrt(A)/recN, rs=Math.round(sd*100);
+    const xEx=Math.round(xbar*100)*recN===100*recSum, sEx=(rs*recN)*(rs*recN)===10000*A;
+    h+='<div style="color:var(--c-red)">記録の平均 '+T('\\bar{x} '+dec(xbar,xEx))+'　記録の標準偏差 '+T('s '+dec(sd,sEx))+'</div>';
+  }
+  h+='<div style="color:var(--c-orange)">'+T('E(X)=\\dfrac{40}{3}\\;('+dec(40/3)+')')+'</div>';
+  h+='<div>'+T('\\sigma(X)=\\dfrac{2\\sqrt{10}}{3}\\;('+dec(2*Math.sqrt(10)/3)+')')+'</div>';
+  document.getElementById('live-calc').innerHTML=h;
+  syncSimButtons();
+}
+
+function setLegend(key,html){ if(key!==legendKey||key.charAt(0)==='d'){ legendKey=key; document.getElementById('legend').innerHTML=html; } }
+function draw(){ if(mode===2) drawSim(); else drawDist(); }
+
+function setN(v){
+  nVal=Math.round(Math.max(1,Math.min(C.nmax,v)));
+  document.getElementById('n-slider').value=nVal;
+  document.getElementById('n-value').textContent=nVal;
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function stopSim(){
+  if(simId){ cancelAnimationFrame(simId); simId=null; if(series && shown<GAMES){ series=null; shown=0; } }
+}
+function sweepN(){
+  stopAnim();
+  setN(C.inc); draw();
+  tLast=performance.now();
+  function frame(){
+    const now=performance.now();
+    if(now-tLast>=STEP){ tLast=now; setN(nVal+C.inc); draw(); }
+    animId = nVal<C.nmax ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function newSeries(){ const a=[]; for(let i=0;i<GAMES;i++) a.push(Math.random()<C.pn/C.pd); return a; }
+function record(){ const x=series.filter(v=>v).length; hist[x]++; recN++; recSum+=x; recSum2+=x*x; }
+function playOne(){
+  if(simId) return;
+  series=newSeries(); shown=1; tLast=performance.now();
+  draw();
+  function frame(){
+    const now=performance.now();
+    if(now-tLast>=GSTEP){ tLast=now; shown++; if(shown===GAMES) record(); }
+    simId = shown<GAMES ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  simId=requestAnimationFrame(frame);
+  syncSimButtons();
+}
+function playMany(){
+  if(simId) return;
+  simTo=recN+100;
+  function frame(){
+    for(let i=0;i<2 && recN<simTo;i++){ series=newSeries(); shown=GAMES; record(); }
+    simId = recN<simTo ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  simId=requestAnimationFrame(frame);
+  syncSimButtons();
+}
+function clearRec(){
+  stopSim();
+  hist=new Array(GAMES+1).fill(0); recN=0; recSum=0; recSum2=0; series=null; shown=0;
+  draw();
+}
+function syncSimButtons(){
+  document.getElementById('play-one').disabled=!!simId;
+  document.getElementById('play-many').disabled=!!simId;
+  document.getElementById('clear-rec').disabled=!!simId || (recN===0 && !series);
+}
+
+function applyMode(){
+  stopAnim(); stopSim();
+  C=CASES[mode];
+  [1,2,3].forEach(i=>{ document.getElementById('tab'+i).className='tab'+(mode===i?' active':''); });
+  const dist=mode!==2;
+  document.getElementById('n-row').style.display=dist?'':'none';
+  document.getElementById('anim-n').style.display=dist?'':'none';
+  ['play-one','play-many','clear-rec'].forEach(id=>{ document.getElementById(id).style.display=dist?'none':''; });
+  legendKey=null;
+  if(dist){
+    const ns=document.getElementById('n-slider');
+    ns.max=C.nmax;
+    document.getElementById('lbl-n').textContent=C.word;
+    document.getElementById('anim-n').textContent=C.btn;
+    setN(C.nmax);
+  }
+  if(mode===1){
+    document.getElementById('mode-desc').innerHTML=
+      TA+' の勝つ回数 '+T('X')+' の確率分布 '+T(binTex(C,'n'))+' を棒グラフで表しています。試合数 '+T('n')+' を変えると、平均を示す縦線は '+T('n\\cdot\\tfrac{2}{3}')+' の位置へ動き、縦線から帯の左右のはしまでの幅がそれぞれ標準偏差 '+T('\\sqrt{n\\cdot\\tfrac{2}{3}\\cdot\\tfrac{1}{3}}')+' になります。縦の目盛りは '+T('n')+' に合わせて変わります。';
+    document.getElementById('note-box').innerHTML=
+      T('n=20')+' のとき平均は '+T('\\tfrac{40}{3}')+' 回で、整数ではありません。1 回の 20 試合で勝つ回数は整数ですが、平均は「たくさん繰り返したときにならした値」なので整数とは限りません。また、平均は '+T('n')+' に比例して増えますが、標準偏差は '+T('\\sqrt{n}')+' に比例するので、'+T('n')+' を 4 倍にしても標準偏差は 2 倍にしかなりません。';
+  } else if(mode===2){
+    document.getElementById('mode-desc').innerHTML=
+      TA+' の勝つ確率が '+T('\\tfrac{2}{3}')+' の試合を 20 回行い、'+TA+' の勝つ回数 '+T('X')+' を記録します。これを何回もくり返して、記録した '+T('X')+' の相対度数を棒グラフにし、二項分布 '+T(binTex(C,20))+' の確率と比べます。試合の結果は毎回でたらめに決まります。';
+    document.getElementById('note-box').innerHTML=
+      'くり返す回数を増やすほど、相対度数の棒は確率の線に、記録の平均 '+T('\\bar{x}')+' は '+T('\\tfrac{40}{3}')+' に、記録の標準偏差 '+T('s')+' は '+T('\\tfrac{2\\sqrt{10}}{3}')+' に近づく傾向があります。二項分布の平均と標準偏差は、この「くり返したときの記録」の平均と標準偏差の目安になる値です。';
+  } else {
+    document.getElementById('mode-desc').innerHTML=
+      '赤球 3 個と黒球 1 個の袋から 1 個取り出して戻すことを '+T('n')+' 回繰り返すとき、赤球を取り出す回数 '+T('X')+' は '+T(binTex(C,'n'))+' に従います。'+T('n')+' を変えて、問の分布と同じように平均の縦線と標準偏差の帯がどう動くかを見ましょう。縦の目盛りは '+T('n')+' に合わせて変わります。';
+    document.getElementById('note-box').innerHTML=
+      T('n=100')+' のとき '+TN('E(X)=75','、')+T('\\sigma(X)=\\tfrac{5\\sqrt{3}}{2}')+' です。問の試合も球の例も、「1 回の確率 '+TN('p','」')+'と「繰り返す回数 '+TN('n','」')+'を読み取れば、同じ公式で平均と標準偏差が求められます。';
+  }
+  draw();
+  if(!dist) syncSimButtons();
+}
+
+function setupControls(){
+  const ns=document.getElementById('n-slider');
+  ns.addEventListener('input',()=>{ if(mode===2) return; stopAnim(); setN(parseInt(ns.value,10)); draw(); });
+  document.getElementById('anim-n').addEventListener('click',sweepN);
+  document.getElementById('play-one').addEventListener('click',playOne);
+  document.getElementById('play-many').addEventListener('click',playMany);
+  document.getElementById('clear-rec').addEventListener('click',clearRec);
+  [1,2,3].forEach(i=>document.getElementById('tab'+i).addEventListener('click',()=>{ mode=i; applyMode(); }));
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>正規分布で近似する 1 の目の回数</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, var(--c-orange) 0 5px, transparent 5px 10px); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>正規分布で近似する 1 の目の回数</h1>
+  <p class="subtitle">1 個のさいころを 360 回投げたときの 1 の目の回数を正規分布で近似し、55 回以上 65 回以下となる確率を求めましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>二項分布 <span id="f-Bnp"></span> に従う確率変数 <span id="f-X0"></span> は、<span id="f-n0"></span> が十分大きいとき、近似的に正規分布 <span id="f-Nnp"></span> に従います。ただし <span id="f-q0"></span> です。したがって、次のことが成り立ちます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>平均 <span id="f-m0"></span> と標準偏差 <span id="f-s0"></span> で標準化したあとは、正規分布表の <span id="f-u0"></span> を使って確率を求めます。たとえば 1 個のさいころを 360 回投げるとき、1 の目が出る回数 <span id="f-X1"></span> が 55 回以上となる確率は次のようになります。</p>
+  <div class="formula-box" id="f-ex"></div>
+  <p>二項分布のまま計算すると <span id="f-ex2"></span> です。正規分布による近似で、これに近い値が手早く求められます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">さいころ 360 回</button>
+    <button class="tab" id="tab2"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="row-d">
+    <label>左右へ広げる幅 <span id="lbl-d"></span></label>
+    <input type="range" id="d-slider" min="1" max="15" step="1" value="10">
+    <span class="slider-val" id="d-value">10</span>
+  </div>
+  <div class="slider-row" id="row-n">
+    <label>くり返す回数 <span id="lbl-n"></span></label>
+    <input type="range" id="n-slider" min="5" max="60" step="5" value="10">
+    <span class="slider-val" id="n-value">10</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-q">55 回から 65 回までにする</button>
+    <button class="btn" id="anim-w">幅 1 から広げていく</button>
+    <button class="btn primary" id="anim-n"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 362" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint">図を横にドラッグしても、幅 <span id="f-d2"></span> が変わります。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,mL=56,mR=30,PW=W-mL-mR,TT=20,TH=250,Y0=TT+TH;
+const CASES={
+  1:{ XMIN:34, XMAX:86, YMAX:0.07, H:362, xt:[35,40,45,50,55,60,65,70,75,80,85], yt:[0.02,0.04,0.06] },
+  2:{ XMIN:-1, XMAX:31, YMAX:0.45, H:298, xt:[0,5,10,15,20,25,30], yt:[0.1,0.2,0.3,0.4] }
+};
+const STEP_D=400, STEP_N=450, SIG=5*Math.SQRT2;
+let mode=1, C=CASES[1], H=362, dVal=10, nVal=10, anim=null;
+
+const LF=[0]; for(let i=1;i<=360;i++) LF[i]=LF[i-1]+Math.log(i);
+function pmf(n,k,p){ if(k<0||k>n) return 0; return Math.exp(LF[n]-LF[k]-LF[n-k]+k*Math.log(p)+(n-k)*Math.log(1-p)); }
+function dens(x,m,v){ return Math.exp(-(x-m)*(x-m)/(2*v))/Math.sqrt(2*Math.PI*v); }
+const P360=[]; for(let k=0;k<=360;k++) P360.push(pmf(360,k,1/6));
+function erf(x){
+  let s=0, p=x;
+  for(let n=0;n<200;n++){ const t=p/(2*n+1); s+=t; if(Math.abs(t)<1e-17) break; p*=-x*x/(n+1); }
+  return 2/Math.sqrt(Math.PI)*s;
+}
+function uTab(z){ return Math.round(0.5*erf(z/Math.SQRT2)*1e5)/1e5; }
+function gcd(a,b){ while(b){ const t=a%b; a=b; b=t; } return a; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function zFrac(d){
+  const g=gcd(d,10), nu=d/g, de=10/g, top=(nu===1?'':nu)+'\\sqrt{2}';
+  return de===1 ? top : '\\dfrac{'+top+'}{'+de+'}';
+}
+function zInfo(d){
+  const z2=Math.round(d/SIG*100)/100, u=uTab(z2);
+  return { zs:z2.toFixed(2), us:u.toFixed(5), two:Math.round(2*u*1e5)/1e5 };
+}
+function exactSum(a,b){ let s=0; for(let k=a;k<=b;k++) s+=P360[k]; return s; }
+function minus(s){ return '−'+s; }
+function TP(l,p){ return '<span style="white-space:nowrap">'+T(l)+p+'</span>'; }
+function NW(h){ return '<span style="white-space:nowrap">'+h+'</span>'; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+
+function px(x){ return mL+(x-C.XMIN)/(C.XMAX-C.XMIN)*PW; }
+function py(y){ return Y0-y/C.YMAX*TH; }
+
+function init(){
+  const spans={'f-Bnp':'B(n,\\ p)','f-X0':'X','f-X1':'X','f-n0':'n','f-Nnp':'N(np,\\ npq)','f-q0':'q=1-p',
+    'f-m0':'m=np','f-s0':'\\sigma=\\sqrt{npq}','f-u0':'u(z)=P(0 \\leqq Z \\leqq z)',
+    'f-ex2':'P(X \\geqq 55) \\fallingdotseq 0.7798','lbl-d':'d','lbl-n':'n','f-d2':'d'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\begin{gathered}Z=\\dfrac{X-np}{\\sqrt{npq}} \\text{ は標準正規分布 } N(0,\\ 1) \\text{ に従うと見なしてよい}\\\\[4pt] (X \\text{ は } B(n,\\ p) \\text{ に従い、} n \\text{ は十分大きい}, \\ q=1-p)\\end{gathered}', document.getElementById('f-rule'), true);
+  tex('\\begin{aligned}P(X \\geqq 55) &\\fallingdotseq P(Z \\geqq -0.71)\\\\ &=P(-0.71 \\leqq Z \\leqq 0)+P(Z \\geqq 0)\\\\ &=u(0.71)+0.5=0.26115+0.5=0.76115\\end{aligned}', document.getElementById('f-ex'), true);
+  tex('\\begin{gathered}\\text{1 個のさいころを 360 回投げるとき、1 の目が出る回数を } X \\text{ とする。}\\\\ \\text{1 の目が 55 回以上 65 回以下出る確率 } P(55 \\leqq X \\leqq 65) \\text{ を求める}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('P(55 \\leqq X \\leqq 65) \\fallingdotseq 0.5223', document.getElementById('result-box'), true);
+  document.getElementById('tab2').innerHTML=T('n')+' を大きくすると';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 1 の目が出る回数の分布を決める',
+      formula:'X \\text{ は二項分布 } B\\left(360,\\ \\dfrac{1}{6}\\right) \\text{ に従う}' },
+    { label:'Step 2: 平均を求める',
+      formula:'m=360 \\cdot \\dfrac{1}{6}=60' },
+    { label:'Step 3: 標準偏差を求める',
+      formula:'\\sigma=\\sqrt{360 \\cdot \\dfrac{1}{6} \\cdot \\dfrac{5}{6}}=\\sqrt{50}=5\\sqrt{2}' },
+    { label:'Step 4: 標準正規分布に従う確率変数に直す',
+      formula:'Z=\\dfrac{X-60}{5\\sqrt{2}} \\text{ は } N(0,\\ 1) \\text{ に従うと見なしてよい}' },
+    { label:'Step 5: 55 回と 65 回を標準化した値に直す',
+      formula:'\\dfrac{55-60}{5\\sqrt{2}}=-\\dfrac{\\sqrt{2}}{2} \\fallingdotseq -0.71, \\qquad \\dfrac{65-60}{5\\sqrt{2}}=\\dfrac{\\sqrt{2}}{2} \\fallingdotseq 0.71' },
+    { label:'Step 6: 求める確率を標準正規分布の確率で表す',
+      formula:'P(55 \\leqq X \\leqq 65) \\fallingdotseq P(-0.71 \\leqq Z \\leqq 0.71)' },
+    { label:'Step 7: 0 を境に 2 つに分け、曲線が左右対称であることを使う',
+      formula:'\\begin{aligned}P(-0.71 \\leqq Z \\leqq 0.71)&=P(-0.71 \\leqq Z \\leqq 0)+P(0 \\leqq Z \\leqq 0.71)\\\\ &=u(0.71)+u(0.71)\\end{aligned}' },
+    { label:'Step 8: 正規分布表の値を入れる',
+      formula:'2u(0.71)=2 \\times 0.26115=0.5223' },
+    { label:'Step 9: 図の上での意味',
+      formula:'0.5223 \\fallingdotseq \\text{標準正規分布の曲線の下で、} {-0.71} \\leqq Z \\leqq 0.71 \\text{ の部分の面積}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function curvePath(m,v){
+  let d='';
+  for(let i=0;i<=260;i++){
+    const x=C.XMIN+(C.XMAX-C.XMIN)*i/260;
+    d+=(i?'L':'M')+' '+px(x).toFixed(2)+' '+py(dens(x,m,v)).toFixed(2)+' ';
+  }
+  return d.trim();
+}
+function areaPath(a,b,m,v){
+  let d='M '+px(a).toFixed(2)+' '+py(0).toFixed(2);
+  for(let i=0;i<=80;i++){ const x=a+(b-a)*i/80; d+=' L '+px(x).toFixed(2)+' '+py(dens(x,m,v)).toFixed(2); }
+  return d+' L '+px(b).toFixed(2)+' '+py(0).toFixed(2)+' Z';
+}
+function bar(k,p,attr){
+  const x0=px(k-0.5), x1=px(k+0.5), y=py(p);
+  return '<rect x="'+x0.toFixed(2)+'" y="'+y.toFixed(2)+'" width="'+(x1-x0).toFixed(2)+'" height="'+(Y0-y).toFixed(2)+'" '+attr+'/>';
+}
+function txt(x,y,s,anchor,color,size,weight){
+  return '<text x="'+x.toFixed(2)+'" y="'+y+'" text-anchor="'+anchor+'" font-size="'+size+'" fill="'+color+'"'+(weight?' font-weight="700"':'')+
+         ' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round">'+s+'</text>';
+}
+function axisName(y,name){
+  return '<foreignObject x="'+(W-mR+3)+'" y="'+(y-13)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#777;display:inline-block">'+T(name)+'</div></foreignObject>';
+}
+
+function draw(){
+  let s='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  C.yt.forEach(v=>{ s+='<line x1="'+mL+'" y1="'+py(v)+'" x2="'+(mL+PW)+'" y2="'+py(v)+'" stroke="#eee"/>'; });
+  let leg='', calc='';
+  if(mode===1){
+    const d=dVal, a=60-d, b=60+d, zi=zInfo(d), zf=zFrac(d), ex=exactSum(a,b);
+    s+='<path d="'+areaPath(a,b,60,50)+'" fill="#f7c48c" opacity="0.75"/>';
+    for(let k=Math.ceil(C.XMIN+0.5);k<=Math.floor(C.XMAX-0.5);k++){
+      const inside=k>=a&&k<=b;
+      s+=bar(k,P360[k], inside ? 'fill="none" stroke="var(--c-blue)" stroke-width="1.5"' : 'fill="#e6e6e6" stroke="#c8c8c8" stroke-width="0.8"');
+    }
+    s+='<path d="'+curvePath(60,50)+'" fill="none" stroke="var(--c-red)" stroke-width="2.5"/>';
+    [a,b].forEach(v=>{ s+='<line x1="'+px(v)+'" y1="'+TT+'" x2="'+px(v)+'" y2="'+Y0+'" stroke="var(--c-orange)" stroke-width="2" stroke-dasharray="6 4"/>'; });
+    s+='<line x1="'+mL+'" y1="'+Y0+'" x2="'+(mL+PW)+'" y2="'+Y0+'" stroke="#999" stroke-width="1.5"/>';
+    const ZY=Y0+46;
+    s+='<line x1="'+mL+'" y1="'+ZY+'" x2="'+(mL+PW)+'" y2="'+ZY+'" stroke="var(--c-purple)" stroke-width="2"/>';
+    for(let z=-3;z<=3;z++){
+      const x=px(60+SIG*z);
+      s+='<line x1="'+x+'" y1="'+(ZY-5)+'" x2="'+x+'" y2="'+(ZY+5)+'" stroke="var(--c-purple)" stroke-width="1.5"/>';
+      s+=txt(x,ZY+17,z<0?minus(String(-z)):String(z),'middle','#8a78e0',11);
+    }
+    C.xt.forEach(v=>{
+      s+='<line x1="'+px(v)+'" y1="'+Y0+'" x2="'+px(v)+'" y2="'+(Y0+4)+'" stroke="#999"/>';
+      s+=txt(px(v),Y0+15,String(v),'middle','#999',11);
+    });
+    [a,b].forEach(v=>{ s+='<circle cx="'+px(v)+'" cy="'+ZY+'" r="4.5" fill="var(--c-orange)"/>'; });
+    s+=txt(px(a)-4,Y0+32,String(a),'end','var(--c-orange)',12,true);
+    s+=txt(px(b)+4,Y0+32,String(b),'start','var(--c-orange)',12,true);
+    s+=txt(px(a)-4,Y0+80,minus(zi.zs),'end','var(--c-orange)',12,true);
+    s+=txt(px(b)+4,Y0+80,zi.zs,'start','var(--c-orange)',12,true);
+    s+=axisName(Y0,'X')+axisName(ZY,'Z');
+    leg='<span><b style="background:#e6e6e6;border:1px solid #c8c8c8"></b><span>範囲の外の棒'+NW('（'+T('B\\left(360,\\ \\frac{1}{6}\\right)'))+' の確率）</span></span>'+
+        '<span><b style="background:#fff;border:1.5px solid var(--c-blue)"></b><span>'+T(a+' \\leqq X \\leqq '+b)+' の棒</span></span>'+
+        '<span><i style="background:var(--c-red)"></i><span>正規分布 '+T('N(60,\\ (5\\sqrt{2})^2)')+' の曲線</span></span>'+
+        '<span><b style="background:#f7c48c"></b><span>曲線の下で '+T(String(a))+' から '+T(String(b))+' までの部分</span></span>'+
+        '<span><i style="background:var(--c-purple)"></i><span>'+T('Z')+' の目もり</span></span>';
+    calc='<div>範囲 '+TP(a+' \\leqq X \\leqq '+b,'（'+T('60'))+' から左右へ '+TP(String(d),' ずつ）')+'</div>'+
+      '<div style="color:var(--c-purple)">'+T('\\dfrac{'+a+'-60}{5\\sqrt{2}}=-'+zf+', \\qquad \\dfrac{'+b+'-60}{5\\sqrt{2}}='+zf)+'</div>'+
+      '<div>小数第 2 位までに丸めると、両端は '+T('-'+zi.zs)+' と '+T(zi.zs)+'</div>'+
+      '<div style="color:var(--c-orange)">'+T('P('+a+' \\leqq X \\leqq '+b+') \\fallingdotseq P(-'+zi.zs+' \\leqq Z \\leqq '+zi.zs+')=2u('+zi.zs+')')+'</div>'+
+      '<div style="color:var(--c-orange)">'+T('2u('+zi.zs+')=2 \\times '+zi.us+'='+fmt(zi.two))+'</div>'+
+      '<div style="color:var(--c-blue)">青い枠の棒の確率の和（二項分布で直接計算）'+T('\\fallingdotseq '+apx(ex))+'</div>';
+  }else{
+    const n=nVal, m=0.2*n, v=0.16*n;
+    let md=0;
+    for(let k=0;k<=30;k++){
+      const p=pmf(n,k,0.2);
+      md=Math.max(md,Math.abs(p-dens(k,m,v)));
+      if(p*TH/C.YMAX>=0.3) s+=bar(k,p,'fill="#8fb4f7" fill-opacity="0.75" stroke="#5b8ee6" stroke-width="0.8"');
+    }
+    s+='<path d="'+curvePath(m,v)+'" fill="none" stroke="var(--c-red)" stroke-width="2.5"/>';
+    s+='<line x1="'+px(m)+'" y1="'+TT+'" x2="'+px(m)+'" y2="'+Y0+'" stroke="var(--c-orange)" stroke-width="2" stroke-dasharray="5 5"/>';
+    s+='<line x1="'+mL+'" y1="'+Y0+'" x2="'+(mL+PW)+'" y2="'+Y0+'" stroke="#999" stroke-width="1.5"/>';
+    C.xt.forEach(x=>{
+      s+='<line x1="'+px(x)+'" y1="'+Y0+'" x2="'+px(x)+'" y2="'+(Y0+4)+'" stroke="#999"/>';
+      s+=txt(px(x),Y0+16,String(x),'middle','#999',11);
+    });
+    s+=axisName(Y0,'X');
+    leg='<span><b style="background:#8fb4f7;opacity:.75;border:1px solid #5b8ee6"></b><span>'+T('B('+n+',\\ 0.2)')+' の確率</span></span>'+
+        '<span><i style="background:var(--c-red)"></i><span>正規分布 '+T('N('+fmt(m)+',\\ '+fmt(v)+')')+' の曲線</span></span>'+
+        '<span><i class="dash"></i><span>平均 '+T('m='+fmt(m))+' の位置</span></span>';
+    calc='<div>'+T('n='+n)+' のとき</div>'+
+      '<div style="color:var(--c-orange)">'+T('m=np='+n+' \\times 0.2='+fmt(m))+'</div>'+
+      '<div style="color:var(--c-red)">'+T('\\sigma^2=npq='+n+' \\times 0.2 \\times 0.8='+fmt(v))+'</div>'+
+      '<div>棒の上端と曲線の高さのずれ（いちばん大きいところ）'+T('\\fallingdotseq '+apx(md))+'</div>';
+  }
+  C.yt.forEach(v=>{ s+=txt(mL-7,py(v)+4,fmt(v),'end','#999',11); });
+  s+=txt(mL-7,Y0+4,'0','end','#999',11);
+  document.getElementById('graph').innerHTML=s;
+  document.getElementById('legend').innerHTML=leg;
+  document.getElementById('live-calc').innerHTML=calc;
+  syncButtons();
+}
+
+function setVal(key,v){
+  if(key==='d'){
+    dVal=Math.max(1,Math.min(15,Math.round(v)));
+    document.getElementById('d-slider').value=dVal;
+    document.getElementById('d-value').textContent=dVal;
+  }else{
+    nVal=Math.max(5,Math.min(60,Math.round(v/5)*5));
+    document.getElementById('n-slider').value=nVal;
+    document.getElementById('n-value').textContent=nVal;
+  }
+}
+function getVal(key){ return key==='d'?dVal:nVal; }
+
+function nTarget(){
+  if(anim&&anim.key==='n') return anim.to===60?5:60;
+  return nVal-5>60-nVal ? 5 : 60;
+}
+function syncButtons(){
+  document.getElementById('anim-n').innerHTML=T('n')+(nTarget()===60?' を大きくしていく':' を小さくしていく');
+  document.getElementById('anim-q').disabled=!anim&&dVal===5;
+}
+
+function stopAnim(){ if(anim){ cancelAnimationFrame(anim.id); anim=null; } syncButtons(); }
+function runEnum(key,to,first){
+  if(anim) cancelAnimationFrame(anim.id);
+  const step=key==='d'?STEP_D:STEP_N, inc=key==='d'?1:5;
+  anim={key:key,to:to,tLast:performance.now(),id:0};
+  if(first!==undefined){ setVal(key,first); draw(); }
+  function frame(){
+    const now=performance.now();
+    if(now-anim.tLast>=step){
+      anim.tLast=now;
+      const cur=getVal(key);
+      if(cur!==to) setVal(key,cur+(to>cur?inc:-inc));
+      if(getVal(key)===to){ anim=null; draw(); return; }
+      draw();
+    }
+    anim.id=requestAnimationFrame(frame);
+  }
+  anim.id=requestAnimationFrame(frame);
+  syncButtons();
+}
+
+function applyMode(){
+  stopAnim();
+  C=CASES[mode]; H=C.H;
+  document.getElementById('graph').setAttribute('viewBox','0 0 '+W+' '+H);
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  const one=mode===1;
+  ['row-d','anim-q','anim-w','drag-hint'].forEach(id=>{ document.getElementById(id).style.display=one?'':'none'; });
+  ['row-n','anim-n'].forEach(id=>{ document.getElementById(id).style.display=one?'none':''; });
+  document.getElementById('svg-wrap').style.touchAction=one?'pan-y':'auto';
+  if(one){
+    document.getElementById('mode-desc').innerHTML=
+      'スライダーの '+T('d')+' で、60 を中心に左右へ広げた範囲 '+TP('60-d \\leqq X \\leqq 60+d','')+' を選びます。'+
+      '棒は幅 1、高さが確率なので、棒の面積がその回数になる確率です。'+
+      '図の下側には '+T('X')+' の目もりと、その下に紫の '+TP('Z=\\frac{X-60}{5\\sqrt{2}}','')+' の目もりがあり、上下にそろった位置どうしが対応しています。';
+    document.getElementById('note-box').innerHTML=
+      'オレンジの部分は、両端の値ちょうどで切った曲線の下の面積で、これが正規分布による近似の値です。'+
+      '青い枠の棒は幅が 1 なので、両端の 2 本はオレンジの部分から半分ずつ外へはみ出しています。'+
+      'そのため、二項分布で直接計算した確率の和は、近似の値より少し大きくなります。';
+  }else{
+    document.getElementById('mode-desc').innerHTML=
+      '1 回に確率 0.2 で起こることを '+T('n')+' 回くり返すときの二項分布 '+T('B(n,\\ 0.2)')+' の棒グラフに、'+
+      '平均 '+TP('m=0.2n','、')+'分散 '+T('\\sigma^2=0.16n')+' の正規分布の曲線を重ねています。'+
+      T('n')+' を大きくすると、山が右へ移りながら低く広がり、棒の上端が曲線に近づいていきます。';
+    document.getElementById('note-box').innerHTML=
+      '棒は幅 1、高さが確率です。'+T('n')+' が大きいほど、二項分布の棒グラフは正規分布の曲線とよく重なります。'+
+      '棒の上端と曲線の高さのずれも、いちばん大きいところで比べて小さくなっていきます。'+
+      'これが、'+T('n')+' が十分大きいときに二項分布を正規分布で近似してよい理由です。';
+  }
+  draw();
+}
+
+function setupControls(){
+  const ds=document.getElementById('d-slider'), ns=document.getElementById('n-slider');
+  ds.addEventListener('input',()=>{ const v=parseInt(ds.value,10); stopAnim(); setVal('d',v); draw(); });
+  ns.addEventListener('input',()=>{ const v=parseInt(ns.value,10); stopAnim(); setVal('n',v); draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+  document.getElementById('anim-q').addEventListener('click',()=>{
+    if(mode!==1||(anim&&anim.key==='d'&&anim.to===5)||(!anim&&dVal===5)) return;
+    runEnum('d',5);
+  });
+  document.getElementById('anim-w').addEventListener('click',()=>{ if(mode===1) runEnum('d',15,1); });
+  document.getElementById('anim-n').addEventListener('click',()=>{ if(mode===2) runEnum('n',nTarget()); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toD(cx){
+    const rect=svg.getBoundingClientRect();
+    const sx=Math.max(mL,Math.min(mL+PW,(cx-rect.left)/rect.width*W));
+    return Math.abs(C.XMIN+(sx-mL)/PW*(C.XMAX-C.XMIN)-60);
+  }
+  function startDrag(cx,cy){
+    if(mode!==1) return;
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
+    if(sx>=mL&&sx<=mL+PW&&sy>=TT&&sy<=H){ stopAnim(); dragging=true; setVal('d',toD(cx)); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ setVal('d',toD(cx)); draw(); } }
+  function endDrag(){ dragging=false; }
+  let lastTouch=0, tp=null;
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  // Remember the touch point; decide horizontal drag vs. vertical scroll on the first 6px of movement
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return;
+    const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

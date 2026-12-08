@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>標本の結果から母集団を推測する</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .problem-text { text-align: left; } .problem-text p { margin: .4rem 0; }
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ring { background: #fff; border: 2.5px solid var(--c-green); border-radius: 2px; }
+  .legend > span > b.dash { background: #fff; border: 1.5px dashed #bbb; border-radius: 4px; }
+  .legend:empty { display: none; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes popIn { from { opacity: 0; } to { opacity: 1; } } .pop { animation: popIn .3s ease both; }
+</style>
+</head>
+<body>
+<main>
+  <h1>標本の結果から母集団を推測する</h1>
+  <p class="subtitle">30 個の無作為標本に含まれる個数の確率の分布をもとに、起こりやすい結果と、実際の結果から言えることを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>半分ずつの母集団から 30 個を無作為抽出するとき、ある性質をもつものがちょうど <span id="f-n"></span> 個含まれる確率を <span id="f-Pn"></span> とすると、反復試行の確率から次の式になります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>この確率をすべての <span id="f-n2"></span> について並べたものが、標本の結果全体の確率の分布です。母集団と同じような標本（半分くらい）が出る確率は高く、母集団とかけ離れた標本が出る確率は低くなります。</p>
+  <p>逆に、実際に得られた標本が「ある母集団を想定するとかなり起こりにくい結果」だったなら、その想定そのものが正しくない可能性が高い、と推測できます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box problem-text" id="f-problem">
+    <p>ある工場では、生産する食パン 1 斤あたりの重さの基準を 350 g としている。以前の定期検査から、生産した食パン全体のうち、350 g 以上のものと 350 g より軽いものが半分ずつであると考えられている。</p>
+    <p>(1) 生産した食パン全体から 30 個の無作為標本を抽出するとき、350 g 以上のものは何個含まれる確率が最も高いと考えられるか。</p>
+    <p>(2) 実際に 30 個を無作為抽出したところ、350 g 以上のものが 8 個であった。この結果から、どのようなことが推測できるか。</p>
+  </div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">確率のグラフ</button>
+    <button class="tab" id="tab2">抽出してみる</button>
+    <button class="tab" id="tab3">割合を変える</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="row-n">
+    <label>350 g 以上の個数 <span id="lbl-n"></span> =</label>
+    <input type="range" id="n-slider" min="0" max="30" step="1" value="8">
+    <span class="slider-val" id="n-value">8</span>
+  </div>
+  <div class="slider-row" id="row-r">
+    <label>350 g 以上の割合 <span id="lbl-r"></span> =</label>
+    <input type="range" id="r-slider" min="0.2" max="0.8" step="0.01" value="0.5">
+    <span class="slider-val" id="r-value">0.5</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="scan"></button>
+    <button class="btn primary" id="draw1">30 個抽出する</button>
+    <button class="btn" id="draw100">100 回くり返す</button>
+    <button class="btn" id="reset">リセット</button>
+    <button class="btn primary" id="anim-r">割合を下げてみる</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 380" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint">図を横にドラッグしても <span id="f-n3"></span> を選べます。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+const W=600,H=380,mL=58,mR=34,PW=W-mL-mR,BASE=324;
+const TT1=34,TT2=136,YMAX1=0.2,N=30,OBS=8,STEP=170;
+const BAR='#9fbcf5';
+const COMB=[1]; for(let k=1;k<=N;k++) COMB[k]=COMB[k-1]*(N-k+1)/k;
+const P_HALF=COMB.map(c=>c/Math.pow(2,N));
+const MODE_HALF=15;
+let mode=1, nVal=8, rVal=0.5;
+let scanId=null, scanK=-1, scanBest=-1, tLast=0;
+let counts=new Array(N+1).fill(0), trials=0, lastK=-1, cells=null, pending=null, simId=null, cellAnim=false;
+let rTo=0.27, rId=null;
+function px(n){ return mL+(n+0.5)/(N+1)*PW; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// keep an inline formula together with the brackets / punctuation around it
+function NW(h){ return '<span style="white-space:nowrap">'+h+'</span>'; }
+function gcd(a,b){ while(b){ [a,b]=[b,a%b]; } return a; }
+// P_n / P_15 = 30Cn / 30C15: "= value" when it is a short finite decimal, otherwise "~= value"
+function ratioRhs(n){
+  let a=COMB[n], b=COMB[MODE_HALF]; const g=gcd(a,b); a/=g; b/=g;
+  let q=b, t2=0, t5=0; while(q%2===0){ q/=2; t2++; } while(q%5===0){ q/=5; t5++; }
+  if(q===1 && Math.max(t2,t5)<=6) return '='+fmt(a/b);
+  return '\\fallingdotseq '+apx(a/b);
+}
+function binom(n,r){ return COMB[n]*Math.pow(r,n)*Math.pow(1-r,N-n); }
+function rFmt(r){ return r.toFixed(2).replace(/0$/,''); }
+function modeOf(r){ return Math.floor((N+1)*r+1e-9); }
+function C30(n){ return '{}_{30}\\mathrm{C}_{'+n+'}'; }
+function init(){
+  const spans={'f-n':'n','f-n2':'n','f-n3':'n','f-Pn':'P_{n}','lbl-n':'n','lbl-r':'r'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('P_{n}='+C30('n')+'\\left(\\dfrac{1}{2}\\right)^{n}\\left(\\dfrac{1}{2}\\right)^{30-n}=\\dfrac{'+C30('n')+'}{2^{30}}\\qquad(n=0,1,2,\\cdots,30)', document.getElementById('f-rule'), true);
+  document.getElementById('result-box').innerHTML=
+    '<div>'+T('\\text{(1)}\\quad 15\\text{ 個}')+'</div>'+
+    '<div style="margin-top:.6rem">'+T('\\begin{gathered}\\text{(2)}\\quad P_{8}=\\dfrac{5852925}{2^{30}}\\;(\\fallingdotseq 0.00545)\\text{ はかなり低いので、}\\\\[4pt]'+
+      '\\text{350 g 以上のものと 350 g より軽いものが}\\\\\\text{半分ずつである可能性はかなり低いと推測できる。}\\\\[4pt]'+
+      '\\text{（350 g 以上のものの割合が半分より小さく}\\\\\\text{なっている可能性がある）}\\end{gathered}',true)+'</div>';
+  document.getElementById('scan').innerHTML='最も高い '+T('n')+' を順に調べる';
+  initWalkthrough(); setupControls(); setupDrag(); applyMode();
+}
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 食パンを球に置きかえる', formula:'\\text{350 g 以上} \\to \\text{白球},\\quad \\text{350 g より軽い} \\to \\text{黒球}\\quad(\\text{同じ数ずつ})' },
+    { label:'Step 2: 1 個ずつ取り出すときの確率を決める', formula:'\\text{食パン全体はとても多いので、どの 1 個も 350 g 以上である確率は } \\dfrac{1}{2}' },
+    { label:'Step 3: 30 個のうちちょうど '+T('n')+' 個が 350 g 以上である確率（反復試行）', formula:'P_{n}='+C30('n')+'\\left(\\dfrac{1}{2}\\right)^{n}\\left(\\dfrac{1}{2}\\right)^{30-n}=\\dfrac{'+C30('n')+'}{2^{30}}' },
+    { label:'Step 4: 分母は共通なので、真ん中付近の値を比べる', formula:'P_{14}=\\dfrac{145422675}{2^{30}},\\quad P_{15}=\\dfrac{155117520}{2^{30}},\\quad P_{16}=\\dfrac{145422675}{2^{30}}' },
+    { label:'Step 5: (1) 確率のグラフは 15 を中心に左右対称で、15 から離れるほど低い', formula:'P_{15}\\fallingdotseq 0.144 \\text{ が最も大きいので、最も確率が高いのは } 15 \\text{ 個}' },
+    { label:'Step 6: (2) 半分ずつだと仮定して、8 個になる確率を求める', formula:'P_{8}=\\dfrac{'+C30(8)+'}{2^{30}}=\\dfrac{5852925}{1073741824}\\;(\\fallingdotseq 0.00545)' },
+    { label:'Step 7: 最も起こりやすい 15 個と比べる', formula:'P_{8}\\div P_{15}=\\dfrac{5852925}{155117520}=\\dfrac{195}{5168}\\;(\\fallingdotseq 0.0377)' },
+    { label:'Step 8: 推測する', formula:'\\begin{aligned}&\\text{半分ずつなら、8 個という結果はおよそ 180 回に 1 回しか起こらない}\\\\&\\text{よって、半分ずつである可能性はかなり低いと推測できる}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+function intTicks(maxV){
+  const raw=maxV/4, p=Math.pow(10,Math.floor(Math.log10(raw)));
+  const st=Math.max(1,[1,2,5,10].map(c=>c*p).find(c=>c>=raw)||10*p);
+  const out=[]; for(let v=st; v<=maxV+1e-9; v+=st) out.push(v); return out;
+}
+// frame, grid, y ticks, x ticks, axis name; hi = n drawn in orange under the axis
+function frame(TT,yMax,yt,yName,hi){
+  const TH=BASE-TT, py=v=>BASE-v/yMax*TH;
+  let s='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  yt.forEach(v=>{ s+='<line x1="'+mL+'" y1="'+py(v).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(v).toFixed(2)+'" stroke="#eee"/>'; });
+  return { s, py, ticks(){
+    let t='<line x1="'+mL+'" y1="'+BASE+'" x2="'+(mL+PW)+'" y2="'+BASE+'" stroke="#999" stroke-width="1.5"/>';
+    yt.forEach(v=>{ t+='<text x="'+(mL-8)+'" y="'+(py(v)+4).toFixed(2)+'" text-anchor="end" font-size="11" fill="#aaa"'+HALO+'>'+fmt(v)+'</text>'; });
+    for(let n=0;n<=N;n+=5) if(hi<0 || Math.abs(n-hi)>1) t+='<text x="'+px(n).toFixed(2)+'" y="'+(BASE+16)+'" text-anchor="middle" font-size="11" fill="#aaa"'+HALO+'>'+n+'</text>';
+    if(hi>=0) t+='<text x="'+px(hi).toFixed(2)+'" y="'+(BASE+17)+'" text-anchor="middle" font-size="13" font-weight="700" fill="var(--c-orange)"'+HALO+'>'+hi+'</text>';
+    t+='<text x="'+mL+'" y="'+(TT-12)+'" font-size="12" fill="#999"'+HALO+'>'+yName+'</text>';
+    t+='<foreignObject x="'+(W-mR+4)+'" y="'+(BASE-14)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#999;display:inline-block">'+T('n')+'</div></foreignObject>';
+    return t;
+  }};
+}
+function bar(n,v,py,fill,op){ const x=px(n)-5.5, y=py(v);
+  return '<rect x="'+x.toFixed(2)+'" y="'+y.toFixed(2)+'" width="11" height="'+Math.max(0,BASE-y).toFixed(2)+'" fill="'+fill+'"'+(op<1?' opacity="'+op+'"':'')+'/>';
+}
+function ring(n,v,py){ const y=Math.min(py(v),BASE-4)-3;
+  return '<rect x="'+(px(n)-8.5).toFixed(2)+'" y="'+y.toFixed(2)+'" width="17" height="'+(BASE-y).toFixed(2)+'" fill="none" stroke="var(--c-green)" stroke-width="2.5"/>';
+}
+function legendItem(kind,color,text){
+  const mk=kind==='ring'?'<b class="ring"></b>':kind==='line'?'<i style="background:'+color+'"></i>':'<b style="background:'+color+'"></b>';
+  return '<span>'+mk+'<span>'+text+'</span></span>';
+}
+function draw(){
+  let s='', lg='', lc='';
+  if(mode===1){
+    const F=frame(TT1,YMAX1,[0.05,0.1,0.15,0.2],'確率',nVal); s+=F.s;
+    const scanning=scanId!==null;
+    let fBar=false, fDim=false;
+    for(let n=0;n<=N;n++){
+      const dim=scanning&&n>scanK;
+      if(n!==nVal && BASE-F.py(P_HALF[n])>=0.5){ if(dim) fDim=true; else fBar=true; }
+      s+=bar(n,P_HALF[n],F.py,n===nVal?'var(--c-orange)':BAR,dim?0.35:1);
+    }
+    if(scanBest>=0) s+=ring(scanBest,P_HALF[scanBest],F.py);
+    s+=F.ticks();
+    if(fBar) lg+=legendItem('box',BAR,'確率 '+T('P_{n}'));
+    if(fDim) lg+='<span><b style="background:'+BAR+';opacity:.35"></b><span>まだ調べていない '+T('n')+'</span></span>';
+    lg+=legendItem('box','var(--c-orange)','選んでいる '+T('n'));
+    if(scanBest>=0) lg+=legendItem('ring','',scanning?'ここまでで最も高い':'調べた中で最も高い');
+    const p=P_HALF[nVal]; lc+='<div>'+T(C30(nVal)+'='+COMB[nVal])+'</div>';
+    lc+='<div>'+T('P_{'+nVal+'}=\\dfrac{'+COMB[nVal]+'}{2^{30}}\\;(\\fallingdotseq '+apx(p)+')')+'</div>';
+    if(scanning){ if(nVal===scanBest) lc+='<div style="color:var(--c-green)">'+T('P_{'+nVal+'}')+' はここまで調べた中で最も高い確率です。</div>'; }
+    else if(nVal===MODE_HALF) lc+='<div style="color:var(--c-green)">'+T('P_{15}')+' はすべての '+T('P_{n}')+' の中で最も高い確率です。</div>';
+    else lc+='<div>最も高い '+T('P_{15}')+' と比べると '+T('P_{'+nVal+'}\\div P_{15}'+ratioRhs(nVal))+'</div>';
+    if(scanning) lc+='<div style="color:var(--muted)">'+T('n=0')+' から順に調べています。</div>';
+  } else if(mode===2){
+    const exp=P_HALF.map(p=>trials*p);
+    const yMax=Math.max(4,...counts,...exp)*1.12;
+    const F=frame(TT2,yMax,intTicks(yMax),'回数',pending?-1:lastK); s+=F.s;
+    let fBar=false, fHi=false, fExp=false, fBlue=false, fGray=false, fEmpty=false;
+    for(let n=0;n<=N;n++) if(counts[n]>0){
+      const hiBar=!pending&&n===lastK; if(hiBar) fHi=true; else fBar=true;
+      s+=bar(n,counts[n],F.py,hiBar?'var(--c-orange)':BAR,1);
+    }
+    if(trials>0) for(let n=0;n<=N;n++){
+      const y=F.py(exp[n]); if(BASE-y<0.6) continue;
+      fExp=true;
+      s+='<line x1="'+(px(n)-7).toFixed(2)+'" y1="'+y.toFixed(2)+'" x2="'+(px(n)+7).toFixed(2)+'" y2="'+y.toFixed(2)+'" stroke="var(--c-green)" stroke-width="3"/>';
+    }
+    s+=F.ticks();
+    const x0=mL+(PW-(15*28+14*6))/2;
+    for(let i=0;i<30;i++){
+      const x=x0+(i%15)*34, y=i<15?28:64;
+      if(!cells){ fEmpty=true; } else if(cells[i]) fBlue=true; else fGray=true;
+      if(!cells) s+='<rect x="'+x+'" y="'+y+'" width="28" height="28" rx="9" fill="none" stroke="#ccc" stroke-dasharray="4 3"/>';
+      else s+='<rect x="'+x+'" y="'+y+'" width="28" height="28" rx="9" fill="'+(cells[i]?'var(--c-blue)':'#d0d0d0')+'"'+
+              (cellAnim?' class="pop" style="animation-delay:'+(i*45)+'ms"':'')+'/>';
+    }
+    if(fEmpty) lg+='<span><b class="dash"></b><span>これから抽出する 30 個</span></span>';
+    if(fBlue) lg+=legendItem('box','var(--c-blue)','350 g 以上の食パン');
+    if(fGray) lg+=legendItem('box','#d0d0d0','350 g より軽い食パン');
+    if(fBar) lg+=legendItem('box',BAR,'その個数になった回数');
+    if(fHi) lg+=legendItem('box','var(--c-orange)','いまの標本の個数');
+    if(fExp) lg+=legendItem('line','var(--c-green)','目安（回数 '+T('\\times')+' 確率）');
+    if(pending) lc+='<div>30 個を抽出しています…</div>';
+    else if(trials===0) lc+='<div>まだ抽出していません。「30 個抽出する」をタップしましょう。</div>';
+    else lc+='<div>いまの標本では 350 g 以上が '+T(String(lastK))+' 個でした。</div>';
+    lc+='<div>標本を抽出した回数 '+T(String(trials))+' 回</div>';
+    if(trials>0){
+      lc+='<div>15 個だった回数 '+T(String(counts[15]))+' 回（目安 '+NW(T(trials+'\\times P_{15}\\fallingdotseq '+apx(trials*P_HALF[15]))+'）')+'</div>';
+      lc+='<div>8 個だった回数 '+T(String(counts[8]))+' 回（目安 '+NW(T(trials+'\\times P_{8}\\fallingdotseq '+apx(trials*P_HALF[8]))+'）')+'</div>';
+    }
+  } else {
+    const F=frame(TT1,YMAX1,[0.05,0.1,0.15,0.2],'確率',OBS); s+=F.s;
+    const md=modeOf(rVal);
+    for(let n=0;n<=N;n++) s+=bar(n,binom(n,rVal),F.py,n===OBS?'var(--c-orange)':BAR,1);
+    s+=ring(md,binom(md,rVal),F.py);
+    s+=F.ticks();
+    lg+=legendItem('box',BAR,'確率 '+T('P_{n}'));
+    lg+=legendItem('box','var(--c-orange)','実際に出た 8 個');
+    lg+=legendItem('ring','','この割合で最も確率が高い個数');
+    lc+='<div>'+T('P_{n}='+C30('n')+'\\,r^{n}(1-r)^{30-n},\\quad r='+rFmt(rVal))+'</div>';
+    lc+='<div style="color:var(--c-orange)">'+T('P_{8}\\fallingdotseq '+apx(binom(OBS,rVal)))+'</div>';
+    lc+='<div style="color:var(--c-green)">最も確率が高い個数は '+T(String(md))+' 個'+(md===OBS?'':NW('（'+T('P_{'+md+'}\\fallingdotseq '+apx(binom(md,rVal)))+'）'))+'</div>';
+    let msg;
+    if(md===OBS) msg='この割合なら、8 個は最も起こりやすい結果です。';
+    else if(rVal===0.5) msg='半分ずつ'+NW('（'+T('r=0.5')+'）')+'だと、8 個はかなり起こりにくい結果です。';
+    else msg='この割合では、最も起こりやすいのは 8 個ではありません。';
+    lc+='<div>'+msg+'</div>';
+  }
+  document.getElementById('graph').innerHTML=s;
+  document.getElementById('legend').innerHTML=lg;
+  document.getElementById('live-calc').innerHTML=lc;
+  syncButtons();
+}
+function syncButtons(){
+  document.getElementById('reset').disabled=trials===0 && !pending;
+  const goingTo = rId ? (rTo===0.5 ? 0.27 : 0.5) : (Math.abs(rVal-0.5)<1e-9 ? 0.27 : 0.5);
+  document.getElementById('anim-r').textContent = goingTo===0.5 ? '半分ずつにもどす' : '割合を下げてみる';
+}
+function setN(v){
+  nVal=Math.round(Math.max(0,Math.min(N,v)));
+  document.getElementById('n-slider').value=nVal; document.getElementById('n-value').textContent=String(nVal);
+}
+function setR(v){
+  const nv=Math.round(Math.max(0.2,Math.min(0.8,v))*100)/100;
+  const moved=nv!==rVal; rVal=nv;
+  document.getElementById('r-slider').value=rVal; document.getElementById('r-value').textContent=rFmt(rVal);
+  return moved;
+}
+function stopScan(){ if(scanId){ cancelAnimationFrame(scanId); scanId=null; scanK=-1; scanBest=-1; } }
+function stopR(){ if(rId){ cancelAnimationFrame(rId); rId=null; } }
+function stopSim(){ if(simId){ cancelAnimationFrame(simId); simId=null; } commit(); }
+function stopAll(){ stopScan(); stopR(); stopSim(); }
+function startScan(){
+  stopAll();
+  scanK=0; scanBest=0; setN(0); tLast=performance.now();
+  function frameFn(){
+    const now=performance.now();
+    if(now-tLast>=STEP){
+      tLast=now;
+      if(scanK>=N){ scanId=null; setN(scanBest); draw(); return; }
+      scanK++; setN(scanK);
+      if(P_HALF[scanK]>P_HALF[scanBest]+1e-15) scanBest=scanK;
+      draw();
+    }
+    scanId=requestAnimationFrame(frameFn);
+  }
+  scanId=requestAnimationFrame(frameFn);
+  draw();
+}
+function sample30(){ const a=[]; for(let i=0;i<30;i++) a.push(Math.random()<0.5); return a; }
+function commit(){
+  if(pending){ const k=pending.filter(x=>x).length; counts[k]++; trials++; lastK=k; pending=null; cellAnim=false; }
+}
+function drawOne(){
+  stopSim();
+  cells=sample30(); pending=cells; cellAnim=true;
+  draw();
+  const t0=performance.now();
+  function frameFn(){ if(performance.now()-t0>=30*45+350){ simId=null; commit(); draw(); } else simId=requestAnimationFrame(frameFn); }
+  simId=requestAnimationFrame(frameFn);
+}
+function drawMany(){
+  stopSim();
+  let left=100; tLast=performance.now()-60;
+  function frameFn(){
+    const now=performance.now();
+    if(now-tLast>=60){
+      tLast=now;
+      for(let j=0;j<4&&left>0;j++,left--){ cells=sample30(); pending=cells; commit(); }
+      draw();
+    }
+    simId = left>0 ? requestAnimationFrame(frameFn) : null;
+  }
+  simId=requestAnimationFrame(frameFn);
+}
+function resetSim(){ stopSim(); counts=new Array(N+1).fill(0); trials=0; lastK=-1; cells=null; draw(); }
+function sweepR(){
+  const to = rId ? (rTo===0.5?0.27:0.5) : (Math.abs(rVal-0.5)<1e-9 ? 0.27 : 0.5);
+  stopAll(); rTo=to;
+  const from=rVal, dur=Math.max(900,2600*Math.abs(to-from)/0.23);
+  let t0=null;
+  function frameFn(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    const moved=setR(from+(to-from)*e);
+    rId = pr<1 ? requestAnimationFrame(frameFn) : null;
+    if(moved||pr===1) draw();
+  }
+  rId=requestAnimationFrame(frameFn);
+  syncButtons();
+}
+function applyMode(){
+  stopAll();
+  ['tab1','tab2','tab3'].forEach((id,i)=>{ document.getElementById(id).className='tab'+(mode===i+1?' active':''); });
+  const show=(id,on)=>{ document.getElementById(id).style.display=on?'':'none'; };
+  show('row-n',mode===1); show('row-r',mode===3); show('scan',mode===1); show('drag-hint',mode===1);
+  show('draw1',mode===2); show('draw100',mode===2); show('reset',mode===2); show('anim-r',mode===3);
+  document.getElementById('svg-wrap').style.touchAction = mode===1 ? 'pan-y' : 'auto';
+  const desc={
+    1:'棒の高さは、半分ずつの母集団から 30 個を抽出したとき、350 g 以上がちょうど '+T('n')+' 個である確率 '+T('P_{n}')+' です。スライダーで '+T('n')+' を選ぶと、その確率が下に出ます。「順に調べる」では '+T('n=0')+' から 1 つずつ棒を見ていき、それまでで最も高い棒を緑の枠で囲みます。',
+    2:'半分ずつの母集団から 30 個を無作為抽出することを、くり返し試します。上の 30 個は今回の標本で、青が 350 g 以上、灰色が 350 g より軽い食パンです。下のグラフは 350 g 以上の個数ごとに何回出たかを数えたもので、緑の線は「抽出した回数 '+T('\\times')+' 確率」の目安です。縦の目盛りは回数に合わせて変わります。',
+    3:'母集団のうち 350 g 以上のものの割合を '+T('r')+' として、確率の分布がどう変わるかを見ます。'+T('r=0.5')+' が問題の「半分ずつ」の場合です。オレンジの棒が実際に出た 8 個、緑の枠がその割合で最も確率が高い個数です。'
+  };
+  document.getElementById('mode-desc').innerHTML=desc[mode];
+  document.getElementById('note-box').innerHTML=
+    '8 個という結果は、半分ずつの母集団からでも起こらないわけではありません。ただし、その確率 '+T('P_{8}')+' は '+T('0.00545')+' 程度とかなり低いので、「半分ずつである」という前提のほうを疑うのが自然です。このように、標本の様子から母集団について確率を用いて推測します。';
+  scanK=-1; scanBest=-1;
+  if(mode===1) setN(8); if(mode===3) setR(0.5);
+  draw();
+}
+function setupControls(){
+  const ns=document.getElementById('n-slider'), rs=document.getElementById('r-slider');
+  ns.addEventListener('input',()=>{ const v=parseFloat(ns.value); stopScan(); setN(v); draw(); });
+  rs.addEventListener('input',()=>{ const v=parseFloat(rs.value); stopR(); setR(v); draw(); });
+  [1,2,3].forEach(m=>document.getElementById('tab'+m).addEventListener('click',()=>{ mode=m; applyMode(); }));
+  const on=(id,f)=>document.getElementById(id).addEventListener('click',f);
+  on('scan',startScan); on('draw1',drawOne); on('draw100',drawMany); on('reset',resetSim); on('anim-r',sweepR);
+}
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0;
+  function toN(cx){ const rect=svg.getBoundingClientRect(); return ((cx-rect.left)/rect.width*W-mL)/PW*(N+1)-0.5; }
+  function startDrag(cx,cy){
+    if(mode!==1) return;
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
+    if(sx>mL-8 && sx<mL+PW+8 && sy>TT1-12 && sy<BASE+24){ stopScan(); dragging=true; setN(toN(cx)); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ setN(toN(cx)); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  // a horizontal swipe drags n; a vertical swipe scrolls the page; a tap jumps to that bar
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return;
+    const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

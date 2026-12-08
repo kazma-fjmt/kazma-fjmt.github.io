@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>濃厚接触と新たな感染者の人数</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ringed { box-sizing: border-box; border-radius: 50%; border-style: solid; border-color: #333; background-repeat: no-repeat; background-position: center; }
+  .legend > span > b.frame { background: transparent; border: 2px solid var(--c-blue); border-radius: 2px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>濃厚接触と新たな感染者の人数</h1>
+  <p class="subtitle">10000 人の都市をマス目で表し、濃厚接触した人のうち何人が新たに感染するかを、割合で確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>人口 10000 人のある都市で、人の出入りはないものとし、感染の様子を週ごとに見ます。第 <span id="f-n"></span> 週の感染可能者（感染症にかかる可能性がある人）を <span id="f-Sn"></span> 人、発症者（感染症にかかり感染力をもつ人）を <span id="f-In"></span> 人とします。ここでは回復を考えないので、2 つを合わせるといつも 10000 人です。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>週ごとに、発症者 1 人あたり <span id="f-m"></span> 人の割合で発症者との濃厚接触が起こります。接触の機会は都市の人すべてに等しくあり、感染可能者が濃厚接触すると必ず感染して、次の週から発症者になります。濃厚接触の相手がすでに発症者なら、新しい感染は起こりません。</p>
+  <div class="formula-box" id="f-share"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>発症者 <span id="lbl-i"></span> =</label>
+    <input type="range" id="i-slider" min="100" max="1000" step="100" value="100">
+    <span class="slider-val" id="i-value">100</span>
+  </div>
+  <div class="slider-row">
+    <label>1 人あたりの接触 <span id="lbl-m"></span> =</label>
+    <input type="range" id="m-slider" min="1" max="3" step="1" value="1">
+    <span class="slider-val" id="m-value">1</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-c">濃厚接触を起こす</button>
+    <button class="btn" id="anim-u">発症者を上の行に集める</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 540" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=540,GX=20,GY=20,P=5,CS=4.2,N=100;
+const C_S='#c9d8f5', C_DARK='#333';
+let GRID='';
+for(let i=0;i<N;i++){
+  const g=CS+(P-CS)/2+P*i;
+  GRID+='M'+(GX+g).toFixed(2)+' '+GY+'v'+(P*N)+'M'+GX+' '+(GY+g).toFixed(2)+'h'+(P*N);
+}
+const STEP=300;
+let iVal=100, mVal=1;
+let uVal=0, uTo=1, uAnim=null;
+let cK=0, cAnim=null, cLast=0;
+let inf, tgt, swapped, contacts, lastLegend='', lastCalc='';
+
+function rng(seed){
+  return function(){
+    seed|=0; seed=seed+0x6D2B79F5|0;
+    let t=Math.imul(seed^seed>>>15,1|seed);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return ((t^t>>>14)>>>0)/4294967296;
+  };
+}
+function shuffled(n,seed){
+  const a=[], r=rng(seed);
+  for(let i=0;i<n;i++) a.push(i);
+  for(let i=n-1;i>0;i--){ const j=Math.floor(r()*(i+1)); const t=a[i]; a[i]=a[j]; a[j]=t; }
+  return a;
+}
+const ORDER=shuffled(N*N,7);
+const ROWCOLS=[];
+for(let r=0;r<N;r++) ROWCOLS.push(shuffled(N,1000+r));
+
+/* who is infected, where each person goes when the infected are gathered,
+   and which persons are contacted (the same number in every row of the gathered layout) */
+function build(){
+  const k=iVal/100;
+  inf=new Uint8Array(N*N);
+  for(let i=0;i<iVal;i++) inf[ORDER[i]]=1;
+  tgt=new Int32Array(N*N);
+  for(let p=0;p<N*N;p++) tgt[p]=p;
+  const A=[], B=[];
+  for(let p=0;p<N*N;p++){
+    const top=Math.floor(p/N)<k;
+    if(inf[p] && !top) A.push(p);
+    if(!inf[p] && top) B.push(p);
+  }
+  for(let i=0;i<A.length;i++){ tgt[A[i]]=B[i]; tgt[B[i]]=A[i]; }
+  swapped=A.concat(B);
+  const occ=new Int32Array(N*N);
+  for(let p=0;p<N*N;p++) occ[tgt[p]]=p;
+  contacts=[];
+  const per=mVal*k;
+  for(let r=0;r<N;r++){
+    for(let j=0;j<per;j++){
+      const p=occ[r*N+ROWCOLS[r][j]];
+      contacts.push({p:p, row:r, inf:inf[p]===1});
+    }
+  }
+}
+
+function pos(p){
+  const hx=p%N, hy=Math.floor(p/N), t=tgt[p], tx=t%N, ty=Math.floor(t/N);
+  return [GX+P*(hx+(tx-hx)*uVal), GY+P*(hy+(ty-hy)*uVal)];
+}
+function cell(x,y,w){ w=w||CS; return 'M'+x.toFixed(2)+' '+y.toFixed(2)+'h'+w+'v'+w+'h-'+w+'z'; }
+
+function counts(){
+  const k=iVal/100, per=mVal*k, rows=Math.min(N,10*cK);
+  const total=per*rows, infc=per*Math.min(k,rows);
+  return {k:k, per:per, total:total, infc:infc, sus:total-infc};
+}
+
+function draw(){
+  const u=uVal, moving=u>0&&u<1, sorted=u===1, enumerating=cAnim!==null;
+  const c=counts();
+  /* every cell starts light blue; white gaps between the cells form the grid */
+  let s='<rect x="'+GX+'" y="'+GY+'" width="'+(P*N)+'" height="'+(P*N)+'" fill="'+C_S+'"/>';
+  s+='<path d="'+GRID+'" fill="none" stroke="#fff" stroke-width="'+(P-CS)+'"/>';
+  if(moving){
+    let d='';
+    swapped.forEach(p=>{ d+=cell(GX+P*(p%N)-0.2, GY+P*Math.floor(p/N)-0.2, 4.6); });
+    s+='<path d="'+d+'" fill="#fff"/>';
+    let b='';
+    swapped.forEach(p=>{ if(!inf[p]){ const q=pos(p); b+=cell(q[0],q[1]); } });
+    s+='<path d="'+b+'" fill="'+C_S+'"/>';
+  }
+  let red='';
+  for(let i=0;i<iVal;i++){ const q=pos(ORDER[i]); red+=cell(q[0],q[1]); }
+  s+='<path d="'+red+'" fill="var(--c-red)"/>';
+  let ora='', dark='', rings='';
+  const shown=Math.min(N,10*cK), ringOn=c.infc>0 && c.infc<=12;
+  contacts.forEach(o=>{
+    if(o.row>=shown) return;
+    const q=pos(o.p);
+    if(o.inf){
+      dark+=cell(q[0],q[1]);
+      if(ringOn) rings+='<circle cx="'+(q[0]+CS/2).toFixed(2)+'" cy="'+(q[1]+CS/2).toFixed(2)+'" r="7" fill="none" stroke="'+C_DARK+'" stroke-width="1.6"/>';
+    } else ora+=cell(q[0],q[1]);
+  });
+  if(ora) s+='<path d="'+ora+'" fill="var(--c-orange)"/>';
+  if(dark) s+='<path d="'+dark+'" fill="'+C_DARK+'"/>';
+  s+=rings;
+  const band=enumerating && sorted && cK>0;
+  if(band){
+    const g=Math.min(cK,10)-1;
+    s+='<rect x="'+(GX-2.5)+'" y="'+(GY+P*10*g-2)+'" width="'+(P*N+4)+'" height="'+(P*10+3.2)+'" fill="none" stroke="var(--c-blue)" stroke-width="2" rx="2"/>';
+  }
+  if(sorted){
+    const yk=GY+P*c.k, BX=528;
+    s+='<path d="M '+(BX-5)+' '+(GY+0.4)+' H '+BX+' V '+(yk-0.8)+' H '+(BX-5)+'" fill="none" stroke="var(--c-red)" stroke-width="1.8"/>';
+    s+='<path d="M '+(BX-5)+' '+(yk+0.4)+' H '+BX+' V '+(GY+P*N-0.8)+' H '+(BX-5)+'" fill="none" stroke="var(--c-blue)" stroke-width="1.8"/>';
+    const fo=(y,col,l)=>'<foreignObject x="'+(BX+6)+'" y="'+y.toFixed(1)+'" width="44" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:15px;color:'+col+';display:inline-block;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff">'+T(l)+'</div></foreignObject>';
+    s+=fo(GY+P*c.k/2-12,'var(--c-red)','I_1');
+    s+=fo((yk+GY+P*N)/2-12,'var(--c-blue)','S_1');
+  }
+  document.getElementById('graph').innerHTML=s;
+  syncButtons();
+  updateLegend(c,shown,ringOn,band,sorted);
+  updateCalc(c,enumerating,sorted);
+}
+
+function updateLegend(c,shown,ringOn,band,sorted){
+  const sc=document.getElementById('graph').getBoundingClientRect().width/W||1;
+  const lw='height:'+Math.max(1,1.8*sc).toFixed(1)+'px;';
+  const key=[shown>0&&c.sus>0, shown>0&&c.infc>0, ringOn, band, sorted, lw].join('|');
+  if(key===lastLegend) return;
+  lastLegend=key;
+  let h='<span><b style="background:'+C_S+'"></b><span>感染可能者</span></span>'+
+        '<span><b style="background:var(--c-red)"></b><span>発症者</span></span>';
+  if(shown>0&&c.sus>0) h+='<span><b style="background:var(--c-orange)"></b><span>濃厚接触した感染可能者（次の週から発症者）</span></span>';
+  const z=v=>(v*sc).toFixed(1)+'px';
+  const rs=ringOn?'class="ringed" style="width:'+z(15.6)+';height:'+z(15.6)+';border-width:'+z(1.6)+';background-image:linear-gradient('+C_DARK+','+C_DARK+');background-size:'+z(CS)+' '+z(CS)+'"'
+                 :'style="background:'+C_DARK+'"';
+  if(shown>0&&c.infc>0) h+='<span><b '+rs+'></b><span>濃厚接触した発症者（新しい感染にならない'+(ringOn?'、丸で囲む':'')+'）</span></span>';
+  if(band) h+='<span><b class="frame"></b><span>いま接触が現れた 10 行</span></span>';
+  if(sorted) h+='<span><i style="'+lw+'background:var(--c-red)"></i><span>発症者の行</span></span>'+
+                '<span><i style="'+lw+'background:var(--c-blue)"></i><span>感染可能者の行</span></span>';
+  document.getElementById('legend').innerHTML=h;
+}
+
+function updateCalc(c,enumerating,sorted){
+  const S=10000-iVal, mI=mVal*iVal, newI=mVal*c.k*(100-c.k);
+  const key=[iVal,mVal,cK,enumerating,sorted].join('|');
+  if(key===lastCalc) return;
+  lastCalc=key;
+  let h='<div>'+T('S_1 = '+S+',\\quad I_1 = '+iVal+',\\quad m = '+mVal)+'</div>';
+  h+='<div>濃厚接触した人　'+T('m \\times I_1 = '+mVal+' \\times '+iVal+' = '+mI)+' 人</div>';
+  h+='<div style="color:var(--c-orange)">そのうち感染可能者　'+T(mI+' \\times \\dfrac{S_1}{10000} = '+mI+' \\times \\dfrac{'+S+'}{10000} = '+newI)+' 人</div>';
+  if(cK>0){
+    const done=!enumerating && cK>=10;
+    h+='<div>'+(done?'図の濃厚接触は全部で ':'ここまでに図に現れた濃厚接触は ')+c.total+' 人（感染可能者 '+c.sus+' 人、発症者 '+c.infc+' 人）</div>';
+  }
+  if(sorted){
+    h+='<div>発症者を集めると、発症者の行は '+c.k+' 行、感染可能者の行は '+(100-c.k)+' 行です。</div>';
+    h+='<div>1 行（100 人）あたりの濃厚接触　'+T('\\dfrac{'+mI+'}{100} = '+c.per)+' 人ずつ</div>';
+    h+='<div style="color:var(--c-orange)">感染可能者の行の濃厚接触　'+T(c.per+' \\times '+(100-c.k)+' = '+newI)+' 人</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function syncButtons(){
+  const goingTo = uAnim ? 1-uTo : (uVal>=0.5 ? 0 : 1);
+  document.getElementById('anim-u').textContent = goingTo===1 ? '発症者を上の行に集める' : 'もとの位置にもどす';
+}
+
+function stopU(){
+  if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; uVal=uTo; }
+}
+function sweepU(){
+  const to = uAnim ? 1-uTo : (uVal>=0.5 ? 0 : 1);
+  if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; }
+  uTo=to;
+  const from=uVal;
+  const dur=Math.max(900, 2400*Math.abs(to-from));
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    uVal = pr<1 ? from+(to-from)*e : to;
+    uAnim = pr<1 ? requestAnimationFrame(frame) : null;
+    draw();
+  }
+  uAnim=requestAnimationFrame(frame);
+  syncButtons();
+}
+
+/* contacts appear 10 rows at a time; each stage stays at least STEP ms */
+function stopC(){
+  if(cAnim){ cancelAnimationFrame(cAnim); cAnim=null; cK=10; }
+}
+function runContacts(){
+  if(cAnim){ cancelAnimationFrame(cAnim); cAnim=null; }
+  cK=1; cLast=performance.now();
+  function frame(){
+    const now=performance.now();
+    if(now-cLast>=STEP){
+      cLast=now;
+      if(cK<10){ cK++; }
+      else { cAnim=null; draw(); return; }
+      cAnim=requestAnimationFrame(frame);
+      draw();
+      return;
+    }
+    cAnim=requestAnimationFrame(frame);
+  }
+  cAnim=requestAnimationFrame(frame);
+  draw();
+}
+
+function setupControls(){
+  const is=document.getElementById('i-slider'), ms=document.getElementById('m-slider');
+  is.addEventListener('input',()=>{
+    const v=parseInt(is.value,10);
+    stopU(); stopC();
+    iVal=Math.max(100,Math.min(1000,Math.round(v/100)*100));
+    document.getElementById('i-value').textContent=iVal;
+    build(); draw();
+  });
+  ms.addEventListener('input',()=>{
+    const v=parseInt(ms.value,10);
+    stopU(); stopC();
+    mVal=Math.max(1,Math.min(3,v));
+    document.getElementById('m-value').textContent=mVal;
+    build(); draw();
+  });
+  document.getElementById('anim-u').addEventListener('click',sweepU);
+  document.getElementById('anim-c').addEventListener('click',runContacts);
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 第 1 週の人数と条件を確かめる',
+      formula:'S_1 = 9900,\\quad I_1 = 100,\\quad S_1 + I_1 = 10000,\\quad m = 1' },
+    { label:'Step 2: 発症者 1 人あたり 1 人と濃厚接触するので、発症者の人数に掛ける',
+      formula:'m \\times I_1 = 1 \\times 100 = 100 \\ (\\text{人})' },
+    { label:'Step 3: 接触の機会は 10000 人すべてに等しいので、相手が感染可能者である割合は都市全体の割合と同じ',
+      formula:'\\dfrac{S_1}{10000} = \\dfrac{9900}{10000} = \\dfrac{99}{100}' },
+    { label:'Step 4: 濃厚接触した 100 人のうち、感染可能者の人数を求める',
+      formula:'100 \\times \\dfrac{99}{100} = 99 \\ (\\text{人})' },
+    { label:'Step 5: 感染可能者は濃厚接触すると必ず感染するので、新たに感染するのはこの人たち',
+      formula:'\\text{第 1 週に新たに感染する人} = 99 \\ \\text{人}' },
+    { label:'Step 6: 残りの濃厚接触は、相手がすでに発症者',
+      formula:'100 - 99 = 1 \\ (\\text{人}) \\quad \\text{は新たな感染にならない}' },
+    { label:'Step 7: 図の上での意味（問の値 '+T('I_1 = 100,\\ m = 1')+' のまま、「濃厚接触を起こす」と「発症者を上の行に集める」をどちらもタップしたあと）',
+      formula:'\\text{100 行の各行に 1 人ずつ接触し、感染可能者の行は 99 行}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function init(){
+  const spans={'f-n':'n','f-Sn':'S_n','f-In':'I_n','f-m':'m','lbl-i':'I_1','lbl-m':'m'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('S_n + I_n = 10000', document.getElementById('f-rule'), true);
+  tex('(\\text{濃厚接触した人のうち感染可能者の割合}) = \\dfrac{S_n}{10000}', document.getElementById('f-share'), true);
+  tex('\\begin{aligned}&S_1 = 9900,\\quad I_1 = 100,\\quad m = 1 \\text{ のとき}\\\\'+
+      '&\\text{(1) 10000 人のうち、第 1 週に発症者と濃厚接触した人は何人か。}\\\\'+
+      '&\\text{(2) (1) のうち、第 1 週に新たに感染する人は何人か。}\\end{aligned}',
+      document.getElementById('f-problem'), true);
+  tex('\\text{(1) } 1 \\times 100 = 100 \\ \\text{人} \\qquad \\text{(2) } 100 \\times \\dfrac{9900}{10000} = 99 \\ \\text{人}',
+      document.getElementById('result-box'), true);
+  document.getElementById('mode-desc').innerHTML=
+    '図の 1 マスが 1 人です。横 1 行に 100 人、それが 100 行あって 10000 人です。はじめは問の値 <span style="white-space:nowrap">'+
+    T('I_1 = 100,\\ m = 1')+'</span> で、発症者（赤）が都市のあちこちにいます。'+
+    '「濃厚接触を起こす」をタップすると、濃厚接触した人が 10 回に分けて現れます。'+
+    '「発症者を上の行に集める」をタップすると、発症者が上の行に、感染可能者がその下に並びかわります。濃厚接触を起こしたあとに集めると、どの行にも同じ人数ずつ接触があることが見えます。';
+  document.getElementById('note-box').innerHTML=
+    '実際にだれと接触するかは偶然で決まるので、ちょうど割合どおりになるとは限りません。'+
+    '接触の機会が全員に等しいことから、濃厚接触した人のうち感染可能者は '+T('\\dfrac{S_1}{10000}')+' の割合だけいると考えます。'+
+    '図では、割合どおりになる場合として、どの行にも同じ人数ずつ接触を置いています。';
+  initWalkthrough();
+  setupControls();
+  build();
+  draw();
+  window.addEventListener('resize',draw);
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

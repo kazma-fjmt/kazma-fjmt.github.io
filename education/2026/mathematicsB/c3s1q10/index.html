@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>縦軸に常用対数をとって点を記入</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; white-space: nowrap; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .compare-table.tight th, .compare-table.tight td { padding: .45rem .55rem; }
+  .compare-table .done { background: #eaf1ff; color: var(--c-blue); font-weight: 600; }
+  .compare-table caption { font-size: .85rem; color: var(--muted); padding-bottom: .3rem; }
+  .source { font-size: .78rem; color: var(--muted); margin: .25rem 0 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ring { width: 16px; height: 16px; border-radius: 50%; background: transparent; border: 2.5px solid var(--c-orange); }
+  .legend > span > i.dash { height: 2px; background: repeating-linear-gradient(90deg, #999 0 5px, transparent 5px 9px); }
+  .legend > span > i.poly { height: 2px; background: #bbb; }
+  .compare-table .calc { color: var(--c-purple); font-weight: 700; }
+  .compare-table .blank { background: #f3f3f3; min-width: 3.2rem; }
+
+  p .katex { white-space: nowrap; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>縦軸に常用対数をとって点を記入</h1>
+  <p class="subtitle">台数 <span data-t="y"></span> を <span data-t="Y=\log_{10} y"></span> に直し、縦軸に <span data-t="Y"></span> をとった座標平面に 9 個の点 <span data-t="(x,\,Y)"></span> を記入しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>2005 年からの経過年数を <span style="white-space:nowrap"><span data-t="x"></span>（年）、</span>全世界のスマートフォンの稼働台数を <span style="white-space:nowrap"><span data-t="y"></span>（千万台）</span>とします。<span data-t="y"></span> は年を追うごとに急激に増えるので、そのまま点 <span data-t="(x,\,y)"></span> を記入すると、はじめの数年の点は <span data-t="x"></span> 軸のすぐ近くに集まり、右の方の点だけが急に上がります。</p>
+  <p>そこで <span data-t="y"></span> の値の代わりに、<span data-t="y"></span> の桁数に着目した <span data-t="Y=\log_{10} y"></span> の値で変化の様子をとらえます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p><span data-t="Y"></span> が 1 増えるごとに <span data-t="y"></span> は 10 倍になります。縦の目もりを <span data-t="Y"></span> で等間隔に刻むと、<span data-t="y"></span> の値 10, 100, 1000 が等間隔に並ぶ、縦軸が対数で表されたグラフになります。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">縦の目もりを変える</button>
+    <button class="tab" id="tab2">1 点ずつ記入する</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>西暦</label>
+    <input type="range" id="year-slider" min="0" max="8" step="1" value="6">
+    <span class="slider-val" id="year-value">2011 年</span>
+  </div>
+  <div class="slider-row" id="u-row">
+    <label><span data-t="y"></span> から <span data-t="Y"></span> へ</label>
+    <input type="range" id="u-slider" min="0" max="1" step="0.01" value="0">
+    <span class="slider-val" id="u-value">0 %</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-u"></button>
+    <button class="btn primary" id="rec-one">この点を記入する</button>
+    <button class="btn" id="rec-all">残りを順に記入する</button>
+    <button class="btn" id="clear">消してやり直す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 506" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグしても、注目する年<span style="white-space:nowrap">（<span data-t="x"></span></span> の値）を選べます。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table tight" id="data-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});} function md(s){return s.replace(/\$([^$]+)\$/g,(m,l)=>T(l));}
+function NW(l,after,before){return '<span style="white-space:nowrap">'+(before||'')+T(l)+(after||'')+'</span>';}
+
+const YR=[2005,2006,2007,2008,2009,2010,2011,2012,2013];
+const YV=[6,10,16,26,39,56,81,132,195];
+const YS=['0.7782','1.0000','1.2041','1.4150','1.5911','1.7482','1.9085','2.1206','2.2900'];
+const YN=YS.map(Number), CALC=[6,8], N=9;
+const W=600,H=506,mL=58,mR=58,PW=W-mL-mR,TT=50,TH=400,XR=8.6;
+function px(x){ return mL+x/XR*PW; }
+function ph(h){ return TT+TH-h*TH; }
+// height (0..1) of the value y when the vertical scale is u of the way from y to Y=log y
+function hU(y,u){ return (1-u)*y/200+u*Math.log10(y)/3; }
+function hPt(k,u){ return (1-u)*YV[k]/200+u*YN[k]/3; }
+function ease(p){ return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+function yTex(k){ return '\\log_{10} '+YV[k]+(k===1?'=1':'\\fallingdotseq '+YS[k]); }
+function ySuf(k){ return k===1?'':(CALC.indexOf(k)>=0?'（常用対数表で求めた値。小数第 4 位まで）':'（小数第 4 位までの近似値）'); }
+function yVal(k){ return k===1?'Y=1':'Y\\fallingdotseq '+YS[k]; }
+
+let mode=1, sel=6, uVal=0, uTo=1, uAnim=null, uDir=1;
+let rec=new Array(N).fill(false), shown=-1, anim=null, animId=null;
+let legendKey=null, calcKey=null, tableKey=null;
+const DC=700, DH=900, DV=1100, DP=600;
+
+function init(){
+  document.querySelectorAll('[data-t]').forEach(el=>{ el.innerHTML=T(el.getAttribute('data-t')); });
+  tex('\\begin{gathered}Y=\\log_{10} y \\quad\\left(\\,y=10^{Y}\\,\\right)\\\\ y=10,\\ 100,\\ 1000 \\text{ のとき } Y=1,\\ 2,\\ 3\\end{gathered}', document.getElementById('f-rule'), true);
+  const pb=document.getElementById('f-problem');
+  pb.innerHTML='<div id="f-problem-text"></div><div class="table-wrap"><table class="compare-table tight">'+
+    '<caption>表 2　スマートフォンの稼働台数と常用対数</caption>'+tableHTML(-1,null,true)+'</table></div>';
+  tex('\\begin{gathered}\\text{表 2 のデータが表す点 }(x,\\ Y)\\text{ を、縦軸に }Y=\\log_{10} y\\text{ をとった}\\\\'+
+      '\\text{座標平面上に記入せよ。}\\quad\\text{（座標平面は }0\\leqq x\\leqq 8,\\ 0\\leqq Y\\leqq 3\\text{）}\\\\'+
+      '\\text{表 2 の空欄の }Y\\text{ は、常用対数表を用いて求める。}\\end{gathered}',
+      document.getElementById('f-problem-text'), true);
+  tex('\\begin{gathered}\\text{次の 9 個の点を記入する}\\\\'+
+      '(0,\\,0.7782),\\ (1,\\,1.0000),\\ (2,\\,1.2041),\\\\(3,\\,1.4150),\\ (4,\\,1.5911),\\ (5,\\,1.7482),\\\\'+
+      '(6,\\,1.9085),\\ (7,\\,2.1206),\\ (8,\\,2.2900)\\\\\\text{（記入した 9 点は、ほぼ一直線に並ぶ）}\\end{gathered}',
+      document.getElementById('result-box'), true);
+  document.getElementById('note-box').innerHTML=
+    '常用対数表の値は四捨五入されているので、表 2 の '+T('Y')+' は小数第 4 位までの近似値です（ちょうどなのは '+T('y=10')+' の '+T('Y=1')+' だけ）。'+
+    '図の右の目もりが '+NW('Y','、')+'左の目もりはその高さに当たる '+T('y')+' の値です。縦軸に '+T('Y')+' をとると、'+T('Y=1,\\ 2,\\ 3')+' の高さがそれぞれ '+T('y=10,\\ 100,\\ 1000')+' に当たります。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function tableHTML(hl,done,blank){
+  let r1='<tr><th class="rowhead">西暦</th>', r2='<tr><th class="rowhead">'+T('x')+'（年）</th>',
+      r3='<tr><th class="rowhead">'+T('y')+'（千万台）</th>', r4='<tr><th class="rowhead">'+T('Y=\\log_{10} y')+'</th>';
+  for(let k=0;k<N;k++){
+    const c=k===hl?'mark':(done&&done[k]?'done':'');
+    const isC=CALC.indexOf(k)>=0;
+    const at=c?' class="'+c+'"':'';
+    r1+='<td'+at+'>'+YR[k]+'</td>'; r2+='<td'+at+'>'+k+'</td>'; r3+='<td'+at+'>'+YV[k]+'</td>';
+    if(blank && isC) r4+='<td class="blank"></td>';
+    else r4+='<td class="'+(c+(isC&&c!=='mark'?' calc':'')).trim()+'">'+YS[k]+'</td>';
+  }
+  return r1+'</tr>'+r2+'</tr>'+r3+'</tr>'+r4+'</tr>';
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 縦軸には $y$ の代わりに $Y$ をとる',
+      formula:'Y=\\log_{10} y \\qquad y=10 \\text{ なら } Y=1,\\quad y=100 \\text{ なら } Y=2' },
+    { label:'Step 2: 2011 年の空欄を常用対数表で求める',
+      formula:'\\log_{10} 81=\\log_{10} 8.1+\\log_{10} 10 \\fallingdotseq 0.9085+1=1.9085' },
+    { label:'Step 3: 2013 年の空欄も同じように求める',
+      formula:'\\log_{10} 195=\\log_{10} 1.95+\\log_{10} 100 \\fallingdotseq 0.2900+2=2.2900' },
+    { label:'Step 4: 表 2 の 1 列が点 $(x,\\,Y)$ になる',
+      formula:'\\text{2011 年の列}:\\ x=6,\\ Y\\fallingdotseq 1.9085 \\quad\\text{より}\\quad \\text{点 }(6,\\,1.9085)' },
+    { label:'Step 5: 縦の目もりで高さを読む（細い線 1 本ごとに 0.1）',
+      formula:'Y\\fallingdotseq 1.9085 \\text{ は 1.9 と 2.0 の間で 1.9 のすぐ上}, \\qquad Y\\fallingdotseq 0.7782 \\text{ は 0.7 と 0.8 の間}' },
+    { label:'Step 6: 9 つの列をすべて点に直して記入する',
+      formula:'\\begin{aligned}&(0,\\,0.7782),\\ (1,\\,1.0000),\\ (2,\\,1.2041),\\ (3,\\,1.4150),\\ (4,\\,1.5911),\\\\&(5,\\,1.7482),\\ (6,\\,1.9085),\\ (7,\\,2.1206),\\ (8,\\,2.2900)\\end{aligned}' },
+    { label:'Step 7: 記入した 9 点の並びを見る（「1 点ずつ記入する」で 9 点を記入したあと）',
+      formula:'\\begin{aligned}&\\text{前の年からの }Y\\text{ の増え方}:\\ 0.2218,\\ 0.2041,\\ 0.2109,\\ 0.1761,\\\\&0.1571,\\ 0.1603,\\ 0.2121,\\ 0.1694 \\quad \\text{（どれも 0.2 くらいで、点はほぼ一直線）}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function setSel(k){
+  sel=k;
+  document.getElementById('year-slider').value=k;
+  document.getElementById('year-value').textContent=YR[k]+' 年';
+}
+function setU(v){
+  v=Math.max(0,Math.min(1,v));
+  if(v>uVal) uDir=1; else if(v<uVal) uDir=-1;
+  uVal=v;
+  document.getElementById('u-slider').value=v;
+  document.getElementById('u-value').textContent=Math.round(v*100)+' %';
+}
+function stopU(snap){
+  if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; if(snap) setU(uTo); }
+}
+let btnKey=-1;
+function syncButtons(){
+  const goingTo=uAnim?1-uTo:(uVal>=0.5?0:1);
+  if(goingTo===btnKey) return;
+  btnKey=goingTo;
+  document.getElementById('anim-u').innerHTML=goingTo===1?'縦軸を '+T('Y')+' にする':'縦軸を '+T('y')+' にもどす';
+}
+function sweepU(){
+  const to=uAnim?1-uTo:(uVal>=0.5?0:1);
+  if(uAnim){ cancelAnimationFrame(uAnim); uAnim=null; }
+  uTo=to;
+  const from=uVal, dur=Math.max(900,2800*Math.abs(to-from));
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    setU(pr<1?from+(to-from)*ease(pr):to);
+    uAnim=pr<1?requestAnimationFrame(frame):null;
+    draw();
+  }
+  uAnim=requestAnimationFrame(frame);
+  syncButtons();
+}
+
+// finish the running recording at once: the point being drawn is recorded
+function finishAnim(){
+  if(animId){ cancelAnimationFrame(animId); animId=null; }
+  if(anim){ rec[anim.k]=true; shown=anim.k; anim=null; }
+}
+function dhOf(k){ return k===0?0:DH; }
+function frame(){
+  const now=performance.now(), k=anim.k, e=now-anim.t0, t1=DC+dhOf(k)+DV;
+  if(e>=t1) rec[k]=true;
+  if(e>=t1+DP){
+    shown=k;
+    const nx=anim.chain?rec.indexOf(false):-1;
+    if(nx>=0){ anim={k:nx,t0:now,chain:true}; setSel(nx); } else anim=null;
+  }
+  draw();
+  animId=anim?requestAnimationFrame(frame):null;
+}
+function startAnim(k,chain){
+  finishAnim(); setSel(k);
+  anim={k:k,t0:performance.now(),chain:chain}; shown=-1;
+  draw();
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ys=document.getElementById('year-slider'), us=document.getElementById('u-slider');
+  ys.addEventListener('input',()=>{ const v=parseInt(ys.value,10); finishAnim(); setSel(v); draw(); });
+  us.addEventListener('input',()=>{ const v=parseFloat(us.value); stopU(false); setU(v); draw(); });
+  document.getElementById('anim-u').addEventListener('click',sweepU);
+  document.getElementById('rec-one').addEventListener('click',()=>startAnim(sel,false));
+  document.getElementById('rec-all').addEventListener('click',()=>{
+    finishAnim(); const nx=rec.indexOf(false); if(nx>=0) startAnim(nx,true); else draw();
+  });
+  document.getElementById('clear').addEventListener('click',()=>{ finishAnim(); rec.fill(false); shown=-1; draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+}
+
+function applyMode(){
+  finishAnim(); stopU(true);
+  document.getElementById('tab1').classList.toggle('active',mode===1);
+  document.getElementById('tab2').classList.toggle('active',mode===2);
+  const one=mode===1;
+  document.getElementById('u-row').style.display=one?'':'none';
+  document.getElementById('anim-u').style.display=one?'':'none';
+  ['rec-one','rec-all','clear'].forEach(id=>{ document.getElementById(id).style.display=one?'none':''; });
+  document.getElementById('mode-desc').innerHTML=one?
+    '左の目もりは台数 '+NW('y','、')+'右の目もりは '+T('Y=\\log_{10} y')+' です。「縦軸を '+T('Y')+' にする」をタップすると、縦の目もりが '+T('y')+' から '+T('Y')+' に変わり、9 個の点が '+T('(x,\\,y)')+' の位置から '+T('(x,\\,Y)')+' の位置へ移ります。西暦のスライダーで注目する年を選べます。':
+    '縦軸に '+T('Y')+' をとった座標平面に、表 2 の点を 1 つずつ記入します。西暦を選んで「この点を記入する」をタップすると、その年の '+T('Y')+' を確かめてから、原点から '+T('x')+' 軸の向き、縦軸の向きの順に進んで点を記入します。下の表では、選んでいる列がオレンジ、記入した列が青になります。';
+  legendKey=null; calcKey=null; tableKey=null;
+  syncButtons();
+  draw();
+}
+
+function arrow(x1,y1,x2,y2,trim){
+  const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy)-trim;
+  if(L<1) return '';
+  const ux=dx/(L+trim), uy=dy/(L+trim), tx=x1+ux*L, ty=y1+uy*L;
+  const hd=Math.min(11,L*0.6), hw=hd*0.45, bx=tx-ux*hd, by=ty-uy*hd;
+  return '<line x1="'+x1.toFixed(2)+'" y1="'+y1.toFixed(2)+'" x2="'+(tx-ux*hd*0.6).toFixed(2)+'" y2="'+(ty-uy*hd*0.6).toFixed(2)+'" stroke="var(--c-orange)" stroke-width="4" stroke-linecap="round"/>'+
+    '<polygon points="'+tx.toFixed(2)+','+ty.toFixed(2)+' '+(bx-uy*hw).toFixed(2)+','+(by+ux*hw).toFixed(2)+' '+(bx+uy*hw).toFixed(2)+','+(by-ux*hw).toFixed(2)+'" fill="var(--c-orange)"/>';
+}
+function dot(x,y){ return '<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="5.5" fill="var(--c-blue)" stroke="#fff" stroke-width="1.5"/>'; }
+function ring(x,y,r){ return '<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="'+r.toFixed(2)+'" fill="none" stroke="var(--c-orange)" stroke-width="2.5"/>'; }
+function dash(x1,y1,x2,y2){ return '<line x1="'+x1.toFixed(2)+'" y1="'+y1.toFixed(2)+'" x2="'+x2.toFixed(2)+'" y2="'+y2.toFixed(2)+'" stroke="#999" stroke-width="1.5" stroke-dasharray="5 4"/>'; }
+function hline(h,col,op){ const y=ph(h).toFixed(2); return '<line x1="'+mL+'" y1="'+y+'" x2="'+(mL+PW)+'" y2="'+y+'" stroke="'+col+'" stroke-width="1" opacity="'+op.toFixed(3)+'"/>'; }
+
+function grid(u){
+  let s='';
+  if(1-u>0.03) for(let y=10;y<=200;y+=10) s+=hline(hU(y,u),y%50===0?'#d8d8d8':'#eeeeee',1-u);
+  if(u>0.03) for(let k=1;k<=30;k++){ const h=hU(Math.pow(10,k/10),u); if(h<=1.0005) s+=hline(h,k%10===0?'#d0d0d0':(k%5===0?'#e2e2e2':'#efefef'),u); }
+  for(let x=1;x<=8;x++) s+='<line x1="'+px(x).toFixed(2)+'" y1="'+TT+'" x2="'+px(x).toFixed(2)+'" y2="'+(TT+TH)+'" stroke="#e8e8e8" stroke-width="1"/>';
+  s+='<line x1="'+mL+'" y1="'+ph(0)+'" x2="'+(mL+PW)+'" y2="'+ph(0)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+mL+'" y1="'+ph(0)+'" x2="'+mL+'" y2="'+TT+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+(mL+PW)+'" y1="'+ph(0)+'" x2="'+(mL+PW)+'" y2="'+TT+'" stroke="#999" stroke-width="1.5"/>';
+  return s;
+}
+// keep a label only when it is at least 17px from the labels already placed
+function pick(cands,hOf){
+  const out=[];
+  for(const c of cands){
+    const h=hOf(c); if(!(h>=-0.0005&&h<=1.0005)) continue;
+    const y=ph(h); if(out.every(o=>Math.abs(o.y-y)>=17)) out.push({v:c,y:y});
+  }
+  return out;
+}
+function ticks(u,hx,ringY){ // ringY: the ring on the left axis (x=0); left labels near it are left out
+  let s='';
+  for(let x=1;x<=8;x++){
+    const on=x===hx;
+    s+='<text x="'+px(x).toFixed(2)+'" y="'+(ph(0)+18)+'" text-anchor="middle" font-size="'+(on?14:12)+'" font-weight="'+(on?700:400)+'" fill="'+(on?'var(--c-orange)':'#888')+'" stroke="#fff" stroke-width="3" paint-order="stroke">'+x+'</text>';
+  }
+  const L=pick(u<0.5?[100,10,200,50,20,150,40,60,80,120,140,160,180]:[1000,100,10,1,200,50,20,500,5,2],y=>hU(y,u));
+  for(const o of L) if(ringY==null||Math.abs(o.y-ringY)>=18) s+='<text x="'+(mL-7)+'" y="'+(o.y+4).toFixed(2)+'" text-anchor="end" font-size="12" fill="#888" stroke="#fff" stroke-width="3" paint-order="stroke">'+o.v+'</text>';
+  const R=pick([0,1,2,3,0.5,1.5,2.5],Y=>hU(Math.pow(10,Y),u));
+  for(const o of R) s+='<text x="'+(mL+PW+7)+'" y="'+(o.y+4).toFixed(2)+'" text-anchor="start" font-size="12" fill="#666" stroke="#fff" stroke-width="3" paint-order="stroke">'+o.v+'</text>';
+  if(u===0||u===1) s+='<text x="'+(mL-7)+'" y="'+(ph(0)+19)+'" text-anchor="end" font-size="12" fill="#888">O</text>';
+  const AX='font-size:14px;color:#777;white-space:nowrap';
+  s+='<foreignObject x="'+(W-124)+'" y="'+(ph(0)+26)+'" width="120" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AX+';text-align:right">'+T('x')+'（年）</div></foreignObject>';
+  s+='<foreignObject x="6" y="6" width="150" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AX+'">'+T('y')+'（千万台）</div></foreignObject>';
+  s+='<foreignObject x="'+(W-156)+'" y="4" width="152" height="34"><div xmlns="http://www.w3.org/1999/xhtml" style="'+AX+';text-align:right">'+T('Y=\\log_{10} y')+'</div></foreignObject>';
+  return s;
+}
+function polyline(u){
+  let d='';
+  for(let k=0;k<N;k++) d+=(k?'L':'M')+' '+px(k).toFixed(2)+' '+ph(hPt(k,u)).toFixed(2)+' ';
+  return '<path d="'+d.trim()+'" fill="none" stroke="#bbb" stroke-width="2"/>';
+}
+
+function draw(){
+  let s='', items=[], lines=[], hl=sel, done=null;
+  if(mode===1){
+    const u=uVal, X=px(sel), Y=ph(hPt(sel,u));
+    s+=grid(u)+polyline(u);
+    s+=dash(mL,Y,mL+PW,Y)+dash(X,Y,X,ph(0));
+    if(sel>0) s+='<circle cx="'+mL+'" cy="'+Y.toFixed(2)+'" r="3.5" fill="var(--c-orange)"/>'; // x=0: the point itself is on the left scale
+    s+='<circle cx="'+(mL+PW)+'" cy="'+Y.toFixed(2)+'" r="3.5" fill="var(--c-orange)"/>';
+    for(let k=0;k<N;k++) s+=dot(px(k),ph(hPt(k,u)));
+    s+=ring(X,Y,11)+ticks(u,sel,sel===0?Y:null);
+    items.push('<b class="dot" style="background:var(--c-blue)"></b><span>表 2 の 9 個の点</span>');
+    items.push('<i class="poly"></i><span>点を年の順に結んだ折れ線</span>');
+    items.push('<b class="ring"></b><span>注目している年の点</span>');
+    items.push('<i class="dash"></i><span>左右の目もりで高さを読む線</span>');
+    lines.push(YR[sel]+' '+NW('x='+sel+',\\quad y='+YV[sel]+',\\quad Y='+yTex(sel),ySuf(sel),'年：'));
+    if(u===0) lines.push('いまは縦軸に '+T('y')+' をとった図です。点は '+T('('+sel+',\\,'+YV[sel]+')')+' の位置にあります。');
+    else if(u===1) lines.push('いまは縦軸に '+T('Y')+' をとった図です。点は '+T('('+sel+',\\,'+YS[sel]+')')+' の位置にあります。');
+    else lines.push((uAnim?uTo===1:uDir>0)?'縦の目もりを '+T('y')+' から '+T('Y')+' に変えている途中です。':'縦の目もりを '+T('Y')+' から '+T('y')+' にもどしている途中です。');
+    lines.push(u===1?'点を結んだ折れ線は、ほぼまっすぐになりました。':(u===0?'点を結んだ折れ線は、右へ行くほど急に上がっています。':'点を結んだ折れ線の曲がり方が変わっていきます。'));
+    done=null;
+  } else {
+    let pk=-1, uh=0, uv=0, st='', pp=1;
+    if(anim){
+      pk=anim.k; const e=performance.now()-anim.t0, dh=dhOf(pk);
+      if(e<DC) st='c';
+      else if(e<DC+dh){ st='h'; uh=ease((e-DC)/dh); }
+      else if(e<DC+dh+DV){ st='v'; uh=1; uv=ease((e-DC-dh)/DV); }
+      else { st='p'; uh=1; uv=1; pp=Math.min(1,(e-DC-dh-DV)/250); }
+    } else if(shown>=0 && shown===sel){ pk=shown; uh=1; uv=1; st='done'; }
+    const n=rec.filter(v=>v).length;
+    s+=grid(1);
+    if(n===N && !anim) s+=polyline(1);
+    let anyDot=false, hasDash=false;
+    for(let k=0;k<N;k++) if(rec[k]&&k!==pk){ s+=dot(px(k),ph(YN[k]/3)); anyDot=true; }
+    if(pk>=0){
+      const X=px(pk), Y0=ph(0);
+      if(pk>0 && uh>0) s+=arrow(px(0),Y0,px(pk*uh),Y0,0);
+      if(uv>0){
+        const Yc=ph(YN[pk]/3*uv);
+        s+=dash(X,Yc,mL+PW,Yc)+'<circle cx="'+(mL+PW)+'" cy="'+Yc.toFixed(2)+'" r="3.5" fill="var(--c-orange)"/>'; hasDash=true;
+        s+=arrow(X,Y0,X,Yc,st==='v'?0:8);
+      }
+      if(st==='p'||st==='done'){ s+=dot(X,ph(YN[pk]/3))+ring(X,ph(YN[pk]/3),4+7*pp); anyDot=true; }
+    }
+    s+=ticks(1,sel,pk===0&&(st==='p'||st==='done')?ph(YN[0]/3):null);
+    if(anyDot) items.push('<b class="dot" style="background:var(--c-blue)"></b><span>記入した点</span>');
+    if(n===N && !anim) items.push('<i class="poly"></i><span>記入した 9 点を年の順に結んだ折れ線</span>');
+    if(st==='h'||st==='v'||st==='p'||st==='done') items.push('<i style="background:var(--c-orange)"></i><span>原点から進む道すじ</span>');
+    if(st==='p'||st==='done') items.push('<b class="ring"></b><span>いま記入した点</span>');
+    if(hasDash) items.push('<i class="dash"></i><span>右の目もりで '+T('Y')+' を読む線</span>'); items.push('<b style="background:var(--c-orange)"></b><span>選んでいる年の '+T('x')+' の目もり</span>');
+    done=rec;
+    const k=pk>=0?pk:sel;
+    lines.push(YR[k]+' 年の'+NW('x='+YR[k]+'-2005='+k+',\\quad y='+YV[k],'','列：'));
+    lines.push(NW('Y='+yTex(k),ySuf(k)));
+    if(st==='c') lines.push('この列の点は '+T('('+k+',\\,'+YS[k]+')')+' です');
+    else if(st==='h') lines.push('原点から '+T('x')+' 軸の向きに '+T(String(k))+' 進む');
+    else if(st==='v') lines.push((k===0?T('x=0')+' なので横へは進まず、':'そこから ')+'縦軸の向きに '+T(yVal(k))+' の高さまで進む');
+    else if(st==='p'||st==='done') lines.push('点 '+T('('+k+',\\,'+YS[k]+')')+' を記入しました');
+    else if(rec[k]) lines.push('この列の点 '+T('('+k+',\\,'+YS[k]+')')+' は記入済みです');
+    else lines.push('「この点を記入する」をタップすると、原点から道すじをたどってこの列の点を記入します');
+    lines.push(n===N&&!anim?'9 個の点をすべて記入しました。点はほぼ一直線に並んでいます。':n===N?'9 個の点をすべて記入しました。':'記入した点は '+n+' 個（9 個中）');
+    document.getElementById('rec-all').disabled=!anim && n===N;
+    document.getElementById('clear').disabled=!anim && n===0 && shown<0;
+  }
+  if(mode===1) syncButtons();
+  document.getElementById('graph').innerHTML=s;
+  const lk=items.join('');
+  if(lk!==legendKey){ legendKey=lk; document.getElementById('legend').innerHTML=items.map(t=>'<span>'+t+'</span>').join(''); }
+  const ck=lines.join('|');
+  if(ck!==calcKey){ calcKey=ck; document.getElementById('live-calc').innerHTML=lines.map(t=>'<div>'+t+'</div>').join(''); }
+  const tk=mode+'|'+hl+'|'+(done?done.join(','):'');
+  if(tk!==tableKey){ tableKey=tk; document.getElementById('data-table').innerHTML=tableHTML(hl,done,false); }
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0;
+  function pt(cx,cy){ const r=svg.getBoundingClientRect(); return {sx:(cx-r.left)/r.width*W, sy:(cy-r.top)/r.height*H}; }
+  function apply(cx,cy){
+    const p=pt(cx,cy);
+    const x=Math.max(0,Math.min(8,Math.round((p.sx-mL)/PW*XR)));
+    if(x!==sel){ setSel(x); draw(); }
+  }
+  function startDrag(cx,cy){
+    const p=pt(cx,cy);
+    if(p.sx<mL-24||p.sx>mL+PW+24||p.sy<TT-24||p.sy>TT+TH+30) return;
+    dragging=true;
+    if(mode===2) finishAnim();
+    apply(cx,cy); draw();
+  }
+  function moveDrag(cx,cy){ if(dragging) apply(cx,cy); }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  let tp=null; // horizontal move: select the year / vertical move: page scroll / tap: jump to that year
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>
