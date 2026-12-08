@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>くくり出しと有理化で調べる極限</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+  .nw { white-space: nowrap; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .6rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; width: 9px; height: 9px; }
+  .legend > span > b.ring { border-radius: 50%; background: transparent; border: 2px solid var(--c-purple); }
+  .legend > span > b.tri { width: 0; height: 0; border-radius: 0; background: transparent; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 9px solid #999; } .legend > span > b.tri.dn { border-bottom: 0; border-top: 9px solid #999; }
+  .legend > span > b.half { border-radius: 50%; width: 10px; height: 10px; background: linear-gradient(90deg, var(--c-orange) 50%, var(--c-blue) 50%); }
+  .legend > span > i.dash { height: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>くくり出しと有理化で調べる極限</h1>
+  <p class="subtitle">そのままでは極限が決まらない式を、最高次の項でくくる・分母と分子を割る・有理化するという変形で、極限が分かる形に直しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>数列の極限を調べると、式が <span id="f-dd"></span> や <span id="f-qq"></span> の形になることがあります。この形は、そのままでは極限が決まりません。たとえば <span class="nw"><span id="f-e1"></span>、</span><span class="nw"><span id="f-e2"></span>、</span><span id="f-e3"></span> はどれも <span id="f-dd2"></span> の形ですが、極限は順に <span class="nw"><span id="f-r1"></span>、</span><span class="nw"><span id="f-r2"></span>、</span><span id="f-r3"></span> と異なります。</p>
+  <p>そこで、それぞれの部分の極限が分かる形に式を変形します。おもな変形は次の 3 つです。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>有理化では <span id="f-ab"></span> を使って根号の差を消します。変形したあとは、<span id="f-base"></span> などを使って、各部分の極限から全体の極限を求めます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs" id="tabs"></div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label><span id="lbl-n"></span> =</label>
+    <input type="range" id="n-slider" min="1" max="30" step="1" value="30">
+    <span class="slider-val" id="n-value">30</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-stage">式を変形する</button>
+    <button class="btn" id="anim-n"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 350" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を横にドラッグするかタップしても <span id="f-n2"></span> を変えられます。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="big-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=350,mL=52,mR=34,PW=W-mL-mR,TT=18,TH=300,XMIN=0,XMAX=31,NMAX=30,STEP=160;
+const LIM='\\lim_{n\\to\\infty}';
+const DIFF=['前の項','後ろの項'], QUOT=['分子','分母'], PROD=['前の因数','後ろの因数'];
+const DNK=()=>T('\\infty-\\infty')+' の形なので、このままでは極限が決まりません。';
+const QNK=t=>T(t)+' の形なので、まだ極限が決まりません。';
+const CASES={
+  1:{ prob:LIM+'(4n-3n^2)', a:n=>4*n-3*n*n, NMIN:1, Y:[-7,11,2,[-3]], L:null, limTex:'-\\infty',
+      stages:[
+        {expr:'4n-3n^2', names:DIFF, parts:[{tex:'4n',f:n=>4*n,lim:'\\infty'},{tex:'3n^2',f:n=>3*n*n,lim:'\\infty'}], concl:DNK},
+        {expr:'n^2\\left(\\dfrac{4}{n}-3\\right)', names:PROD, parts:[{tex:'n^2',f:n=>n*n,lim:'\\infty'},{tex:'\\dfrac{4}{n}-3',f:n=>4/n-3,lim:'-3',L:-3}],
+         concl:()=>'限りなく大きくなる数に '+T('-3')+' に近づく数を掛けるので、'+T(LIM+'a_n=-\\infty')+'（負の無限大に発散）'}]},
+  2:{ prob:LIM+'\\dfrac{4n^2-n-7}{3n-2}', a:n=>(4*n*n-n-7)/(3*n-2), NMIN:1, Y:[-6,12,2,[3]], L:null, limTex:'\\infty',
+      stages:[
+        {expr:'\\dfrac{4n^2-n-7}{3n-2}', names:QUOT, parts:[{tex:'4n^2-n-7',f:n=>4*n*n-n-7,lim:'\\infty'},{tex:'3n-2',f:n=>3*n-2,lim:'\\infty'}], concl:()=>QNK('\\dfrac{\\infty}{\\infty}')},
+        {expr:'\\dfrac{4n-1-\\frac{7}{n}}{3-\\frac{2}{n}}', names:QUOT, parts:[{tex:'4n-1-\\dfrac{7}{n}',f:n=>4*n-1-7/n,lim:'\\infty'},{tex:'3-\\dfrac{2}{n}',f:n=>3-2/n,lim:'3',L:3}],
+         concl:()=>'分子は限りなく大きくなり、分母は '+T('3')+' に近づくので、'+T(LIM+'a_n=\\infty')+'（正の無限大に発散）'}]},
+  3:{ prob:LIM+'(\\sqrt{n+1}-\\sqrt{n})', a:n=>Math.sqrt(n+1)-Math.sqrt(n), NMIN:1, Y:[-1,7,1,[]], L:0, limTex:'0',
+      stages:[
+        {expr:'\\sqrt{n+1}-\\sqrt{n}', names:DIFF, parts:[{tex:'\\sqrt{n+1}',f:n=>Math.sqrt(n+1),lim:'\\infty'},{tex:'\\sqrt{n}',f:n=>Math.sqrt(n),lim:'\\infty'}], concl:DNK},
+        {expr:'\\dfrac{1}{\\sqrt{n+1}+\\sqrt{n}}', names:QUOT, parts:[{tex:'1',f:n=>1,cst:1},{tex:'\\sqrt{n+1}+\\sqrt{n}',f:n=>Math.sqrt(n+1)+Math.sqrt(n),lim:'\\infty'}],
+         concl:()=>'分子は '+T('1')+' のままで分母が限りなく大きくなるので、'+T(LIM+'a_n=0')+'<span class="nw">（'+T('0')+' に収束）</span>'}]},
+  4:{ prob:LIM+'(\\sqrt{n^2-2n}-n)', a:n=>Math.sqrt(n*n-2*n)-n, NMIN:2, Y:[-5,5,1,[]], L:-1, limTex:'-1',
+      stages:[
+        {expr:'\\sqrt{n^2-2n}-n', names:DIFF, parts:[{tex:'\\sqrt{n^2-2n}',f:n=>Math.sqrt(n*n-2*n),lim:'\\infty'},{tex:'n',f:n=>n,lim:'\\infty'}], concl:DNK},
+        {expr:'\\dfrac{-2n}{\\sqrt{n^2-2n}+n}', names:QUOT, parts:[{tex:'-2n',f:n=>-2*n,lim:'-\\infty'},{tex:'\\sqrt{n^2-2n}+n',f:n=>Math.sqrt(n*n-2*n)+n,lim:'\\infty'}],
+         concl:()=>QNK('\\dfrac{-\\infty}{\\infty}')+'分母を '+T('n')+' でくくって約分します。'},
+        {expr:'\\dfrac{-2}{\\sqrt{1-\\frac{2}{n}}+1}', names:QUOT, parts:[{tex:'-2',f:n=>-2,cst:1},{tex:'\\sqrt{1-\\dfrac{2}{n}}+1',f:n=>Math.sqrt(1-2/n)+1,lim:'2',L:2}],
+         concl:()=>'分子は '+T('-2')+' のままで分母が '+T('2')+' に近づくので、'+T(LIM+'a_n=-1')+'<span class="nw">（'+T('-1')+' に収束）</span>'}]},
+  5:{ prob:LIM+'\\dfrac{3}{\\sqrt{n^2+2n}-n}', a:n=>3/(Math.sqrt(n*n+2*n)-n), NMIN:1, Y:[-1,10,1,[]], L:3, limTex:'3',
+      stages:[
+        {expr:'\\dfrac{3}{\\sqrt{n^2+2n}-n}', names:['分母の前の項','分母の後ろの項'], parts:[{tex:'\\sqrt{n^2+2n}',f:n=>Math.sqrt(n*n+2*n),lim:'\\infty'},{tex:'n',f:n=>n,lim:'\\infty'}],
+         concl:()=>'分母が '+DNK()},
+        {expr:'\\dfrac{3(\\sqrt{n^2+2n}+n)}{2n}', names:QUOT, parts:[{tex:'3(\\sqrt{n^2+2n}+n)',f:n=>3*(Math.sqrt(n*n+2*n)+n),lim:'\\infty'},{tex:'2n',f:n=>2*n,lim:'\\infty'}],
+         concl:()=>QNK('\\dfrac{\\infty}{\\infty}')+'分子を '+T('n')+' でくくって約分します。'},
+        {expr:'\\dfrac{3\\left(\\sqrt{1+\\frac{2}{n}}+1\\right)}{2}', names:QUOT, parts:[{tex:'3\\left(\\sqrt{1+\\dfrac{2}{n}}+1\\right)',f:n=>3*(Math.sqrt(1+2/n)+1),lim:'6',L:6},{tex:'2',f:n=>2,cst:1}],
+         concl:()=>'分子が '+T('6')+' に近づき分母は '+T('2')+' のままなので、'+T(LIM+'a_n=3')+'<span class="nw">（'+T('3')+' に収束）</span>'}]},
+  6:{ prob:LIM+'\\dfrac{2n}{\\sqrt{n^2+2}-\\sqrt{n}}', a:n=>2*n/(Math.sqrt(n*n+2)-Math.sqrt(n)), NMIN:1, Y:[-1,6,1,[]], L:2, limTex:'2',
+      stages:[
+        {expr:'\\dfrac{2n}{\\sqrt{n^2+2}-\\sqrt{n}}', names:QUOT, parts:[{tex:'2n',f:n=>2*n,lim:'\\infty'},{tex:'\\sqrt{n^2+2}-\\sqrt{n}',f:n=>Math.sqrt(n*n+2)-Math.sqrt(n),ind:1}],
+         concl:()=>'分母が '+DNK()},
+        {expr:'\\dfrac{2}{\\sqrt{1+\\frac{2}{n^2}}-\\frac{1}{\\sqrt{n}}}', names:QUOT, parts:[{tex:'2',f:n=>2,cst:1},{tex:'\\sqrt{1+\\dfrac{2}{n^2}}-\\dfrac{1}{\\sqrt{n}}',f:n=>Math.sqrt(1+2/(n*n))-1/Math.sqrt(n),lim:'1',L:1}],
+         concl:()=>'分子は '+T('2')+' のままで分母が '+T('1')+' に近づくので、'+T(LIM+'a_n=2')+'<span class="nw">（'+T('2')+' に収束）</span>'}]}
+};
+const COLS=['var(--c-orange)','var(--c-blue)'];
+let mode=1, C=CASES[1], stage=0, nCur=NMAX, morph=null, mAnim=null, eAnim=null, eLast=0;
+let legKey='', calcKey='', tabKey='';
+
+function px(n){ return mL+(n-XMIN)/(XMAX-XMIN)*PW; }
+function py(y){ return TT+TH-(y-C.Y[0])/(C.Y[1]-C.Y[0])*TH; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+// d0: the number of decimal places to start from (digits are only ever added, never removed)
+function apx(v,d0){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6) return apxSci(v);
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3;
+  if(d0!==undefined) d=a<0.1 ? Math.max(d,d0) : d0;
+  const cap=Math.max(9,d+5);
+  let s=v.toFixed(d);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// scientific notation: the exponent stays fixed and digits are added to the mantissa while it ends in 0
+function apxSci(v){
+  const e=Math.floor(Math.log10(Math.abs(v))), m=v/Math.pow(10,e);
+  let d=2, s=m.toFixed(d);
+  while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<9){ d++; s=m.toFixed(d); }
+  return s+'\\times 10^{'+e+'}';
+}
+// exact values get "=" and their own digits; rounded ones get a fallingdotseq and apx digits
+function val(v){
+  if(Math.abs(v-Math.round(v))<1e-9) return {eq:true,s:fmt(Math.round(v))};
+  const ip=Math.floor(Math.log10(Math.max(1,Math.abs(v))))+1;
+  const d=Math.max(2,6-ip), s=v.toFixed(d);
+  if(Math.abs(parseFloat(s)-v)<1e-11) return {eq:true,s:fmt(v)};
+  return {eq:false,s:apx(v,d)};
+}
+function rel(v){ const r=val(v); return (r.eq?'=':'\\fallingdotseq ')+r.s; }
+function cell(v){ const r=val(v); return r.eq?r.s:'\\fallingdotseq '+r.s; }
+function ticks(){
+  const [lo,hi,st,ex]=C.Y, out=[];
+  for(let v=Math.ceil(lo/st)*st; v<=hi+1e-9; v+=st) out.push(Math.round(v*1e6)/1e6);
+  ex.forEach(v=>{ if(out.indexOf(v)<0) out.push(v); });
+  return out;
+}
+
+function init(){
+  const spans={'f-dd':'\\infty-\\infty','f-dd2':'\\infty-\\infty','f-qq':'\\dfrac{\\infty}{\\infty}','f-e1':'n-n','f-e2':'n^2-n','f-e3':'n-n^2',
+    'f-r1':'0','f-r2':'\\infty','f-r3':'-\\infty','f-base':LIM+'\\dfrac{1}{n}=0','f-ab':'(a-b)(a+b)=a^2-b^2','lbl-n':'N','f-n2':'N'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\begin{aligned}&\\text{最高次の項でくくる：}&&n^3-10n^2=n^3\\left(1-\\dfrac{10}{n}\\right)\\\\[8pt]'+
+      '&\\text{分母の最高次の項で分母と分子を割る：}&&\\dfrac{-2n^2+3}{n+4}=\\dfrac{-2n+\\frac{3}{n}}{1+\\frac{4}{n}}\\\\[8pt]'+
+      '&\\text{有理化する：}&&\\sqrt{n^2+n}-n=\\dfrac{n}{\\sqrt{n^2+n}+n}\\end{aligned}',
+      document.getElementById('f-rule'), true);
+  let pr='';
+  for(let k=1;k<=6;k+=2) pr+='('+k+')\\ \\displaystyle '+CASES[k].prob+' &\\qquad ('+(k+1)+')\\ \\displaystyle '+CASES[k+1].prob+(k<5?'\\\\[14pt]':'');
+  tex('\\begin{gathered}\\text{次の極限を調べよ。}\\\\[10pt]\\begin{array}{ll}'+pr+'\\end{array}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('\\begin{gathered}\\begin{array}{ll}(1)\\ \\displaystyle '+LIM+'(4n-3n^2)=-\\infty &\\qquad (2)\\ \\displaystyle '+LIM+'\\dfrac{4n^2-n-7}{3n-2}=\\infty\\\\[12pt]'+
+      '(3)\\ \\displaystyle '+LIM+'(\\sqrt{n+1}-\\sqrt{n})=0 &\\qquad (4)\\ \\displaystyle '+LIM+'(\\sqrt{n^2-2n}-n)=-1\\\\[12pt]'+
+      '(5)\\ \\displaystyle '+LIM+'\\dfrac{3}{\\sqrt{n^2+2n}-n}=3 &\\qquad (6)\\ \\displaystyle '+LIM+'\\dfrac{2n}{\\sqrt{n^2+2}-\\sqrt{n}}=2\\end{array}\\\\[16pt]'+
+      '\\text{(1) は負の無限大に発散、(2) は正の無限大に発散、(3)〜(6) は収束}\\end{gathered}', document.getElementById('result-box'), true);
+  let tb='';
+  for(let k=1;k<=6;k++) tb+='<button class="tab'+(k===1?' active':'')+'" id="tab'+k+'">('+k+')</button>';
+  document.getElementById('tabs').innerHTML=tb;
+  document.getElementById('note-box').innerHTML=
+    '式を変形しても '+T('a_n')+' の値そのものは変わりません（紫の輪は動きません）。変わるのは「どの 2 つの部分に分けて見るか」です。'+
+    'どちらの部分も行き先が分かる形になったところで、全体の極限が決まります。図には '+T('n=30')+' までの点しか打てないので、もっと大きい '+T('n')+' は上の表で確かめましょう。'+
+    '表や上の計算の値は 1 つずつ別々に丸めているので、丸めた値どうしの差・商・積が '+T('a_n')+' の欄の値と最後のけたで合わないことがあります。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const N=T('n');
+  const steps=[
+    { label:'Step 1: 式の形を見て、変形の方法を決める',
+      formula:'\\begin{aligned}&\\infty-\\infty \\text{ の形：最高次の項でくくる。根号の差は有理化する}\\\\[4pt]&\\dfrac{\\infty}{\\infty} \\text{ の形：分母の最高次の項で分母と分子を割る}\\end{aligned}' },
+    { label:'Step 2: (1) 最高次の項 '+T('-3n^2')+' の '+T('n^2')+' でくくる',
+      formula:'\\begin{aligned}&'+LIM+'(4n-3n^2)='+LIM+'n^2\\left(\\dfrac{4}{n}-3\\right) \\text{ において}\\\\[4pt]&'+LIM+'n^2=\\infty,\\quad '+LIM+'\\left(\\dfrac{4}{n}-3\\right)=-3 \\text{ であるから}\\\\[4pt]&'+LIM+'(4n-3n^2)=-\\infty\\end{aligned}' },
+    { label:'Step 3: (2) 分母の最高次の項 '+T('3n')+' の '+N+' で分母と分子を割る',
+      formula:'\\begin{aligned}&'+LIM+'\\dfrac{4n^2-n-7}{3n-2}='+LIM+'\\dfrac{4n-1-\\frac{7}{n}}{3-\\frac{2}{n}} \\text{ において}\\\\[4pt]&'+LIM+'\\left(4n-1-\\dfrac{7}{n}\\right)=\\infty,\\quad '+LIM+'\\left(3-\\dfrac{2}{n}\\right)=3\\\\[4pt]&\\text{であるから}\\quad '+LIM+'\\dfrac{4n^2-n-7}{3n-2}=\\infty\\end{aligned}' },
+    { label:'Step 4: (3) 分子を有理化する',
+      formula:'\\begin{aligned}&\\begin{aligned}\\sqrt{n+1}-\\sqrt{n}&=\\dfrac{(\\sqrt{n+1}-\\sqrt{n})(\\sqrt{n+1}+\\sqrt{n})}{\\sqrt{n+1}+\\sqrt{n}}\\\\[4pt]&=\\dfrac{(n+1)-n}{\\sqrt{n+1}+\\sqrt{n}}=\\dfrac{1}{\\sqrt{n+1}+\\sqrt{n}}\\end{aligned}\\\\[6pt]'+
+        '&\\text{分母が限りなく大きくなるので}\\quad '+LIM+'(\\sqrt{n+1}-\\sqrt{n})=0\\end{aligned}' },
+    { label:'Step 5: (4) 有理化してから、分母を '+N+' でくくる',
+      formula:'\\begin{aligned}&\\begin{aligned}\\sqrt{n^2-2n}-n&=\\dfrac{(\\sqrt{n^2-2n}-n)(\\sqrt{n^2-2n}+n)}{\\sqrt{n^2-2n}+n}=\\dfrac{(n^2-2n)-n^2}{\\sqrt{n^2-2n}+n}\\\\[4pt]&=\\dfrac{-2n}{n\\left(\\sqrt{1-\\frac{2}{n}}+1\\right)}=\\dfrac{-2}{\\sqrt{1-\\frac{2}{n}}+1}\\end{aligned}\\\\[6pt]'+
+        '&\\text{よって}\\quad '+LIM+'(\\sqrt{n^2-2n}-n)=\\dfrac{-2}{1+1}=-1\\end{aligned}' },
+    { label:'Step 6: (5) 分母を有理化してから、分子を '+N+' でくくる',
+      formula:'\\begin{aligned}&\\begin{aligned}\\dfrac{3}{\\sqrt{n^2+2n}-n}&=\\dfrac{3(\\sqrt{n^2+2n}+n)}{(\\sqrt{n^2+2n}-n)(\\sqrt{n^2+2n}+n)}=\\dfrac{3(\\sqrt{n^2+2n}+n)}{(n^2+2n)-n^2}\\\\[4pt]&=\\dfrac{3n\\left(\\sqrt{1+\\frac{2}{n}}+1\\right)}{2n}=\\dfrac{3\\left(\\sqrt{1+\\frac{2}{n}}+1\\right)}{2}\\end{aligned}\\\\[6pt]'+
+        '&\\text{よって}\\quad '+LIM+'\\dfrac{3}{\\sqrt{n^2+2n}-n}=\\dfrac{3(1+1)}{2}=3\\end{aligned}' },
+    { label:'Step 7: (6) 分母と分子を '+N+' で割る',
+      formula:'\\begin{aligned}&\\dfrac{\\sqrt{n^2+2}}{n}=\\sqrt{1+\\dfrac{2}{n^2}},\\quad \\dfrac{\\sqrt{n}}{n}=\\dfrac{1}{\\sqrt{n}} \\text{ より}\\quad \\dfrac{2n}{\\sqrt{n^2+2}-\\sqrt{n}}=\\dfrac{2}{\\sqrt{1+\\frac{2}{n^2}}-\\frac{1}{\\sqrt{n}}}\\\\[6pt]'+
+        '&\\text{よって}\\quad '+LIM+'\\dfrac{2n}{\\sqrt{n^2+2}-\\sqrt{n}}=\\dfrac{2}{1-0}=2\\end{aligned}' },
+    { label:'Step 8: 図の上での意味',
+      formula:'\\begin{aligned}&\\text{「式を変形する」をタップしても、紫の輪（} a_n \\text{ の値）は動かない}\\\\[4pt]&\\text{2 つの部分の行き先が分かる形になったところで、極限が決まる}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+// value of part i at n, sliding from the old form to the new one while morphing
+function partY(i,n){
+  const S=C.stages;
+  if(!morph) return S[stage].parts[i].f(n);
+  const span=C.Y[1]-C.Y[0], lo=C.Y[0]-0.2*span, hi=C.Y[1]+0.2*span;
+  const cl=v=>Math.max(lo,Math.min(hi,v));
+  const a=cl(S[morph.from].parts[i].f(n)), b=cl(S[morph.to].parts[i].f(n));
+  return a+(b-a)*morph.e;
+}
+function inside(y){ return y>=C.Y[0]-1e-9 && y<=C.Y[1]+1e-9; }
+
+function draw(){
+  const HALO=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
+  const st=morph?morph.to:stage, S=C.stages[st], last=C.stages.length-1, done=!morph && stage===last;
+  let s='', flags='';
+  s+='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  const yt=ticks(), xt=[1,5,10,15,20,25,30];
+  yt.forEach(v=>{ s+='<line x1="'+mL+'" y1="'+py(v).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(v).toFixed(2)+'" stroke="#eee"/>'; });
+  xt.forEach(n=>{ s+='<line x1="'+px(n).toFixed(2)+'" y1="'+TT+'" x2="'+px(n).toFixed(2)+'" y2="'+(TT+TH)+'" stroke="#f2f2f2"/>'; });
+  s+='<line x1="'+mL+'" y1="'+py(0).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(0).toFixed(2)+'" stroke="#999" stroke-width="1.5"/>';
+  // dashed lines at the finite limits of the two parts (constants already lie on their own line)
+  if(!morph) S.parts.forEach((p,i)=>{
+    if(p.L!==undefined && inside(p.L)){ flags+='L'+i;
+      s+='<line x1="'+mL+'" y1="'+py(p.L).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(p.L).toFixed(2)+'" stroke="'+COLS[i]+'" stroke-width="1.8" stroke-dasharray="7 5" opacity="0.8"/>'; }
+  });
+  if(done && C.L!==null){ flags+='LA';
+    s+='<line x1="'+mL+'" y1="'+py(C.L).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(C.L).toFixed(2)+'" stroke="var(--c-purple)" stroke-width="2" stroke-dasharray="3 4"/>'; }
+  s+='<line x1="'+px(nCur).toFixed(2)+'" y1="'+TT+'" x2="'+px(nCur).toFixed(2)+'" y2="'+(TT+TH)+'" stroke="#c9d3e8" stroke-width="1.5" stroke-dasharray="5 4"/>';
+  const exits=[]; // where the two parts land on (almost) the same pixel, draw them as two half dots side by side
+  const same={}; for(let n=C.NMIN;n<=nCur;n++){ const y0=partY(0,n), y1=partY(1,n); if(inside(y0) && inside(y1) && Math.abs(py(y0)-py(y1))<2.5) same[n]=1; }
+  function series(fy,i){
+    let d='', pen=false, dots='', ex=null;
+    for(let n=C.NMIN;n<=nCur;n++){
+      const y=fy(n);
+      if(!inside(y)){ pen=false; if(!ex) ex={n:n,up:y>C.Y[1],i:i}; continue; }
+      d+=(pen?'L':'M')+' '+px(n).toFixed(2)+' '+py(y).toFixed(2)+' '; pen=true;
+      if(i<2 && same[n]){ const cx=px(n), cy=py(i?partY(0,n):y), r=3.8; dots+='<path d="M '+cx.toFixed(2)+' '+(cy-r).toFixed(2)+' A '+r+' '+r+' 0 0 '+(i?1:0)+' '+cx.toFixed(2)+' '+(cy+r).toFixed(2)+' Z" fill="'+COLS[i]+'"/>'; continue; }
+      dots+=i<2 ? '<circle cx="'+px(n).toFixed(2)+'" cy="'+py(y).toFixed(2)+'" r="3.2" fill="'+COLS[i]+'"/>'
+                : '<circle cx="'+px(n).toFixed(2)+'" cy="'+py(y).toFixed(2)+'" r="5.5" fill="none" stroke="var(--c-purple)" stroke-width="2"/>';
+    }
+    if(ex) exits.push(ex);
+    return (i<2 && d ? '<path d="'+d.trim()+'" fill="none" stroke="'+COLS[i]+'" stroke-width="1.2" opacity="0.45"/>' : '')+dots;
+  }
+  s+=series(n=>partY(0,n),0)+series(n=>partY(1,n),1)+series(C.a,2);
+  exits.forEach(e=>{
+    const x=px(e.n), col=e.i<2?COLS[e.i]:'var(--c-purple)', yE=e.up?TT+1:TT+TH-1, yB=e.up?TT+10:TT+TH-10;
+    s+='<polygon points="'+(x-6).toFixed(2)+','+yB+' '+(x+6).toFixed(2)+','+yB+' '+x.toFixed(2)+','+yE+'" fill="'+col+'"/>';
+  });
+  exits.forEach(e=>{ flags+='X'+e.i+(e.up?'u':'d'); }); if(Object.keys(same).length) flags+='S';
+  const yc=C.a(nCur);
+  if(inside(yc)) s+='<circle cx="'+px(nCur).toFixed(2)+'" cy="'+py(yc).toFixed(2)+'" r="6" fill="none" stroke="var(--c-purple)" stroke-width="2" opacity="0.6">'+
+    '<animate attributeName="r" values="6;14;6" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.6;0;0.6" dur="1.6s" repeatCount="indefinite"/></circle>';
+  yt.forEach(v=>{ s+='<text x="'+(mL-8)+'" y="'+(py(v)+4).toFixed(2)+'" text-anchor="end" font-size="11" fill="#999"'+HALO+'>'+fmt(v).replace('-','\u2212')+'</text>'; });
+  xt.forEach(n=>{ s+='<text x="'+px(n).toFixed(2)+'" y="'+(TT+TH+16)+'" text-anchor="middle" font-size="11" fill="#999"'+HALO+'>'+n+'</text>'; });
+  s+='<foreignObject x="'+(mL+PW+6)+'" y="'+(TT+TH+1)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#999;display:inline-block">'+T('n')+'</div></foreignObject>';
+  document.getElementById('graph').innerHTML=s;
+
+  const lk=mode+'|'+st+'|'+flags;
+  if(lk!==legKey){ legKey=lk;
+    let lg='';
+    S.parts.forEach((p,i)=>{ lg+='<span><b class="dot" style="background:'+COLS[i]+'"></b><span>'+S.names[i]+' '+T(p.tex)+'</span></span>'; });
+    lg+='<span><b class="ring"></b><span>'+T('a_n')+' の値</span></span>';
+    S.parts.forEach((p,i)=>{ if(flags.indexOf('L'+i)>=0) lg+='<span><i class="dash" style="background:repeating-linear-gradient(90deg,'+COLS[i]+' 0 6px,transparent 6px 10px)"></i><span>'+S.names[i]+'の行き先 '+T(p.lim)+'</span></span>'; });
+    if(flags.indexOf('LA')>=0) lg+='<span><i class="dash" style="background:repeating-linear-gradient(90deg,var(--c-purple) 0 3px,transparent 3px 7px)"></i><span>'+T('a_n')+' の極限 '+T(C.limTex)+'</span></span>';
+    if(flags.indexOf('S')>=0) lg+='<span><b class="half"></b><span>2 つの部分が同じ値になる点</span></span>';
+    exits.forEach(e=>{ const col=e.i<2?COLS[e.i]:'var(--c-purple)'; lg+='<span><b class="tri'+(e.up?'':' dn')+'" style="border-'+(e.up?'bottom':'top')+'-color:'+col+'"></b><span>'+(e.i<2?S.names[e.i]:T('a_n')+' ')+'が枠の'+(e.up?'上':'下')+'へ出た最初の点の位置</span></span>'; });
+    document.getElementById('legend').innerHTML=lg;
+  }
+  const ck=mode+'|'+st+'|'+nCur+'|'+(morph?1:0);
+  if(ck!==calcKey){ calcKey=ck;
+    let h='<div>形 '+(st+1)+' / '+(last+1)+'　'+T('a_n='+S.expr)+'</div>';
+    h+='<div>'+T('n='+nCur)+' のとき　';
+    S.parts.forEach((p,i)=>{ h+='<span style="color:'+COLS[i]+'">'+S.names[i]+' '+T(rel(p.f(nCur)))+'</span>　'; });
+    h+='<span style="color:var(--c-purple)">'+T('a_n'+rel(C.a(nCur)))+'</span></div><div>'+T('n')+' を限りなく大きくすると　';
+    S.parts.forEach((p,i)=>{
+      const cm=i===0?'、':'';
+      h+=S.names[i]+(p.cst?'は '+T(p.tex)+' のまま'+cm:p.ind?'は '+T('\\infty-\\infty')+' の形'+cm:' <span class="nw">'+T(p.tex+'\\to '+p.lim)+cm+'</span>');
+    });
+    h+='</div><div style="color:var(--c-purple);font-weight:600">'+(morph?'変形しています…':S.concl())+'</div>';
+    document.getElementById('live-calc').innerHTML=h;
+  }
+  const tk=mode+'|'+st;
+  if(tk!==tabKey){ tabKey=tk;
+    const NS=[10,100,1000,10000];
+    let t='<tr><th class="rowhead">'+T('n')+'</th>'+NS.map(n=>'<th class="rowhead">'+T(fmt(n))+'</th>').join('')+'<th class="rowhead">'+T('n\\to\\infty')+'</th></tr>';
+    S.parts.forEach((p,i)=>{
+      t+='<tr><td class="rowhead" style="color:'+COLS[i]+'">'+T(p.tex)+'</td>'+NS.map(n=>'<td>'+T(cell(p.f(n)))+'</td>').join('')+
+         '<td>'+(p.cst?T(p.tex)+' のまま':p.ind?T('\\infty-\\infty')+' の形':T(p.lim))+'</td></tr>';
+    });
+    t+='<tr><td class="rowhead" style="color:var(--c-purple)">'+T('a_n')+'</td>'+NS.map(n=>'<td>'+T(cell(C.a(n)))+'</td>').join('')+
+       '<td class="mark">'+(st===last?T(C.limTex):'この形では決まらない')+'</td></tr>';
+    document.getElementById('big-table').innerHTML=t;
+  }
+  syncButtons();
+}
+
+function syncButtons(){
+  const last=C.stages.length-1;
+  // the name says what a tap does: while morphing, a tap turns back toward morph.from
+  document.getElementById('anim-stage').textContent= morph
+    ? (morph.from===0 ? 'もとの形にもどす' : morph.from>morph.to ? '式を変形する' : '前の形にもどす')
+    : (stage<last ? '式を変形する' : 'もとの形にもどす');
+  document.getElementById('anim-n').innerHTML= eAnim ? '止める' : '点を '+T('n='+C.NMIN)+' から順に打つ';
+}
+
+function setN(v){
+  nCur=Math.round(Math.max(C.NMIN,Math.min(NMAX,v)));
+  document.getElementById('n-slider').value=nCur;
+  document.getElementById('n-value').textContent=String(nCur);
+}
+function stopEnum(){ if(eAnim){ cancelAnimationFrame(eAnim); eAnim=null; } }
+function stopMorph(){ if(mAnim){ cancelAnimationFrame(mAnim); mAnim=null; } if(morph){ stage=morph.to; morph=null; } }
+
+function runStage(){
+  const last=C.stages.length-1;
+  let from, to, e0=0;
+  // tapped mid-morph: turn around from where the points are now
+  if(morph){ if(mAnim){ cancelAnimationFrame(mAnim); mAnim=null; } from=morph.to; to=morph.from; e0=1-morph.e; }
+  else { from=stage; to= stage<last ? stage+1 : 0; }
+  morph={from:from,to:to,e:e0};
+  const dur=Math.max(300,1100*(1-e0));
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    morph.e=e0+(1-e0)*(pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2);
+    if(pr>=1){ stage=to; morph=null; mAnim=null; } else mAnim=requestAnimationFrame(frame);
+    draw();
+  }
+  mAnim=requestAnimationFrame(frame);
+  draw();
+}
+function runEnum(){
+  if(eAnim){ stopEnum(); draw(); return; }
+  setN(C.NMIN); eLast=performance.now();
+  function frame(){
+    const now=performance.now();
+    if(now-eLast>=STEP){ eLast=now; setN(nCur+1); if(nCur>=NMAX){ eAnim=null; draw(); return; } draw(); }
+    eAnim=requestAnimationFrame(frame);
+  }
+  eAnim=requestAnimationFrame(frame);
+  draw();
+}
+
+function applyMode(){
+  C=CASES[mode];
+  for(let k=1;k<=6;k++) document.getElementById('tab'+k).className='tab'+(k===mode?' active':'');
+  document.getElementById('n-slider').min=C.NMIN;
+  document.getElementById('mode-desc').innerHTML=
+    '('+mode+') '+T('\\displaystyle '+C.prob)+' を調べます。この式を '+T('a_n')+' とし、'+T('n=1,2,\\cdots,N')+
+    (C.NMIN>1?'（この式は '+T('n=1')+' では根号の中が負になるので '+T('n=2')+' から）':' ')+
+    'の点を打ちます。「式を変形する」をタップすると式の形が 1 段ずつ変わり、オレンジと青の点がその形の 2 つの部分の値に動きます。紫の輪は '+T('a_n')+' の値です。';
+  stage=0; morph=null; legKey=calcKey=tabKey='';
+  setN(NMAX);
+  draw();
+}
+
+function setupControls(){
+  const ns=document.getElementById('n-slider');
+  ns.addEventListener('input',()=>{ const v=parseFloat(ns.value); stopEnum(); setN(v); draw(); });
+  for(let k=1;k<=6;k++) document.getElementById('tab'+k).addEventListener('click',()=>{ stopEnum(); stopMorph(); mode=k; applyMode(); });
+  document.getElementById('anim-stage').addEventListener('click',runStage);
+  document.getElementById('anim-n').addEventListener('click',runEnum);
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0, tp=null;
+  function toN(cx){
+    const rect=svg.getBoundingClientRect();
+    return XMIN+((cx-rect.left)/rect.width*W-mL)/PW*(XMAX-XMIN);
+  }
+  function startDrag(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
+    if(sy>TT-12 && sy<TT+TH+20 && sx>mL-16 && sx<mL+PW+16){ stopEnum(); dragging=true; setN(toN(cx)); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ setN(toN(cx)); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  // the first 6px of finger movement decide: sideways drags n, vertical scrolls the page
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); const t=e.touches[0]; tp=e.touches.length===1 ? {x:t.clientX, y:t.clientY, dir:''} : null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    const t=e.touches[0];
+    if(tp&&!tp.dir){
+      const dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+      if(Math.abs(dx)<6&&Math.abs(dy)<6) return;
+      tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y);
+    }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); }
+  }, {passive:false});
+  // a tap without movement jumps to that n
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

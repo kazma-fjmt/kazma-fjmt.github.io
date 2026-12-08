@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>円の媒介変数表示</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .p-handle { position: absolute; touch-action: none; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, #aaa 0 5px, transparent 5px 9px); height: 2px; }
+  .legend > span > b.ring { background: transparent; border: 2.5px solid var(--c-red); border-radius: 50%; width: 14px; height: 14px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>円の媒介変数表示</h1>
+  <p class="subtitle">角 <span id="f-th0"></span> を動かして円の上の点 <span id="f-P0"></span> を 1 周させ、円 <span id="f-c0"></span> を <span id="f-th1"></span> で表す式を作りましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>平面上の曲線が、ある変数 <span id="f-t"></span> によって次の形で表されるとき、これをその曲線の<b>媒介変数表示</b>といい、<span id="f-t2"></span> を<b>媒介変数</b>といいます。</p>
+  <div class="formula-box" id="f-def"></div>
+  <p>原点 <span id="f-O"></span> を中心とする半径 <span id="f-a"></span> の円の上の点を <span id="f-Pxy"></span> とし、半径 <span id="f-OP"></span> が <span id="f-x0"></span> 軸の正の向きとなす角を <span id="f-th2"></span> とします。三角関数の定義 <span id="f-trig"></span> から、次のように表せます。</p>
+  <div class="formula-box" id="f-circ"></div>
+  <p><span id="f-th3"></span> が実数全体を動くとき、点 <span id="f-P1"></span> はこの円の上全体を動くので、これは円 <span id="f-c1"></span> の、<span id="f-th4"></span> を媒介変数とする媒介変数表示です。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc"></p>
+  <div class="slider-row">
+    <label><span id="lbl-th"></span> =</label>
+    <input type="range" id="th-slider" min="0" max="72" step="1" value="12">
+    <span class="slider-val" id="th-value"></span>
+  </div>
+  <div class="slider-row">
+    <label><span id="lbl-a"></span> =</label>
+    <input type="range" id="a-slider" min="2" max="6" step="1" value="5">
+    <span class="slider-val" id="a-value">5</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-th"><span id="f-P2"></span> を 1 周させる</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 374" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">点 <span id="f-P3"></span> を掴むと、円のまわりにドラッグできます。左の図のほかの所を横になぞるかタップすると指の方向の角へ、右の図を横になぞるかタップすると指の位置の <span id="f-th5"></span> へ、<span id="f-P4"></span> が移ります。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// a formula kept on one line together with the brackets / punctuation around it
+function md(l,b,a){return '<span style="white-space:nowrap">'+(b||'')+T(l)+(a||'')+'</span>';}
+
+const W=600,H=374,CX=182,CY=176,S=21,R7=150;   // left panel: origin and px per unit
+const X0=362,TW=216,X1=X0+TW;                   // right panel: theta from 0 to 2 pi
+const KMAX=72;                                  // theta = k pi / 36
+const CB='var(--c-blue)',CR='var(--c-red)',CP='var(--c-purple)',CG='var(--c-green)';
+let kVal=12,aVal=5,animId=null,lastLeg=null,lastCalc=null;
+
+function gcd(a,b){ a=Math.abs(a); b=Math.abs(b); while(b){ const t=a%b; a=b; b=t; } return a; }
+function minus(s){ return s.replace(/-/g,'−'); }
+function thTex(k){
+  if(k===0) return '0';
+  const g=gcd(k,36), p=k/g, q=36/g;
+  if(q===1) return p===1?'\\pi':p+'\\pi';
+  return p===1?'\\dfrac{\\pi}{'+q+'}':'\\dfrac{'+p+'}{'+q+'}\\pi';
+}
+function rad(k){ return k*Math.PI/36; }
+/* exact cos / sin at multiples of pi/6 and pi/4: value = s * sqrt(r) / d, r=0 means 0 */
+const BASE={0:[1,1],30:[3,2],45:[2,2],60:[1,2],90:[0,1]};
+function exact(fn,k){
+  const d=(5*k)%360;
+  if(d%30!==0 && d%45!==0) return null;
+  let ref,sg;
+  if(d<=90){ ref=d; sg=1; }
+  else if(d<=180){ ref=180-d; sg=fn==='cos'?-1:1; }
+  else if(d<=270){ ref=d-180; sg=-1; }
+  else { ref=360-d; sg=fn==='cos'?1:-1; }
+  const b=BASE[fn==='cos'?ref:90-ref];
+  return {s:sg,r:b[0],d:b[1]};
+}
+function exactTex(a,e){
+  if(e.r===0) return '0';
+  let k=a, d=e.d; const g=gcd(k,d); k/=g; d/=g;
+  const num=e.r===1?String(k):(k===1?'':k)+'\\sqrt{'+e.r+'}';
+  return (e.s<0?'-':'')+(d===1?num:'\\dfrac{'+num+'}{'+d+'}');
+}
+function coefTerm(a,fn,k){ return (a===1?'':a)+'\\'+fn+' '+thTex(k); }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v,d0){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<9){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  let d=Math.max(a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, d0||0), s=v.toFixed(d);
+  const dm=Math.max(9,d+5);
+  while(/0$/.test(s) && d<dm){ d++; s=v.toFixed(d); }
+  return s;
+}
+function valTex(a,fn,k){
+  const e=exact(fn,k);
+  if(e) return '='+exactTex(a,e);
+  const v=a*(fn==='cos'?Math.cos(rad(k)):Math.sin(rad(k)));
+  return '\\fallingdotseq '+apx(v);
+}
+
+function init(){
+  const spans={'f-th0':'\\theta','f-P0':'\\mathrm{P}','f-c0':'x^2+y^2=25','f-th1':'\\theta','f-t':'t','f-t2':'t',
+    'f-O':'\\mathrm{O}','f-a':'a','f-Pxy':'\\mathrm{P}(x,\\,y)','f-OP':'\\mathrm{OP}','f-x0':'x','f-th2':'\\theta',
+    'f-trig':'\\cos\\theta=\\frac{x}{a},\\ \\sin\\theta=\\frac{y}{a}','f-th3':'\\theta','f-P1':'\\mathrm{P}',
+    'f-c1':'x^2+y^2=a^2','f-th4':'\\theta','lbl-th':'\\theta','lbl-a':'a','f-th5':'\\theta','f-P2':'\\mathrm{P}','f-P3':'\\mathrm{P}','f-P4':'\\mathrm{P}'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\begin{cases}x=f(t)\\\\ y=g(t)\\end{cases}',document.getElementById('f-def'),true);
+  tex('\\begin{cases}x=a\\cos\\theta\\\\ y=a\\sin\\theta\\end{cases}',document.getElementById('f-circ'),true);
+  tex('\\text{円 }x^{2}+y^{2}=25\\text{ の媒介変数表示を求めよ。}',document.getElementById('f-problem'),true);
+  tex('\\begin{cases}x=5\\cos\\theta\\\\ y=5\\sin\\theta\\end{cases}\\qquad(\\theta\\text{ は媒介変数})',document.getElementById('result-box'),true);
+  document.getElementById('mode-desc').innerHTML=
+    T('\\theta')+' を変えると、左の図では円の上の点 '+T('\\mathrm{P}')+' が回り、右の図では横軸に '+T('\\theta')+' をとった '+
+    T('x')+' 座標と '+T('y')+' 座標のグラフの上を点が進みます。右の図の縦軸の目盛りは、左の図と同じです。'+T('a')+' を変えると円の半径が変わります。';
+  document.getElementById('note-box').innerHTML=
+    '問の円は '+T('x^2+y^2=25=5^2')+' なので、半径 '+T('a')+' は正の数 '+T('5')+' です。'+T('a')+' を '+T('5')+' 以外にすると、式の係数と円の大きさが一緒に変わります。'+
+    T('\\theta')+' は '+T('0')+' から '+T('2\\pi')+' まで動けば '+T('\\mathrm{P}')+' が円を 1 周します。'+
+    T('\\theta')+' が負の数や '+T('2\\pi')+' より大きい数になっても同じ点をくり返し通るだけなので、'+T('\\theta')+' が実数全体を動くとき '+T('\\mathrm{P}')+' が動く範囲は円全体です。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  setK(kVal); setA(aVal);
+  draw();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 媒介変数表示とは',
+      formula:'\\begin{aligned}&\\text{曲線上の点 }(x,\\,y)\\text{ を、1 つの変数 }t\\text{ を使って}\\\\[2pt]&x=f(t),\\quad y=g(t)\\text{ の形で表す}\\end{aligned}' },
+    { label:'Step 2: 円の上の点 $\\mathrm{P}$ を角 $\\theta$ で表す',
+      formula:'\\begin{aligned}&\\text{半径 }a\\text{ の円上の点 }\\mathrm{P}(x,\\,y)\\text{ で、}\\cos\\theta=\\dfrac{x}{a},\\ \\sin\\theta=\\dfrac{y}{a}\\\\[4pt]&\\text{よって}\\quad x=a\\cos\\theta,\\quad y=a\\sin\\theta\\end{aligned}' },
+    { label:'Step 3: 問の円の中心と半径を読む',
+      formula:'x^2+y^2=25=5^2\\quad\\text{より　中心は原点 }\\mathrm{O}\\text{、半径は }5' },
+    { label:'Step 4: $a=5$ を代入する',
+      formula:'x=5\\cos\\theta,\\qquad y=5\\sin\\theta' },
+    { label:'Step 5: この点が本当に円の上にあるか確かめる',
+      formula:'\\begin{aligned}x^2+y^2&=25\\cos^2\\theta+25\\sin^2\\theta\\\\[2pt]&=25(\\cos^2\\theta+\\sin^2\\theta)=25\\end{aligned}' },
+    { label:'Step 6: $\\theta$ が実数全体を動くとき',
+      formula:'\\begin{aligned}&0\\leqq\\theta<2\\pi\\text{ で }\\mathrm{P}\\text{ は円を 1 周し、円の上のどの点も通る}\\\\[2pt]&\\text{よって円 }x^2+y^2=25\\text{ の媒介変数表示になる}\\end{aligned}' },
+    { label:'Step 7: 図の上での意味（最初に表示される $a=5$ の図）',
+      formula:'\\begin{aligned}&\\theta=\\dfrac{\\pi}{3}\\text{ のとき}\\quad x=5\\cos\\dfrac{\\pi}{3}=\\dfrac{5}{2},\\quad y=5\\sin\\dfrac{\\pi}{3}=\\dfrac{5\\sqrt{3}}{2}\\\\[4pt]&\\text{よって　}\\mathrm{P}\\left(\\dfrac{5}{2},\\ \\dfrac{5\\sqrt{3}}{2}\\right)\\text{ は円 }x^2+y^2=25\\text{ の上の点}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      const lb=steps[i].label.replace(/\$([^$]+)\$/g,(m,x)=>T(x));
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lb+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+/* ---------- label placement: keep a 1-letter label clear of lines, rings and text boxes ---------- */
+function segDist(x,y,s){
+  const dx=s[2]-s[0], dy=s[3]-s[1], L=dx*dx+dy*dy;
+  let t=L>0?((x-s[0])*dx+(y-s[1])*dy)/L:0; t=Math.max(0,Math.min(1,t));
+  return Math.hypot(x-s[0]-t*dx, y-s[1]-t*dy);
+}
+function rectDist(x,y,r){
+  const dx=Math.max(r[0]-x,0,x-(r[0]+r[2])), dy=Math.max(r[1]-y,0,y-(r[1]+r[3]));
+  return Math.hypot(dx,dy);
+}
+function clearance(x,y,ob,HB){
+  let d=1e9;
+  ob.segs.forEach(s=>{ d=Math.min(d,segDist(x,y,s)-HB-1.5); });
+  ob.rings.forEach(r=>{ d=Math.min(d,Math.abs(Math.hypot(x-r[0],y-r[1])-r[2])-HB-r[3]); });
+  ob.dots.forEach(p=>{ d=Math.min(d,Math.hypot(x-p[0],y-p[1])-p[2]-HB); });
+  ob.rects.forEach(r=>{ d=Math.min(d,rectDist(x,y,r)-HB); });
+  return d;
+}
+function place(cands,ob,good,hb){
+  let best=null, bs=-1e9;
+  for(const c of cands){
+    if(c[0]<CX-R7||c[0]>X0-24||c[1]<12||c[1]>CY+R7-4) continue;
+    const d=clearance(c[0],c[1],ob,hb||9);       // hb: half size of a one-letter label
+    if(d>=good) return {p:c,d:d};
+    if(d>bs){ bs=d; best=c; }
+  }
+  return best?{p:best,d:bs}:null;
+}
+function letter(c,l,col){
+  return '<foreignObject x="'+(c[0]-13).toFixed(1)+'" y="'+(c[1]-13).toFixed(1)+'" width="26" height="26">'+
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:'+col+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(l)+'</div></foreignObject>';
+}
+function axisName(x,y,w,h,l){
+  return '<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;line-height:1.2;color:#999;display:inline-block;background:#fff;white-space:nowrap">'+T(l)+'</div></foreignObject>';
+}
+function arcPath(r,k1){
+  let d='';
+  for(let i=0;i<=k1*4;i++){ const t=rad(i/4); d+=(i?'L':'M')+(CX+r*Math.cos(t)).toFixed(2)+' '+(CY-r*Math.sin(t)).toFixed(2)+' '; }
+  return d.trim();
+}
+function tpx(k){ return X0+k/KMAX*TW; }
+
+function draw(){
+  const k=kVal, a=aVal, th=rad(k), aS=a*S;
+  const Px=CX+aS*Math.cos(th), Py=CY-aS*Math.sin(th);
+  const xv=a*Math.cos(th), yv=a*Math.sin(th);
+  const ex=exact('cos',k), ey=exact('sin',k);
+  const xZero=ex&&ex.r===0, yZero=ey&&ey.r===0;
+  const Bx=tpx(k), By=CY-yv*S, BxY=CY-xv*S;      // right panel: red point (theta, y), blue point (theta, x)
+  let s='';
+  // grids
+  for(let i=-6;i<=6;i++){
+    s+='<line x1="'+(CX+i*S)+'" y1="'+(CY-R7)+'" x2="'+(CX+i*S)+'" y2="'+(CY+R7)+'" stroke="#f0f0f0"/>';
+    s+='<line x1="'+(CX-R7)+'" y1="'+(CY-i*S)+'" x2="'+(CX+R7)+'" y2="'+(CY-i*S)+'" stroke="#f0f0f0"/>';
+    s+='<line x1="'+X0+'" y1="'+(CY-i*S)+'" x2="'+X1+'" y2="'+(CY-i*S)+'" stroke="#f0f0f0"/>';
+  }
+  for(let q=1;q<=4;q++) s+='<line x1="'+tpx(18*q)+'" y1="'+(CY-R7)+'" x2="'+tpx(18*q)+'" y2="'+(CY+R7)+'" stroke="#eee"/>';
+  // axes
+  s+='<line x1="'+(CX-R7)+'" y1="'+CY+'" x2="'+(CX+R7)+'" y2="'+CY+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+CX+'" y1="'+(CY-R7)+'" x2="'+CX+'" y2="'+(CY+R7)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+X0+'" y1="'+CY+'" x2="'+(X1+4)+'" y2="'+CY+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+X0+'" y1="'+(CY-R7)+'" x2="'+X0+'" y2="'+(CY+R7)+'" stroke="#999" stroke-width="1.5"/>';
+  // right panel curves x = a cos(theta), y = a sin(theta)
+  let dc='', ds='';
+  for(let i=0;i<=288;i++){ const t=i/288*KMAX, X=tpx(t).toFixed(2);
+    dc+=(i?'L':'M')+X+' '+(CY-a*Math.cos(rad(t))*S).toFixed(2)+' ';
+    ds+=(i?'L':'M')+X+' '+(CY-a*Math.sin(rad(t))*S).toFixed(2)+' '; }
+  s+='<path d="'+dc.trim()+'" fill="none" stroke="'+CB+'" stroke-width="2.2" opacity="0.85"/>';
+  s+='<path d="'+ds.trim()+'" fill="none" stroke="'+CR+'" stroke-width="2.2" opacity="0.85"/>';
+  s+='<line x1="'+Bx.toFixed(2)+'" y1="'+(CY-R7)+'" x2="'+Bx.toFixed(2)+'" y2="'+(CY+R7)+'" stroke="#bbb" stroke-width="1.2" stroke-dasharray="3 4"/>';
+  // circle, trace, angle arc
+  s+='<circle cx="'+CX+'" cy="'+CY+'" r="'+aS+'" fill="none" stroke="#aaa" stroke-width="2"/>';
+  if(k>0) s+='<path d="'+arcPath(aS,k)+'" fill="none" stroke="'+CP+'" stroke-width="4.5" stroke-linecap="round" opacity="0.55"/>';
+  const arcR=a>2?26:15;                          // O fits inside (a>2) or outside (a=2) the arc
+  if(k>0) s+='<path d="'+arcPath(arcR,k)+'" fill="none" stroke="'+CG+'" stroke-width="2.5"/>';
+  // guide lines from P
+  const hx1=Math.min(CX,Px);
+  s+='<line x1="'+Px.toFixed(2)+'" y1="'+Py.toFixed(2)+'" x2="'+Px.toFixed(2)+'" y2="'+CY+'" stroke="#aaa" stroke-width="1.3" stroke-dasharray="4 4"/>';
+  s+='<line x1="'+hx1.toFixed(2)+'" y1="'+Py.toFixed(2)+'" x2="'+Bx.toFixed(2)+'" y2="'+Py.toFixed(2)+'" stroke="#aaa" stroke-width="1.3" stroke-dasharray="4 4"/>';
+  // x and y as segments on the axes
+  if(!xZero) s+='<line x1="'+CX+'" y1="'+CY+'" x2="'+Px.toFixed(2)+'" y2="'+CY+'" stroke="'+CB+'" stroke-width="5" stroke-linecap="butt"/>';
+  if(!yZero) s+='<line x1="'+CX+'" y1="'+CY+'" x2="'+CX+'" y2="'+Py.toFixed(2)+'" stroke="'+CR+'" stroke-width="5" stroke-linecap="butt"/>';
+  s+='<line x1="'+CX+'" y1="'+CY+'" x2="'+Px.toFixed(2)+'" y2="'+Py.toFixed(2)+'" stroke="#555" stroke-width="2"/>';
+  // tick numbers in the margins, away from everything that moves
+  for(let i=-6;i<=6;i++){
+    const t=minus(String(i));
+    s+='<text x="'+(CX+i*S)+'" y="'+(CY+R7+16)+'" text-anchor="middle" font-size="11" fill="#999">'+t+'</text>';
+    s+='<text x="'+(CX-R7-5)+'" y="'+(CY-i*S+4)+'" text-anchor="end" font-size="11" fill="#999">'+t+'</text>';
+  }
+  [['\\dfrac{\\pi}{2}',18],['\\pi',36],['\\dfrac{3}{2}\\pi',54],['2\\pi',72]].forEach(q=>{
+    s+='<foreignObject x="'+(tpx(q[1])-22)+'" y="'+(CY+R7+2)+'" width="44" height="44"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:12px;color:#999;white-space:nowrap">'+T(q[0])+'</div></foreignObject>';
+  });
+  s+='<text x="'+X0+'" y="'+(CY+R7+28)+'" text-anchor="middle" font-size="11" fill="#999">0</text>';
+  const xnY=Py<CY-0.5?CY+1:CY-25;                 // keep the x-axis name off the guide line from P
+  s+=axisName(CX+R7+2,xnY,18,24,'x');
+  s+=axisName(CX+5,CY-R7-25,18,24,'y');
+  s+=axisName(X1+2,CY-40,20,24,'\\theta');   // above the red ring at theta = 2 pi
+  // points
+  s+='<circle cx="'+Bx.toFixed(2)+'" cy="'+BxY.toFixed(2)+'" r="5" fill="'+CB+'" stroke="#fff" stroke-width="1.5"/>';
+  s+='<circle cx="'+Bx.toFixed(2)+'" cy="'+By.toFixed(2)+'" r="8" fill="none" stroke="'+CR+'" stroke-width="2.5"/>';
+  s+='<circle cx="'+Px.toFixed(2)+'" cy="'+Py.toFixed(2)+'" r="6.5" fill="'+CP+'" stroke="#fff" stroke-width="2"/>';
+  // labels O, theta and P, each one avoiding what is already drawn
+  const moving=[[CX,CY,Px,Py],[Px,Py,Px,CY],[hx1,Py,Bx,Py]];
+  const rings=[[CX,CY,aS,2.5]], arcDots=[];
+  for(let i=0;i<=k*2;i++){ const t=rad(i/2); arcDots.push([CX+arcR*Math.cos(t),CY-arcR*Math.sin(t),1.5]); }
+  const oc=[];
+  for(const R of [13,17,22,28]) for(const d of [225,315,135,45]) oc.push([CX+R*Math.cos(d*Math.PI/180),CY-R*Math.sin(d*Math.PI/180)]);
+  const thick=[[CX,CY,Px,CY],[CX,CY,CX,Py]];
+  const offAxis=moving.filter(q=>!(Math.abs(q[1]-CY)<0.5&&Math.abs(q[3]-CY)<0.5)&&!(Math.abs(q[0]-CX)<0.5&&Math.abs(q[2]-CX)<0.5));
+  const ol=place(oc,{segs:offAxis.concat(thick),rings:rings,dots:arcDots.concat([[Px,Py,7]]),rects:[]},3,8).p;
+  s+='<foreignObject x="'+(ol[0]-11).toFixed(1)+'" y="'+(ol[1]-11).toFixed(1)+'" width="22" height="22"><div xmlns="http://www.w3.org/1999/xhtml" style="width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:14px;color:#999;text-shadow:0 0 3px #fff,0 0 3px #fff">'+T('\\mathrm{O}')+'</div></foreignObject>';
+  const segs=[[CX-R7,CY,CX+R7,CY],[CX,CY-R7,CX,CY+R7]].concat(moving);
+  const rects=[[ol[0]-6,ol[1]-6,12,12],[CX+R7+2,xnY+2,14,18],[CX+4,CY-R7-24,14,20]];
+  let thLab=null;
+  if(k>0){
+    const cands=[], fr=[0.5,0.4,0.6,0.3,0.7,0.2,0.8];
+    for(const R of [arcR+11,arcR+16,arcR+22,arcR+30,(arcR+aS)/2]) for(const f of fr){
+      if(R+10>aS-3) continue;
+      const t=th*f; cands.push([CX+R*Math.cos(t),CY-R*Math.sin(t)]);
+    }
+    const r=place(cands,{segs:segs,rings:rings.concat([[CX,CY,arcR,1.5]]),dots:[[Px,Py,7]],rects:rects},4);
+    if(r&&r.d>=1.5){ thLab=r.p; s+=letter(thLab,'\\theta',CG); rects.push([thLab[0]-7,thLab[1]-8,14,16]); }
+  }
+  const pc=[];
+  for(const R of [17,22,28]) for(let j=0;j<16;j++){
+    const st=(j%2?1:-1)*Math.ceil(j/2), t=th+st*Math.PI/8;
+    pc.push([Px+R*Math.cos(t),Py-R*Math.sin(t)]);
+  }
+  const pl=place(pc,{segs:segs,rings:rings,dots:arcDots.concat([[Px,Py,8]]),rects:rects},4);
+  if(pl) s+=letter(pl.p,'\\mathrm{P}',CP);
+  const hd=document.getElementById('p-handle'), HS=24;   // the touch area that grabs P at once
+  if(hd){ hd.style.left=((Px-HS)/W*100)+'%'; hd.style.top=((Py-HS)/H*100)+'%'; hd.style.width=(2*HS/W*100)+'%'; hd.style.height=(2*HS/H*100)+'%'; }
+  document.getElementById('graph').innerHTML=s;
+  updateLegend({trace:k>0,arc:k>0,xs:!xZero,ys:!yZero,thLab:!!thLab});
+  updateCalc();
+}
+
+function updateLegend(f){
+  const key=aVal+'|'+JSON.stringify(f);
+  if(key===lastLeg) return;
+  lastLeg=key;
+  const it=(sw,txt)=>'<span>'+sw+'<span>'+txt+'</span></span>';
+  const A=aVal===1?'':String(aVal);
+  let h=it('<i style="background:#aaa"></i>','円 '+T('x^2+y^2='+aVal*aVal));
+  h+=it('<b style="background:var(--c-purple);border-radius:50%"></b>','点 '+T('\\mathrm{P}(x,\\,y)'));
+  if(f.trace) h+=it('<i style="background:var(--c-purple);opacity:.55"></i>',T('\\theta')+' を '+T('0')+' から増やしたとき '+T('\\mathrm{P}')+' が通った部分');
+  if(f.arc) h+=it('<i style="background:var(--c-green)"></i>','角 '+T('\\theta')+' の弧');
+  h+=it('<i style="background:var(--c-blue)"></i>',T('x='+A+'\\cos\\theta')+(f.xs?'（左は '+T('x')+' 軸上の線分、右はグラフと青い点）':'（右のグラフと青い点）'));
+  h+=it('<b class="ring"></b>',T('y='+A+'\\sin\\theta')+(f.ys?'（左は '+T('y')+' 軸上の赤い線分、右はグラフと赤い輪）':'（右のグラフと赤い輪）'));
+  h+=it('<i class="dash"></i>',T('\\mathrm{P}')+' から引いた線'+md('\\mathrm{P}','（')+' と赤い輪は同じ高さ）と、右の図でいまの '+T('\\theta')+' を示す縦の線');
+  document.getElementById('legend').innerHTML=h;
+}
+
+function updateCalc(){
+  const k=kVal, a=aVal, key=k+'|'+a;
+  if(key===lastCalc) return;
+  lastCalc=key;
+  const D=thTex(k), arg=k===0?'0':D;
+  let h='<div>'+T('\\theta='+D)+md(5*k+'^\\circ','（','）、')+T('a='+a)+'</div>';
+  h+='<div style="color:var(--c-blue)">'+T('x='+coefTerm(a,'cos',k)+valTex(a,'cos',k))+'</div>';
+  h+='<div style="color:var(--c-red)">'+T('y='+coefTerm(a,'sin',k)+valTex(a,'sin',k))+'</div>';
+  const c2='\\cos^2 '+arg+'+\\sin^2 '+arg;
+  h+='<div>'+T('x^2+y^2='+(a===1?c2:a+'^2('+c2+')')+'='+a*a)+'</div>';
+  h+='<div>だから点 '+T('\\mathrm{P}')+' は、'+T('\\theta')+' がどんな値でも円 '+T('x^2+y^2='+a*a)+' の上にあります。</div>';
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function setK(v){
+  kVal=Math.round(Math.max(0,Math.min(KMAX,v)));
+  document.getElementById('th-slider').value=kVal;
+  document.getElementById('th-value').innerHTML=T(thTex(kVal));
+}
+function setA(v){
+  aVal=Math.round(Math.max(2,Math.min(6,v)));
+  document.getElementById('a-slider').value=aVal;
+  document.getElementById('a-value').textContent=String(aVal);
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function sweep(){
+  stopAnim();
+  const dur=7200; let t0=null;
+  setK(0); draw();
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1), prev=kVal;
+    setK(Math.floor(pr*KMAX+1e-9));
+    if(kVal!==prev) draw();
+    animId=pr<1?requestAnimationFrame(frame):null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+function setupControls(){
+  const ts=document.getElementById('th-slider'), as=document.getElementById('a-slider');
+  ts.addEventListener('input',()=>{ const v=parseFloat(ts.value); stopAnim(); setK(v); draw(); });
+  as.addEventListener('input',()=>{ const v=parseFloat(as.value); setA(v); draw(); });
+  document.getElementById('anim-th').addEventListener('click',sweep);
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let zone=null, kc=0, lastTouch=0, tp=null;
+  const hd=document.createElement('div'); hd.className='p-handle'; hd.id='p-handle'; wrap.appendChild(hd);
+  function pt(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  function polarK(p){ let t=Math.atan2(CY-p[1],p[0]-CX); if(t<0) t+=2*Math.PI; return t/Math.PI*36; }
+  function startDrag(cx,cy){
+    const p=pt(cx,cy);
+    if(p[0]>CX-R7-8&&p[0]<CX+R7+8&&p[1]>CY-R7-8&&p[1]<CY+R7+8&&Math.hypot(p[0]-CX,p[1]-CY)>8){
+      zone='L'; kc=polarK(p); if(kc>KMAX-0.5) kc=KMAX;
+    }else if(p[0]>X0-10&&p[0]<X1+10&&p[1]>CY-R7-8&&p[1]<CY+R7+8){
+      zone='R'; kc=(p[0]-X0)/TW*KMAX;
+    }else return;
+    stopAnim(); setK(kc); draw();
+  }
+  function moveDrag(cx,cy){
+    if(!zone) return;
+    const p=pt(cx,cy);
+    if(zone==='L'){
+      const raw=polarK(p); let best=raw;
+      for(const m of [-1,1]) if(Math.abs(raw+72*m-kc)<Math.abs(best-kc)) best=raw+72*m;
+      kc=Math.max(0,Math.min(KMAX,best));
+    }else kc=Math.max(0,Math.min(KMAX,(p[0]-X0)/TW*KMAX));
+    const prev=kVal; setK(kc); if(kVal!==prev) draw();
+  }
+  function endDrag(){ zone=null; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(zone){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  // A finger on the handle around P drags P at once. Elsewhere a vertical move scrolls the page,
+  // a horizontal move starts the drag there and a tap without moving sets theta at that spot.
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=null; if(e.touches.length!==1){ endDrag(); return; } const t=e.touches[0];
+    if(e.target===hd) startDrag(t.clientX,t.clientY); else tp={x:t.clientX, y:t.clientY, dir:''}; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ const t=e.touches[0];
+    if(tp&&!tp.dir){ const dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(Math.abs(dx)<6&&Math.abs(dy)<6) return;
+      tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(zone){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(zone&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

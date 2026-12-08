@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>合成関数の作り方と順番</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+  .tabs-label { font-size: .95rem; font-weight: 600; margin: .75rem 0 .25rem; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, #9a9a9a 0 6px, transparent 6px 11px); }
+  .legend > span > i.thin { height: 2px; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+  .legend > span > b.ring { width: 16px; height: 16px; background: none; border: 2.5px solid #8a8a8a; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>合成関数の作り方と順番</h1>
+  <p class="subtitle">値が 2 つの関数を順に通っていく様子を見て、合成する順番で式が変わることを確かめましょう。</p>
+  <h2>基本の考え方</h2>
+  <p><span id="f-y1"></span> のとき、<span id="f-y2"></span> に <span id="f-u1"></span> を代入すると <span id="f-ex"></span> となり、<span id="f-y3"></span> は <span id="f-x1"></span> の関数になります。</p>
+  <p>一般に、<span id="f-fx"></span> の値域が <span id="f-gx"></span> の定義域に含まれているとき、<span id="f-y4"></span> に <span id="f-u2"></span> を代入して得られる関数を合成関数といいます。</p>
+  <div class="formula-box" id="f-def"></div>
+  <p>まず <span id="f-f1"></span> で <span id="f-x2"></span> を <span id="f-u3"></span> に移し、次に <span id="f-g1"></span> で <span id="f-u4"></span> を <span id="f-y5"></span> に移します。右側に書かれた <span id="f-f2"></span> が先にはたらくことに注意します。たとえば <span id="f-ex8"></span> のとき</p>
+  <div class="formula-box" id="f-ex8b"></div>
+  <p>となり、2 つは一致しません。一般に、合成関数 <span id="f-gf"></span> と <span id="f-fg"></span> は一致しません。</p>
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+  <h2>動かして確かめよう</h2>
+  <p class="tabs-label">関数の組を選ぶ（3 つ目が解く問題の組）</p>
+  <div class="tabs" id="pair-tabs"></div>
+  <p class="tabs-label">合成する順番を選ぶ</p>
+  <div class="tabs" id="order-tabs"></div>
+  <p id="mode-desc"></p>
+  <div class="slider-row">
+    <label><span id="lbl-x"></span> =</label>
+    <input type="range" id="x-slider" min="-1.5" max="1.5" step="0.1" value="0.5">
+    <span class="slider-val" id="x-value"></span>
+  </div>
+  <div class="anim-btn-row"><button class="btn primary" id="anim-flow">順に代入してみる</button><button class="btn" id="anim-x"></button></div>
+  <div class="svg-container" id="map-wrap"><svg id="map" viewBox="0 0 600 300" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div class="legend" id="map-legend"></div>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="svg-container" id="svg-wrap"><svg id="graph" viewBox="0 0 600 330" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">いちばん上の数直線の点やグラフを横にドラッグしても <span id="f-x3"></span> が動きます。図の上で縦に指を動かすと<span style="white-space:nowrap">画面がスクロールします。</span></p>
+  <div class="table-wrap"><table class="compare-table" id="val-table"></table></div>
+  <div class="note" id="note-box"></div>
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+const W=600,mL=70,mR=24,PW=W-mL-mR, MH=300, LY=[46,150,254], GH=330, TT=20, TH=276;
+function fmt(v){ if(Math.abs(v)<5e-13) v=0; let s=v.toFixed(6); if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,''); return s==='-0'?'0':s; }
+function rnd(v){ let r=Math.round(v*1000)/1000; if(Math.abs(r)<5e-13) r=0; return r; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// "= exact" when the value has at most 3 decimals, otherwise "~= approx"
+function vq(v){ return Math.abs(rnd(v)-v)<1e-11 ? '='+fmt(rnd(v)) : '\\fallingdotseq '+apx(v); }
+function num(v){ return v<0 ? '('+fmt(v)+')' : fmt(v); }
+function txt(v){ return fmt(v).replace('-','\u2212'); }
+function NW(h){ return '<span style="white-space:nowrap">'+h+'</span>'; }
+const PAIRS=[
+  { f:x=>x-2, g:x=>x*x+1, fTex:'x-2', gTex:'x^2+1', fSub:v=>fmt(v)+'-2', gSub:v=>num(v)+'^2+1',
+    gf:'(x-2)^2+1=x^2-4x+5', fg:'(x^2+1)-2=x^2-1', XMIN:-1, XMAX:4, x0:3,
+    note:'この組では @x=1.5@ のとき 2 本のグラフが交わり、2 つの値がたまたま等しくなります。それでもほかの @x@ では値が違うので、関数としては一致しません。' },
+  { f:x=>x*x, g:x=>2*x+1, fTex:'x^2', gTex:'2x+1', fSub:v=>num(v)+'^2', gSub:v=>'2\\times '+num(v)+'+1',
+    gf:'2x^2+1', fg:'(2x+1)^2', XMIN:-2, XMAX:1.5, x0:1,
+    note:'この組では @x=-2@ と @x=0@ で 2 本のグラフが交わり、値がたまたま等しくなります（上の表で色をつけた欄）。それでもほかの @x@ では値が違うので、関数としては一致しません。' },
+  { f:x=>4*x*x, g:x=>-(x+1)/2, fTex:'4x^2', gTex:'-\\dfrac{1}{2}(x+1)', fSub:v=>'4\\times '+num(v)+'^2', gSub:v=>'-\\dfrac{1}{2}('+fmt(v)+'+1)',
+    gf:'-2x^2-\\dfrac{1}{2}', fg:'(x+1)^2', XMIN:-1.5, XMAX:1.5, x0:0.5,
+    note:'この組では @(g\\circ f)(x)=-2x^2-\\dfrac{1}{2}@ はいつも負、@(f\\circ g)(x)=(x+1)^2@ は 0 以上なので、2 本のグラフは交わりません。どの @x@ でも値が違います。' }
+];
+let pairIdx=2, order='gf', P=PAIRS[2], xVal=0.5, phase=2, flowAnim=null, sweepAnim=null, sweepTo=null, R=null;
+function inl(s){ return s.replace(/@([^@]*)@/g,(m,a)=>T(a)); }
+function first(){ return order==='gf'?P.f:P.g; }
+function second(){ return order==='gf'?P.g:P.f; }
+function comp(x){ return second()(first()(x)); }
+function other(x){ return order==='gf'?P.f(P.g(x)):P.g(P.f(x)); }
+function niceRange(lo,hi){ lo=Math.min(lo,0); hi=Math.max(hi,0); const pad=(hi-lo)*0.06||1; return {lo:lo-pad, hi:hi+pad}; }
+function ticks(lo,hi,n,keep0){
+  const raw=(hi-lo)/n, p=Math.pow(10,Math.floor(Math.log10(raw)));
+  const st=[1,2,2.5,5,10].map(c=>c*p).find(c=>c>=raw)||10*p;
+  const out=[];
+  for(let v=Math.ceil(lo/st)*st; v<=hi+1e-9; v+=st){ const r=parseFloat((Math.round(v/st)*st).toFixed(6)); if(keep0 || Math.abs(r)>1e-9) out.push(r); }
+  return out;
+}
+function computeRanges(){
+  const fa=first(), sa=second();
+  let u0=Infinity,u1=-Infinity,y0=Infinity,y1=-Infinity,g0=Infinity,g1=-Infinity;
+  for(let i=0;i<=200;i++){
+    const x=P.XMIN+(P.XMAX-P.XMIN)*i/200, u=fa(x), y=sa(u), o=other(x);
+    u0=Math.min(u0,u); u1=Math.max(u1,u); y0=Math.min(y0,y); y1=Math.max(y1,y); g0=Math.min(g0,y,o); g1=Math.max(g1,y,o);
+  }
+  R={ x:{lo:P.XMIN,hi:P.XMAX}, u:niceRange(u0,u1), y:niceRange(y0,y1), g:niceRange(g0,g1) };
+}
+function lx(v,r){ return mL+(v-r.lo)/(r.hi-r.lo)*PW; }
+function gy(v){ return TT+TH-(v-R.g.lo)/(R.g.hi-R.g.lo)*TH; }
+function init(){
+  const spans={'f-y1':'y=u^2+1,\\ u=x-2','f-y2':'y=u^2+1','f-u1':'u=x-2','f-ex':'y=(x-2)^2+1=x^2-4x+5',
+    'f-y3':'y','f-x1':'x','f-fx':'f(x)','f-gx':'g(x)','f-y4':'y=g(u)','f-u2':'u=f(x)',
+    'f-f1':'f','f-x2':'x','f-u3':'u','f-g1':'g','f-u4':'u','f-y5':'y','f-f2':'f',
+    'f-ex8':'f(x)=x^2,\\ g(x)=2x+1','f-gf':'(g\\circ f)(x)','f-fg':'(f\\circ g)(x)','lbl-x':'x','f-x3':'x'};
+  for(const id in spans) document.getElementById(id).innerHTML=NW(T(spans[id]));
+  tex('y=g(f(x))=(g\\circ f)(x)', document.getElementById('f-def'), true);
+  tex('\\begin{aligned}(g\\circ f)(x)&=g(f(x))=g(x^2)=2\\cdot x^2+1=2x^2+1\\\\(f\\circ g)(x)&=f(g(x))=f(2x+1)=(2x+1)^2\\end{aligned}', document.getElementById('f-ex8b'), true);
+  tex('\\begin{gathered}f(x)=4x^2,\\quad g(x)=-\\dfrac{1}{2}(x+1) \\text{ のとき}\\\\ \\text{合成関数 } (g\\circ f)(x) \\text{ と } (f\\circ g)(x) \\text{ を求める}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('(g\\circ f)(x)=-2x^2-\\dfrac{1}{2}, \\qquad (f\\circ g)(x)=(x+1)^2', document.getElementById('result-box'), true);
+  const pt=document.getElementById('pair-tabs'), ot=document.getElementById('order-tabs');
+  pt.innerHTML=PAIRS.map((p,i)=>'<button class="tab" data-i="'+i+'">'+T('f(x)='+p.fTex)+'<br>'+T('g(x)='+p.gTex.replace('\\dfrac','\\tfrac'))+'</button>').join('');
+  ot.innerHTML='<button class="tab" data-o="gf">'+T('(g\\circ f)(x)=g(f(x))')+'</button>'+
+               '<button class="tab" data-o="fg">'+T('(f\\circ g)(x)=f(g(x))')+'</button>';
+  pt.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{ stopAll(); pairIdx=+b.dataset.i; applyMode(true); }));
+  ot.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{ stopAll(); order=b.dataset.o; applyMode(false); }));
+  initWalkthrough(); setupControls(); setupDrag(); applyMode(true);
+}
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 合成関数の意味を確かめる', formula:'(g\\circ f)(x)=g(f(x)) \\text{ は、先に } f \\text{、次に } g \\text{ を使う}' },
+    { label:'Step 2: @g\\circ f@ では、まず @f(x)@ を求める', formula:'(g\\circ f)(x)=g(f(x))=g(4x^2)' },
+    { label:'Step 3: @g(x)@ の @x@ に @4x^2@ を代入する', formula:'g(4x^2)=-\\dfrac{1}{2}(4x^2+1)' },
+    { label:'Step 4: 展開して整理する', formula:'(g\\circ f)(x)=-\\dfrac{1}{2}(4x^2+1)=-2x^2-\\dfrac{1}{2}' },
+    { label:'Step 5: @f\\circ g@ では、まず @g(x)@ を求める', formula:'(f\\circ g)(x)=f(g(x))=f\\left(-\\dfrac{1}{2}(x+1)\\right)' },
+    { label:'Step 6: @f(x)@ の @x@ に @g(x)@ を代入する', formula:'f\\left(-\\dfrac{1}{2}(x+1)\\right)=4\\left\\{-\\dfrac{1}{2}(x+1)\\right\\}^2=4\\cdot\\dfrac{1}{4}(x+1)^2' },
+    { label:'Step 7: 整理する', formula:'(f\\circ g)(x)=(x+1)^2' },
+    { label:'Step 8: 2 つが一致しないことを確かめる', formula:'(g\\circ f)(0)=-\\dfrac{1}{2}, \\quad (f\\circ g)(0)=1 \\quad\\text{なので}\\quad (g\\circ f)(x) \\neq (f\\circ g)(x)' }
+  ];
+  let c=0; const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter'), pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+inl(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html; cnt.textContent=(c+1)+' / '+steps.length; pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+function arrowSeg(x1,y1,x2,y2,prog,color){
+  const L=Math.hypot(x2-x1,y2-y1); if(L<24) return '';
+  const ux=(x2-x1)/L, uy=(y2-y1)/L, sx=x1+ux*10, sy=y1+uy*10, ex=x2-ux*10, ey=y2-uy*10;
+  const cx=sx+(ex-sx)*prog, cy=sy+(ey-sy)*prog, len=Math.hypot(cx-sx,cy-sy); if(len<1) return '';
+  const hd=Math.min(11,len), hw=hd*0.45, tx=cx-ux*hd*0.6, ty=cy-uy*hd*0.6;
+  let s='<line x1="'+sx.toFixed(2)+'" y1="'+sy.toFixed(2)+'" x2="'+tx.toFixed(2)+'" y2="'+ty.toFixed(2)+'" stroke="'+color+'" stroke-width="2.5"/>';
+  const bx=cx-ux*hd, by=cy-uy*hd;
+  s+='<polygon points="'+cx.toFixed(2)+','+cy.toFixed(2)+' '+(bx-uy*hw).toFixed(2)+','+(by+ux*hw).toFixed(2)+' '+(bx+uy*hw).toFixed(2)+','+(by-ux*hw).toFixed(2)+'" fill="'+color+'"/>';
+  return s;
+}
+function fo(x,y,w,h,inner,style){ return '<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="'+style+'">'+inner+'</div></foreignObject>'; }
+function ease(p){ return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+function names(){ return order==='gf'?['f','g']:['g','f']; }
+function colors(){ return order==='gf'?['var(--c-blue)','var(--c-red)']:['var(--c-red)','var(--c-blue)']; }
+function drawMap(){
+  const fa=first(), sa=second(), [n1,n2]=names(), [c1,c2]=colors();
+  const x=xVal, u=fa(x), y=sa(u);
+  const RS=[R.x,R.u,R.y], HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  let s='';
+  ticks(R.x.lo,R.x.hi,6,true).forEach(t=>{
+    const ut=fa(t), yt=sa(ut);
+    s+='<line x1="'+lx(t,R.x)+'" y1="'+LY[0]+'" x2="'+lx(ut,R.u)+'" y2="'+LY[1]+'" stroke="#dedede" stroke-width="1.2"/>';
+    s+='<line x1="'+lx(ut,R.u)+'" y1="'+LY[1]+'" x2="'+lx(yt,R.y)+'" y2="'+LY[2]+'" stroke="#dedede" stroke-width="1.2"/>';
+  });
+  const X=lx(x,R.x), U=lx(u,R.u), Y=lx(y,R.y);
+  const SEG=[[X,LY[0],U,LY[1]],[U,LY[1],Y,LY[2]]];
+  // free space between a box and the arrows; the arrowhead near each end is wider than the shaft
+  function clear(b){
+    let m=1e9;
+    SEG.forEach(g=>{ const L=Math.hypot(g[2]-g[0],g[3]-g[1]);
+      for(let k=0;k<=120;k++){ const px_=g[0]+(g[2]-g[0])*k/120, py_=g[1]+(g[3]-g[1])*k/120, hw=(1-k/120)*L<24?6:1.5;
+        const dx=Math.max(b[0]-px_,0,px_-b[2]), dy=Math.max(b[1]-py_,0,py_-b[3]); m=Math.min(m,Math.hypot(dx,dy)-hw); } });
+    return m;
+  }
+  let lab='';
+  RS.forEach((r,i)=>{
+    s+='<line x1="'+mL+'" y1="'+LY[i]+'" x2="'+(mL+PW)+'" y2="'+LY[i]+'" stroke="#999" stroke-width="1.5"/>';
+    const placed=[];
+    ticks(r.lo,r.hi,7,true).forEach(t=>{
+      const TX=lx(t,r), str=txt(t), w=6.4*str.length+3;
+      s+='<line x1="'+TX+'" y1="'+(LY[i]-4)+'" x2="'+TX+'" y2="'+(LY[i]+4)+'" stroke="#999" stroke-width="1.2"/>';
+      // the top line keeps its labels above; on the others a label goes below, else above,
+      // else slides sideways until its edge is next to the tick, else steps a little farther from the line,
+      // and is left out when every spot touches an arrow
+      const tiers=i===0 ? [[LY[i]-11]] : [[LY[i]+20, LY[i]-11], [LY[i]+31, LY[i]-22]];
+      let best=null;
+      for(const sides of tiers) for(let d=0; d<=w/2+8 && !best; d+=1){
+        for(const by of sides){
+          for(const dx of d===0?[0]:[-d,d]){
+            const b=[TX+dx-w/2,by-9,TX+dx+w/2,by+2];
+            if(b[0]<48 || b[2]>W-2) continue;
+            if(placed.some(q=>b[0]<q[2]+4 && q[0]<b[2]+4 && b[1]<q[3]+2 && q[1]<b[3]+2)) continue;
+            if(clear(b)>=2.5){ best=[b,by,TX+dx]; break; }
+          }
+          if(best) break;
+        }
+      }
+      if(!best) return;
+      placed.push(best[0]);
+      lab+='<text x="'+best[2].toFixed(2)+'" y="'+best[1]+'" text-anchor="middle" font-size="11" fill="#999"'+HALO+'>'+str+'</text>';
+    });
+  });
+  const a1=Math.min(1,Math.max(0,phase)), a2=Math.min(1,Math.max(0,phase-1));
+  const show1=a1>0.01, show2=a2>0.01;
+  if(show1) s+=arrowSeg(X,LY[0],U,LY[1],a1,c1);
+  if(show2) s+=arrowSeg(U,LY[1],Y,LY[2],a2,c2);
+  s+=lab;
+  s+='<circle cx="'+X+'" cy="'+LY[0]+'" r="7" fill="var(--c-orange)" stroke="#fff" stroke-width="2.5"/>';
+  if(phase>=1) s+='<circle cx="'+U+'" cy="'+LY[1]+'" r="7" fill="var(--c-green)" stroke="#fff" stroke-width="2.5"/>';
+  if(phase>=2) s+='<circle cx="'+Y+'" cy="'+LY[2]+'" r="7" fill="var(--c-purple)" stroke="#fff" stroke-width="2.5"/>';
+  const AX='font-size:15px;color:#666;display:inline-block;background:#fff';
+  ['x','u','y'].forEach((v,i)=>{ s+=fo(18,LY[i]-14,28,28,T(v),AX); });
+  [[c1,n1],[c2,n2]].forEach((m,i)=>{
+    const y0=LY[i]+16, y1=LY[i+1]-16;
+    s+='<line x1="27" y1="'+y0+'" x2="27" y2="'+(y1-6)+'" stroke="'+m[0]+'" stroke-width="2"/>';
+    s+='<polygon points="27,'+y1+' 22,'+(y1-9)+' 32,'+(y1-9)+'" fill="'+m[0]+'"/>';
+    s+=fo(35,(y0+y1)/2-14,28,28,T(m[1]),'font-size:16px;font-weight:700;display:inline-block;color:'+m[0]);
+  });
+  document.getElementById('map').innerHTML=s;
+  // every item keeps its place while the arrows grow, so the boxes below do not move
+  const vis=on=>on?'':' style="visibility:hidden"';
+  let lg='<span><b style="background:var(--c-orange)"></b><span>入れる値 '+T('x')+'</span></span>';
+  lg+='<span'+vis(show1)+'><i style="background:'+c1+'"></i><span>'+T(n1)+' の矢印'+NW('（'+T(n1+'(x)='+(n1==='f'?P.fTex:P.gTex))+'）')+'</span></span>';
+  lg+='<span'+vis(phase>=1)+'><b style="background:var(--c-green)"></b>'+T('u='+n1+'(x)')+'</span>';
+  lg+='<span'+vis(show2)+'><i style="background:'+c2+'"></i><span>'+T(n2)+' の矢印'+NW('（'+T(n2+'(x)='+(n2==='f'?P.fTex:P.gTex))+'）')+'</span></span>';
+  lg+='<span'+vis(phase>=2)+'><b style="background:var(--c-purple)"></b>'+T('y='+n2+'(u)')+'</span>';
+  lg+='<span><i class="thin" style="background:#dedede"></i><span>目もりの '+T('x')+' での対応</span></span>';
+  document.getElementById('map-legend').innerHTML=lg;
+}
+function pathOf(fn){
+  let d=''; for(let i=0;i<=280;i++){ const x=P.XMIN+(P.XMAX-P.XMIN)*i/280; d+=(i?'L':'M')+' '+lx(x,R.x).toFixed(2)+' '+gy(fn(x)).toFixed(2)+' '; }
+  return d.trim();
+}
+function drawGraph(){
+  const x=xVal, y=comp(x), o=other(x);
+  const HALO=' stroke="#fff" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round"';
+  const AXL='font-size:14px;color:#999;display:inline-block;background:#fff';
+  let s='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  const xt=ticks(R.x.lo,R.x.hi,6,false), yt=ticks(R.g.lo,R.g.hi,7,false);
+  xt.forEach(t=>{ s+='<line x1="'+lx(t,R.x)+'" y1="'+TT+'" x2="'+lx(t,R.x)+'" y2="'+(TT+TH)+'" stroke="#eee"/>'; });
+  yt.forEach(t=>{ s+='<line x1="'+mL+'" y1="'+gy(t)+'" x2="'+(mL+PW)+'" y2="'+gy(t)+'" stroke="#eee"/>'; });
+  s+='<line x1="'+mL+'" y1="'+gy(0)+'" x2="'+(mL+PW)+'" y2="'+gy(0)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+lx(0,R.x)+'" y1="'+TT+'" x2="'+lx(0,R.x)+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<path d="'+pathOf(other)+'" fill="none" stroke="#9a9a9a" stroke-width="2.2" stroke-dasharray="7 5"/>';
+  s+='<path d="'+pathOf(comp)+'" fill="none" stroke="var(--c-purple)" stroke-width="3"/>';
+  s+='<line x1="'+lx(x,R.x)+'" y1="'+TT+'" x2="'+lx(x,R.x)+'" y2="'+(TT+TH)+'" stroke="var(--c-orange)" stroke-width="2" opacity="0.7"/>';
+  const X=lx(x,R.x), X0=lx(0,R.x), G0=gy(0);
+  const OBS=[[mL+PW-24,G0-28,mL+PW+2,G0-2],[X0+6,TT+2,X0+32,TT+28]];
+  function blocked(b){
+    // the orange line at the current x crosses the whole plot
+    if(b[0]<X+3 && b[2]>X-3) return true;
+    if([y,o].some(v=>b[0]<X+15 && b[2]>X-15 && b[1]<gy(v)+15 && b[3]>gy(v)-15)) return true;
+    if(OBS.some(r=>b[0]<r[2] && b[2]>r[0] && b[1]<r[3] && b[3]>r[1])) return true;
+    for(let i=0;i<=16;i++){
+      const xv=R.x.lo+(b[0]+(b[2]-b[0])*i/16-mL)/PW*(R.x.hi-R.x.lo);
+      if(xv<R.x.lo || xv>R.x.hi) continue;
+      for(const fn of [comp,other]){ const Y=gy(fn(xv)); if(Y>b[1]-3 && Y<b[3]+3) return true; }
+    }
+    return false;
+  }
+  function place(str,cands){
+    const w=6.2*str.length+2;
+    for(const c of cands){
+      const x0=c[2]==='middle'?c[0]-w/2:c[2]==='end'?c[0]-w:c[0];
+      if(blocked([x0,c[1]-9,x0+w,c[1]+2])) continue;
+      return '<text x="'+c[0].toFixed(2)+'" y="'+c[1].toFixed(2)+'" text-anchor="'+c[2]+'" font-size="11" fill="#aaa"'+HALO+'>'+str+'</text>';
+    }
+    return '';
+  }
+  let tk='';
+  xt.forEach(t=>{ const L=lx(t,R.x), c=[[L,G0+16,'middle'],[L,G0-6,'middle']];
+    // a tick under the orange line moves its label to the side of the line
+    if(Math.abs(L-X)<12) c.push([X+5,G0+16,'start'],[X-5,G0+16,'end'],[X+5,G0-6,'start'],[X-5,G0-6,'end']);
+    tk+=place(txt(t),c); });
+  yt.forEach(t=>{ tk+=place(txt(t),[[X0-7,gy(t)+4,'end'],[X0+7,gy(t)+4,'start']]); });
+  tk+=place('O',[[X0-7,G0+16,'end'],[X0-7,G0-6,'end'],[X0+7,G0+16,'start'],[X0+7,G0-6,'start']]);
+  s+=tk;
+  s+='<circle cx="'+X+'" cy="'+gy(o).toFixed(2)+'" r="11" fill="none" stroke="#8a8a8a" stroke-width="2.5"/>';
+  s+='<circle cx="'+X+'" cy="'+gy(y).toFixed(2)+'" r="7" fill="var(--c-purple)" stroke="#fff" stroke-width="2.5"/>';
+  s+='<circle cx="'+X+'" cy="'+gy(y).toFixed(2)+'" r="7" fill="none" stroke="var(--c-purple)" stroke-width="2" opacity="0.5">'+
+     '<animate attributeName="r" values="7;14;7" dur="1.8s" repeatCount="indefinite"/>'+
+     '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+  s+=fo(mL+PW-24,gy(0)-28,26,26,T('x'),AXL);
+  s+=fo(lx(0,R.x)+6,TT+2,26,26,T('y'),AXL);
+  document.getElementById('graph').innerHTML=s;
+}
+function compTex(o){ return o==='gf'?'g\\circ f':'f\\circ g'; }
+function drawCalc(){
+  const fa=first(), sa=second(), [n1,n2]=names(), [c1,c2]=colors(), [s1,s2]=order==='gf'?[P.fSub,P.gSub]:[P.gSub,P.fSub];
+  const x=xVal, u=fa(x), y=sa(u), o=other(x), xs=fmt(x), oo=order==='gf'?'fg':'gf';
+  // each row stacks its final line and its hint in one grid cell, so the box keeps its height during the animation
+  function slot(items,k){ return '<div style="display:grid">'+items.map((it,i)=>'<div style="grid-area:1/1;color:'+it[0]+(i===k?'':';visibility:hidden')+'">'+it[1]+'</div>').join('')+'</div>'; }
+  const k2=phase>=2?0:-1;
+  let h='<div style="color:var(--c-orange)">'+T('x='+xs)+'</div>';
+  h+=slot([[c1,T('u='+n1+'('+xs+')='+s1(x)+vq(u))],['var(--muted)','矢印が '+T('u')+' の数直線に届くと、ここに '+T('u')+' の値が出ます']],phase>=1?0:1);
+  h+=slot([[c2,T('y='+n2+'('+fmt(rnd(u))+')='+s2(u)+vq(y))],['var(--muted)','次に '+T(n2)+' の矢印で '+T('u')+' を '+T('y')+' に移します']],phase>=2?0:phase>=1?1:-1);
+  h+=slot([['var(--c-purple)',T('('+compTex(order)+')('+xs+')'+vq(y))+'　グラフの実線の上の点']],k2);
+  h+=slot([['#777',T('('+compTex(oo)+')('+xs+')'+vq(o))+'　破線の上の輪']],k2);
+  h+=slot([['inherit',Math.abs(y-o)<1e-9?'この '+T('x')+' ではたまたま 2 つの値が等しく、点と輪が重なります':'順番を入れかえると値が変わり、点と輪の高さがずれます']],k2);
+  document.getElementById('live-calc').innerHTML=h;
+}
+function draw(){
+  drawMap(); drawGraph(); drawCalc();
+  const gfT='y=(g\\circ f)(x)='+P.gf, fgT='y=(f\\circ g)(x)='+P.fg;
+  document.getElementById('legend').innerHTML=
+    '<span><i style="background:var(--c-purple)"></i>'+T(order==='gf'?gfT:fgT)+'</span>'+
+    '<span><i class="dash"></i><span>順番を入れかえた '+NW(T(order==='gf'?fgT:gfT))+'</span></span>'+
+    '<span><b style="background:var(--c-purple)"></b><span>いまの '+T('x')+' での実線の上の点</span></span>'+
+    '<span><b class="ring"></b><span>いまの '+T('x')+' での破線の上の点</span></span>';
+}
+function setX(v){
+  xVal=Math.round(Math.max(P.XMIN,Math.min(P.XMAX,v))*10)/10;
+  if(Math.abs(xVal)<1e-9) xVal=0;
+  document.getElementById('x-slider').value=xVal; document.getElementById('x-value').innerHTML=T(fmt(xVal));
+}
+function buildTable(){
+  let r1='<tr><th class="rowhead">'+T('x')+'</th>', r2='<tr><th class="rowhead">'+T('(g\\circ f)(x)')+'</th>', r3='<tr><th class="rowhead">'+T('(f\\circ g)(x)')+'</th>';
+  for(let k=Math.ceil(P.XMIN);k<=Math.floor(P.XMAX);k++){
+    const a=P.g(P.f(k)), b=P.f(P.g(k)), m=Math.abs(a-b)<1e-9?' class="mark"':'';
+    r1+='<td>'+T(String(k))+'</td>'; r2+='<td'+m+'>'+T(fmt(a))+'</td>'; r3+='<td'+m+'>'+T(fmt(b))+'</td>';
+  }
+  document.getElementById('val-table').innerHTML=r1+'</tr>'+r2+'</tr>'+r3+'</tr>';
+}
+function applyMode(resetX){
+  P=PAIRS[pairIdx];
+  document.querySelectorAll('#pair-tabs .tab').forEach(b=>b.classList.toggle('active',+b.dataset.i===pairIdx));
+  document.querySelectorAll('#order-tabs .tab').forEach(b=>b.classList.toggle('active',b.dataset.o===order));
+  const sl=document.getElementById('x-slider'); sl.min=P.XMIN; sl.max=P.XMAX;
+  setX(resetX?P.x0:xVal); computeRanges();
+  const [n1,n2]=names();
+  document.getElementById('mode-desc').innerHTML=
+    T('('+compTex(order)+')(x)='+n2+'('+n1+'(x))')+' では、まず '+T(n1)+' で '+T('x')+' を '+T('u='+n1+'(x)')+' に移し、次に '+T(n2)+' で '+
+    T('u')+' を '+T('y='+n2+'(u)')+' に移します。すぐ下の図の 3 本の数直線は、上から '+NW(T('x')+'、')+NW(T('u')+'、')+T('y')+' の値を表します。'+
+    '順番を入れかえると、'+T('u')+' と '+T('y')+' の数直線の目もりも変わります。その下のグラフでは、合成関数のグラフを実線で、順番を入れかえた合成関数のグラフを破線でかいています。';
+  document.getElementById('note-box').innerHTML=inl(P.note);
+  buildTable(); phase=2; draw();
+}
+function stopFlow(){ if(flowAnim){ cancelAnimationFrame(flowAnim); flowAnim=null; } phase=2; }
+function stopSweep(){ if(sweepAnim){ cancelAnimationFrame(sweepAnim); sweepAnim=null; } }
+function stopAll(){ stopFlow(); stopSweep(); }
+function runFlow(){
+  stopAll(); const A=1000, HOLD=450, B=1000; let t0=null; phase=0; draw();
+  function frame(ts){
+    if(!t0) t0=ts; const t=ts-t0;
+    if(t<A) phase=ease(t/A);
+    else if(t<A+HOLD) phase=1;
+    else phase=1+ease(Math.min(1,(t-A-HOLD)/B));
+    flowAnim = t<A+HOLD+B ? requestAnimationFrame(frame) : null;
+    if(!flowAnim) phase=2; draw();
+  }
+  flowAnim=requestAnimationFrame(frame);
+}
+function runSweep(){
+  // head for the far end from the current value; a tap while running turns it around
+  const to = sweepAnim ? (sweepTo===P.XMAX?P.XMIN:P.XMAX) : (xVal-P.XMIN > P.XMAX-xVal ? P.XMIN : P.XMAX);
+  stopAll(); sweepTo=to; const from=xVal, dur=Math.max(900, 4200*Math.abs(to-from)/(P.XMAX-P.XMIN)); let t0=null; draw();
+  function frame(ts){
+    if(!t0) t0=ts; const pr=Math.min((ts-t0)/dur,1), old=xVal;
+    setX(from+(to-from)*ease(pr));
+    sweepAnim = pr<1 ? requestAnimationFrame(frame) : null;
+    if(xVal!==old || pr===1) draw();
+  }
+  sweepAnim=requestAnimationFrame(frame);
+}
+function setupControls(){
+  const sl=document.getElementById('x-slider');
+  sl.addEventListener('input',()=>{ const v=parseFloat(sl.value); stopAll(); setX(v); draw(); });
+  document.getElementById('anim-x').innerHTML=T('x')+' を動かす';
+  document.getElementById('anim-flow').addEventListener('click',runFlow);
+  document.getElementById('anim-x').addEventListener('click',runSweep);
+}
+function setupDrag(){
+  let dragging=false, lastTouch=0;
+  function toX(svg,cx){ const rect=svg.getBoundingClientRect(); return P.XMIN+((cx-rect.left)/rect.width*W-mL)/PW*(P.XMAX-P.XMIN); }
+  [['map-wrap','map',MH,LY[0]-30,LY[0]+30],['svg-wrap','graph',GH,TT-16,TT+TH+16]].forEach(z=>{
+    const wrap=document.getElementById(z[0]), svg=document.getElementById(z[1]);
+    function startDrag(cx,cy){
+      const rect=svg.getBoundingClientRect();
+      const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*z[2];
+      if(sy>z[3] && sy<z[4] && sx>mL-16 && sx<mL+PW+16){ stopAll(); dragging=svg; setX(toX(svg,cx)); draw(); }
+    }
+    let tp=null;
+    wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+    // a sideways swipe moves x, an upright one scrolls the page, a tap without moving jumps there
+    wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY,dir:''}:null; }, {passive:true});
+    wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+      if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+      if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); setX(toX(dragging,t.clientX)); draw(); } }, {passive:false});
+    wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; dragging=false; }, {passive:false});
+    wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; dragging=false; });
+  });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); setX(toX(dragging,e.clientX)); draw(); } });
+  window.addEventListener('mouseup', ()=>{ dragging=false; });
+}
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>積を和・差になおして求める不定積分</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .formula-box > .frow { margin: .35rem 0; white-space: nowrap; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.thin { height: 2px; }
+  .legend > span > i.pdash { height: 3px; background: repeating-linear-gradient(90deg, var(--c-purple) 0 6px, transparent 6px 10px); }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+  .legend > span > i.bar { width: 5px; height: 16px; border-radius: 1px; }
+  .legend > span > i.gdash { height: 2px; background: repeating-linear-gradient(90deg, #bbb 0 4px, transparent 4px 8px); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>積を和・差になおして求める不定積分</h1>
+  <p class="subtitle"><span data-t="\cos^2 x"></span> や <span data-t="\cos 2x\cos 3x"></span> のような積を、公式で和・差に直してから項ごとに積分します。<span data-t="x"></span> を動かして、分けた項の和が積にぴったり重なることと、積分した関数の接線の傾きがもとの関数の値になることを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>三角関数の積や 2 乗は、そのままでは <span data-t="\int \cos kx\,dx"></span> などの基本の公式を当てはめられません。2 乗の形は、次の半角の公式で次数を下げます。</p>
+  <div class="formula-box" id="f-half"></div>
+  <p>異なる角の積は、次の積を和・差になおす公式で和や差の形に直します。</p>
+  <div class="formula-box" id="f-prod"></div>
+  <p>和や差に直せば、各項は次の公式で積分できます<span style="white-space:nowrap">（<span data-t="k"></span></span> は <span data-t="0"></span> でない定数、<span data-t="C"></span> は積分定数）。</p>
+  <div class="formula-box" id="f-basic"></div>
+  <p>たとえば、次のように計算します。</p>
+  <div class="formula-box" id="f-ex"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+    <button class="tab" id="tab4"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label><span data-t="x"></span> の値</label>
+    <input type="range" id="x-slider" min="0" max="240" step="5" value="40">
+    <span class="slider-val" id="x-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-x"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 508" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図の上で指を横にドラッグするか図をタップしても、<span data-t="x"></span> が動きます（指を縦に動かすと画面がスクロールします）。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+const W=600,H=508,mL=50,mR=30,PW=W-mL-mR,R=W-mR,PAD=10;
+const P1T=36,P1H=190,P2T=264,P2H=190;
+const XN=240;                         // x = m*pi/120, m = 0..240
+const sin=Math.sin,cos=Math.cos,PI=Math.PI;
+const CASES={
+  1:{ig:'\\cos^2 x',f:x=>cos(x)*cos(x),g:x=>0.5,o:x=>cos(2*x)/2,G:x=>x/2,O:x=>sin(2*x)/4,dF:x=>0.5+cos(2*x)/2,
+     gTex:'\\dfrac{1}{2}',oTex:'\\dfrac{1}{2}\\cos 2x',GTex:'\\dfrac{1}{2}x',OTex:'\\dfrac{1}{4}\\sin 2x',
+     Y1:[-0.65,1.15],y1t:[-0.5,0,0.5,1],Y2:[-0.45,3.65],y2t:[0,1,2,3]},
+  2:{ig:'\\sin^2 5x',f:x=>sin(5*x)*sin(5*x),g:x=>0.5,o:x=>-cos(10*x)/2,G:x=>x/2,O:x=>-sin(10*x)/20,dF:x=>0.5-cos(10*x)/2,
+     gTex:'\\dfrac{1}{2}',oTex:'-\\dfrac{1}{2}\\cos 10x',GTex:'\\dfrac{1}{2}x',OTex:'-\\dfrac{1}{20}\\sin 10x',
+     Y1:[-0.65,1.15],y1t:[-0.5,0,0.5,1],Y2:[-0.45,3.65],y2t:[0,1,2,3]},
+  3:{ig:'\\cos 2x\\cos 3x',f:x=>cos(2*x)*cos(3*x),g:x=>cos(5*x)/2,o:x=>cos(x)/2,G:x=>sin(5*x)/10,O:x=>sin(x)/2,dF:x=>cos(5*x)/2+cos(x)/2,
+     gTex:'\\dfrac{1}{2}\\cos 5x',oTex:'\\dfrac{1}{2}\\cos x',GTex:'\\dfrac{1}{10}\\sin 5x',OTex:'\\dfrac{1}{2}\\sin x',
+     Y1:[-1.15,1.15],y1t:[-1,-0.5,0,0.5,1],Y2:[-0.75,0.75],y2t:[-0.5,0,0.5]},
+  4:{ig:'\\sin x\\sin 3x',f:x=>sin(x)*sin(3*x),g:x=>cos(2*x)/2,o:x=>-cos(4*x)/2,G:x=>sin(2*x)/4,O:x=>-sin(4*x)/8,dF:x=>cos(2*x)/2-cos(4*x)/2,
+     gTex:'\\dfrac{1}{2}\\cos 2x',oTex:'-\\dfrac{1}{2}\\cos 4x',GTex:'\\dfrac{1}{4}\\sin 2x',OTex:'-\\dfrac{1}{8}\\sin 4x',
+     Y1:[-1.15,1.15],y1t:[-1,-0.5,0,0.5,1],Y2:[-0.45,0.45],y2t:[-0.4,-0.2,0,0.2,0.4]}};
+let mode=1,C=CASES[1],xm=40,xAnim=null,xTo=XN,lastLeg='',lastVal='';
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function px(x){return mL+PAD+x/(2*PI)*(PW-2*PAD);}
+function py1(y){return P1T+P1H-(y-C.Y1[0])/(C.Y1[1]-C.Y1[0])*P1H;}
+function py2(y){return P2T+P2H-(y-C.Y2[0])/(C.Y2[1]-C.Y2[0])*P2H;}
+function gcd(a,b){while(b){[a,b]=[b,a%b];}return a;}
+function xTex(m){if(m===0)return '0';const g=gcd(m,120),n=m/g,d=120/g;
+  if(d===1)return (n===1?'':n)+'\\pi';return '\\dfrac{'+(n===1?'':n)+'\\pi}{'+d+'}';}
+function fmt(v){if(Math.abs(v)<5e-13)v=0;let s=v.toFixed(6);if(s.indexOf('.')>=0)s=s.replace(/0+$/,'').replace(/\.$/,'');if(s==='-0')s='0';return s;}
+// On x=m*pi/120 each shown value is a sum of cosines of rational multiples of pi over 2,
+// and every rational value such a sum can take is a multiple of 1/4; those are exact, the rest are not
+function isEx(v){return Math.abs(4*v-Math.round(4*v))<1e-9;}
+function eqv(v){return isEx(v)?'='+fmt(Math.round(4*v)/4):'\\fallingdotseq '+apx(v);}
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+function negTxt(v){return String(v).replace('-','−');}
+function N(l,a,b){return '<span style="white-space:nowrap">'+(a||'')+T(l)+(b||'')+'</span>';}
+// keep an inline formula together with an opening bracket before it and punctuation after it
+function md(s){return s.replace(/([（「]*)@([^@]+)@([、。，,）」：・]*)/g,(m,a,x,b)=>N(x,a,b));}
+function init(){
+  document.querySelectorAll('[data-t]').forEach(el=>{el.innerHTML=T(el.getAttribute('data-t'));});
+  tex('\\sin^2\\alpha=\\dfrac{1-\\cos 2\\alpha}{2}, \\qquad \\cos^2\\alpha=\\dfrac{1+\\cos 2\\alpha}{2}',document.getElementById('f-half'),true);
+  document.getElementById('f-prod').innerHTML=
+    '<div class="frow">①　'+T('\\sin\\alpha\\cos\\beta=\\dfrac{1}{2}\\{\\sin(\\alpha+\\beta)+\\sin(\\alpha-\\beta)\\}')+'</div>'+
+    '<div class="frow">②　'+T('\\cos\\alpha\\cos\\beta=\\dfrac{1}{2}\\{\\cos(\\alpha+\\beta)+\\cos(\\alpha-\\beta)\\}')+'</div>'+
+    '<div class="frow">③　'+T('\\sin\\alpha\\sin\\beta=-\\dfrac{1}{2}\\{\\cos(\\alpha+\\beta)-\\cos(\\alpha-\\beta)\\}')+'</div>';
+  tex('\\int \\cos kx\\,dx=\\dfrac{1}{k}\\sin kx+C, \\qquad \\int \\sin kx\\,dx=-\\dfrac{1}{k}\\cos kx+C',document.getElementById('f-basic'),true);
+  tex('\\begin{aligned}\\int \\sin^2 x\\,dx&=\\dfrac{1}{2}\\int(1-\\cos 2x)\\,dx=\\dfrac{1}{2}x-\\dfrac{1}{4}\\sin 2x+C\\\\[6pt]\\int \\sin 4x\\cos 2x\\,dx&=\\dfrac{1}{2}\\int\\{\\sin(4x+2x)+\\sin(4x-2x)\\}\\,dx\\\\[4pt]&=\\dfrac{1}{2}\\int(\\sin 6x+\\sin 2x)\\,dx=-\\dfrac{1}{12}\\cos 6x-\\dfrac{1}{4}\\cos 2x+C\\end{aligned}',document.getElementById('f-ex'),true);
+  tex('\\begin{aligned}&\\text{次の不定積分を求めよ。}\\\\[4pt]&(1)\\ \\int \\cos^2 x\\,dx \\qquad (2)\\ \\int \\sin^2 5x\\,dx\\\\[4pt]&(3)\\ \\int \\cos 2x\\cos 3x\\,dx \\qquad (4)\\ \\int \\sin x\\sin 3x\\,dx\\end{aligned}',document.getElementById('f-problem'),true);
+  tex('\\begin{aligned}&(1)\\ \\int \\cos^2 x\\,dx=\\dfrac{1}{2}x+\\dfrac{1}{4}\\sin 2x+C\\\\[4pt]&(2)\\ \\int \\sin^2 5x\\,dx=\\dfrac{1}{2}x-\\dfrac{1}{20}\\sin 10x+C\\\\[4pt]&(3)\\ \\int \\cos 2x\\cos 3x\\,dx=\\dfrac{1}{10}\\sin 5x+\\dfrac{1}{2}\\sin x+C\\\\[4pt]&(4)\\ \\int \\sin x\\sin 3x\\,dx=\\dfrac{1}{4}\\sin 2x-\\dfrac{1}{8}\\sin 4x+C\\end{aligned}',document.getElementById('result-box'),true);
+  for(let i=1;i<=4;i++)document.getElementById('tab'+i).innerHTML='('+i+')<br>'+T(CASES[i].ig);
+  document.getElementById('anim-x').innerHTML=T('x')+' を動かす';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();}
+function initWalkthrough(){
+  const steps=[
+    {label:'Step 1: (1) 半角の公式で $\\cos^2 x$ の次数を下げる',
+     formula:'\\cos^2 x=\\dfrac{1+\\cos 2x}{2}'},
+    {label:'Step 2: (1) 項ごとに積分する',
+     formula:'\\int \\cos^2 x\\,dx=\\dfrac{1}{2}\\int(1+\\cos 2x)\\,dx=\\dfrac{1}{2}x+\\dfrac{1}{4}\\sin 2x+C'},
+    {label:'Step 3: (2) 半角の公式で $\\alpha=5x$ とすると、$2\\alpha=10x$ になる',
+     formula:'\\sin^2 5x=\\dfrac{1-\\cos 10x}{2}'},
+    {label:'Step 4: (2) 項ごとに積分する',
+     formula:'\\int \\sin^2 5x\\,dx=\\dfrac{1}{2}\\int(1-\\cos 10x)\\,dx=\\dfrac{1}{2}x-\\dfrac{1}{20}\\sin 10x+C'},
+    {label:'Step 5: (3) 公式 ② で $\\alpha=2x,\\ \\beta=3x$ とし、$\\cos(-x)=\\cos x$ を使う',
+     formula:'\\cos 2x\\cos 3x=\\dfrac{1}{2}\\{\\cos(2x+3x)+\\cos(2x-3x)\\}=\\dfrac{1}{2}(\\cos 5x+\\cos x)'},
+    {label:'Step 6: (3) 項ごとに積分する',
+     formula:'\\int \\cos 2x\\cos 3x\\,dx=\\dfrac{1}{2}\\int(\\cos 5x+\\cos x)\\,dx=\\dfrac{1}{10}\\sin 5x+\\dfrac{1}{2}\\sin x+C'},
+    {label:'Step 7: (4) 公式 ③ で $\\alpha=x,\\ \\beta=3x$ とし、$\\cos(-2x)=\\cos 2x$ を使う',
+     formula:'\\begin{aligned}\\sin x\\sin 3x&=-\\dfrac{1}{2}\\{\\cos(x+3x)-\\cos(x-3x)\\}\\\\[4pt]&=-\\dfrac{1}{2}(\\cos 4x-\\cos 2x)\\end{aligned}'},
+    {label:'Step 8: (4) 項ごとに積分する',
+     formula:'\\begin{aligned}\\int \\sin x\\sin 3x\\,dx&=-\\dfrac{1}{2}\\int(\\cos 4x-\\cos 2x)\\,dx\\\\[4pt]&=-\\dfrac{1}{2}\\left(\\dfrac{1}{4}\\sin 4x-\\dfrac{1}{2}\\sin 2x\\right)+C=\\dfrac{1}{4}\\sin 2x-\\dfrac{1}{8}\\sin 4x+C\\end{aligned}'},
+    {label:'Step 9: 図の上での意味（(3) の場合）。上段の緑とオレンジの 2 つの項を足すと、どの $x$ でももとの積と等しい。下段の赤い曲線 $y=F(x)$ の接線の傾き $F\'(x)$ は、もとの積の値になる（下の「動かして確かめよう」でタブを選び、$x$ を動かして確かめる）',
+     formula:'\\begin{aligned}&\\dfrac{1}{2}\\cos 5x+\\dfrac{1}{2}\\cos x=\\cos 2x\\cos 3x\\\\[4pt]&F(x)=\\dfrac{1}{10}\\sin 5x+\\dfrac{1}{2}\\sin x,\\quad F\'(x)=\\dfrac{1}{2}\\cos 5x+\\dfrac{1}{2}\\cos x=\\cos 2x\\cos 3x\\end{aligned}'}
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'),cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'),nx=document.getElementById('next');
+  const lab=s=>s.replace(/([（「]*)\$([^$]+)\$([、。，,）」：・]*)/g,(m,a,x,b)=>N(x,a,b));
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+lab(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';}
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0;nx.disabled=c===steps.length-1;}
+  pv.addEventListener('click',()=>{if(c>0){c--;render();}});
+  nx.addEventListener('click',()=>{if(c<steps.length-1){c++;render();}});
+  render();}
+function pathOf(fn,pyf){
+  let d='';
+  for(let i=0;i<=720;i++){const x=2*PI*i/720;d+=(i?'L':'M')+px(x).toFixed(2)+' '+pyf(fn(x)).toFixed(2)+' ';}
+  return d.trim();}
+function fo(x,y,w,h,inner,style){return '<foreignObject x="'+x.toFixed(2)+'" y="'+y.toFixed(2)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="'+style+'">'+inner+'</div></foreignObject>';}
+function line(x1,y1,x2,y2,col,w,extra){return '<line x1="'+x1.toFixed(2)+'" y1="'+y1.toFixed(2)+'" x2="'+x2.toFixed(2)+'" y2="'+y2.toFixed(2)+'" stroke="'+col+'" stroke-width="'+w+'"'+(extra||'')+'/>';}
+function panel(top,h,ys,pyf,id){
+  let s='<clipPath id="'+id+'"><rect x="'+mL+'" y="'+top+'" width="'+PW+'" height="'+h+'"/></clipPath>';
+  s+='<rect x="'+mL+'" y="'+top+'" width="'+PW+'" height="'+h+'" fill="#fff" stroke="#e3e3e3"/>';
+  for(let k=1;k<8;k++)s+=line(px(k*PI/4),top,px(k*PI/4),top+h,'#f2f2f2',1);
+  ys.forEach(v=>{if(v!==0)s+=line(mL,pyf(v),R,pyf(v),'#eee',1);});
+  s+=line(mL,pyf(0),R,pyf(0),'#999',1.5)+line(px(0),top,px(0),top+h,'#999',1.5);
+  return s;}
+function yTicks(ys,pyf){let s='';
+  ys.forEach(v=>{s+='<text x="'+(mL-7)+'" y="'+(pyf(v)+4).toFixed(2)+'" text-anchor="end" font-size="11" fill="#999" stroke="#fff" stroke-width="3" paint-order="stroke">'+negTxt(v)+'</text>';});
+  return s;}
+function draw(){
+  const x=xm*PI/120,X=px(x),g=C.g(x),o=C.o(x),f=C.f(x),Fv=C.G(x)+C.O(x),sl=C.dF(x);
+  const CB='var(--c-blue)',CG='var(--c-green)',CO='var(--c-orange)',CR='var(--c-red)',CP='var(--c-purple)';
+  const pth=(fn,pyf,col,w,extra)=>'<path d="'+pathOf(fn,pyf)+'" fill="none" stroke="'+col+'" stroke-width="'+w+'"'+(extra||'')+'/>';
+  const TS='height:100%;display:flex;align-items:center;font-size:13px;color:#555;white-space:nowrap';
+  let s=fo(mL,4,PW,30,'上段：被積分関数（青）と、和・差に直した 2 つの項（緑・オレンジ）',TS);
+  s+=panel(P1T,P1H,C.y1t,py1,'c1');
+  s+='<g clip-path="url(#c1)">'+pth(C.g,py1,CG,2,' opacity="0.8"')+pth(C.o,py1,CO,2,' opacity="0.8"')+
+     pth(C.f,py1,CB,3.5)+pth(t=>C.g(t)+C.o(t),py1,CP,2.5,' stroke-dasharray="8 6"')+'</g>';
+  s+=fo(mL,P1T+P1H+6,PW,30,'下段：項ごとに積分した関数（緑・オレンジ）と、その和（赤）',TS);
+  s+=panel(P2T,P2H,C.y2t,py2,'c2');
+  // tangent of the red curve at x: slope F'(x), drawn with a fixed screen length
+  const kx=(PW-2*PAD)/(2*PI),ky=P2H/(C.Y2[1]-C.Y2[0]),dx=kx,dy=-sl*ky,nn=Math.hypot(dx,dy),L=58;
+  const Y=py2(Fv),ux=dx/nn,uy=dy/nn;
+  // keep both ends of the tangent inside the lower panel
+  let a=-L,b=L;
+  [[ux,X,mL,R],[uy,Y,P2T,P2T+P2H]].forEach(([u,c,lo,hi])=>{if(Math.abs(u)<1e-12)return;
+    const t1=(lo-c)/u,t2=(hi-c)/u;a=Math.max(a,Math.min(t1,t2));b=Math.min(b,Math.max(t1,t2));});
+  s+='<g clip-path="url(#c2)">'+pth(C.G,py2,CG,2,' opacity="0.8"')+pth(C.O,py2,CO,2,' opacity="0.8"')+pth(t=>C.G(t)+C.O(t),py2,CR,3.5)+
+     line(X+a*ux,Y+a*uy,X+b*ux,Y+b*uy,CB,2.5)+'</g>';
+  // guide through both panels
+  s+=line(X,P1T,X,P1T+P1H,'#bbb',1.2,' stroke-dasharray="4 4"')+line(X,P2T,X,P2T+P2H,'#bbb',1.2,' stroke-dasharray="4 4"');
+  // bars: green from 0 to g, then orange from g to g+o; they end at the blue point
+  const b0=py1(0),bg=py1(g),bf=py1(g+o);
+  if(Math.abs(g)>1e-9)s+=line(X-9,b0,X-9,bg,CG,5);
+  s+=line(X-9,bg,X+9,bg,'#888',1,' stroke-dasharray="2 2"');
+  if(Math.abs(o)>1e-9)s+=line(X+9,bg,X+9,bf,CO,5);
+  s+='<circle cx="'+X.toFixed(2)+'" cy="'+py1(f).toFixed(2)+'" r="6" fill="'+CB+'" stroke="#fff" stroke-width="2"/>';
+  s+='<circle cx="'+X.toFixed(2)+'" cy="'+Y.toFixed(2)+'" r="6" fill="'+CR+'" stroke="#fff" stroke-width="2"/>';
+  s+=yTicks(C.y1t,py1)+yTicks(C.y2t,py2);
+  const XL='height:100%;display:flex;align-items:flex-start;justify-content:center;font-size:12px;color:#999';
+  ['0','\\dfrac{\\pi}{2}','\\pi','\\dfrac{3\\pi}{2}','2\\pi'].forEach((t,k)=>{s+=fo(px(k*PI/2)-22,P2T+P2H+4,44,46,T(t),XL);});
+  s+=fo(R+4,py1(0)-13,24,26,T('x'),'font-size:14px;color:#999');
+  s+=fo(R+4,py2(0)-13,24,26,T('x'),'font-size:14px;color:#999');
+  document.getElementById('graph').innerHTML=s;
+  updateLegend(Math.abs(g)>1e-9,Math.abs(o)>1e-9);
+  updateCalc(x,g,o,f,sl);}
+function updateLegend(hasG,hasO){
+  const key=mode+'|'+hasG+'|'+hasO;
+  if(key===lastLeg)return;lastLeg=key;
+  document.getElementById('legend').innerHTML=
+    '<span><i style="background:var(--c-blue)"></i><span>被積分関数 '+T('y='+C.ig)+'</span></span>'+
+    '<span><b style="background:var(--c-blue)"></b><span>上段の点（もとの積の値）</span></span>'+
+    (hasG?'<span><i class="bar" style="background:var(--c-green)"></i><span>緑の棒（緑の項の値）</span></span>':'')+
+    (hasO?'<span><i class="bar" style="background:var(--c-orange)"></i><span>オレンジの棒（オレンジの項の値）</span></span>':'')+
+    '<span><i class="thin" style="background:var(--c-green);opacity:.8"></i><span>上段 '+N('y='+C.gTex,'','、')+'下段 '+T('y='+C.GTex)+'</span></span>'+
+    '<span><i class="thin" style="background:var(--c-orange);opacity:.8"></i><span>上段 '+N('y='+C.oTex,'','、')+'下段 '+T('y='+C.OTex)+'</span></span>'+
+    '<span><i class="pdash"></i><span>緑とオレンジの和（青に重なる）</span></span>'+
+    '<span><i style="background:var(--c-red)"></i><span>'+T('y=F(x)')+'（緑とオレンジの和、'+N('C=0','','）')+'</span></span>'+
+    '<span><b style="background:var(--c-red)"></b><span>下段の点 '+N('(x,\\ F(x))')+'</span></span>'+
+    '<span><i style="background:var(--c-blue);height:2.5px"></i><span>赤い曲線の接線</span></span>'+
+    '<span><i class="gdash"></i><span>いまの '+T('x')+' の位置</span></span>';}
+function updateCalc(x,g,o,f,sl){
+  const key=mode+'|'+xm;
+  if(key===lastVal)return;lastVal=key;
+  document.getElementById('live-calc').innerHTML=
+    '<div>'+T('x='+xTex(xm))+'</div>'+
+    '<div>上段の青い点の高さ　'+T(C.ig+' '+eqv(f))+'</div>'+
+    '<div><span style="white-space:nowrap"><span style="color:var(--c-green)">緑の項 '+T(eqv(g))+'</span>、</span><span style="white-space:nowrap"><span style="color:var(--c-orange)">オレンジの項 '+T(eqv(o))+'</span>（</span>棒の長さに、上向きなら正、下向きなら負の符号をつけた値。この 2 つを足すと青い点の高さ）</div>'+
+    '<div>下段の接線の傾き　'+N("F'(x) "+eqv(sl),'','（')+'上段の青い点の高さと同じ）</div>';}
+function setX(v,fine){
+  const q=fine?1:5,sl=document.getElementById('x-slider');
+  sl.step=q;
+  const nv=Math.round(clamp(v,0,XN)/q)*q,moved=nv!==xm;
+  xm=nv;sl.value=nv;
+  document.getElementById('x-value').innerHTML=T(xTex(nv));
+  return moved;}
+const MODE_DESC={
+  1:'半角の公式で @\\cos^2 x=\\dfrac{1}{2}+\\dfrac{1}{2}\\cos 2x@ と和に直しました。',
+  2:'半角の公式で @\\sin^2 5x=\\dfrac{1}{2}-\\dfrac{1}{2}\\cos 10x@ と差に直しました。',
+  3:'公式 ② で @\\cos 2x\\cos 3x=\\dfrac{1}{2}\\cos 5x+\\dfrac{1}{2}\\cos x@ と和に直しました。',
+  4:'公式 ③ で @\\sin x\\sin 3x=\\dfrac{1}{2}\\cos 2x-\\dfrac{1}{2}\\cos 4x@ と差に直しました。'};
+const NOTE={
+  1:'定数の項 @\\dfrac{1}{2}@ を積分すると @\\dfrac{1}{2}x@ になるので、赤い曲線は緑の直線 @y=\\dfrac{1}{2}x@ のまわりを波打ちながら上がっていきます。',
+  2:'赤い曲線は緑の直線 @y=\\dfrac{1}{2}x@ にほとんど重なります。オレンジの項を積分した関数 @-\\dfrac{1}{20}\\sin 10x@ は、振れ幅が @\\dfrac{1}{20}@ と小さいからです。',
+  3:'@2x-3x=-x@ ですが、@\\cos(-x)=\\cos x@ なので @\\cos x@ に直せます。定数の項がないので、赤い曲線は上がり続けず、周期 @2\\pi@ で同じ形をくり返します。',
+  4:'公式 ③ の前にある @-\\dfrac{1}{2}@ を忘れないようにしましょう。@\\cos(-2x)=\\cos 2x@ も使います。定数の項がないので、赤い曲線は周期 @\\pi@ で同じ形をくり返します。'};
+function applyMode(){
+  stopX(false);C=CASES[mode];
+  for(let i=1;i<=4;i++)document.getElementById('tab'+i).className='tab'+(mode===i?' active':'');
+  lastLeg='';lastVal='';
+  document.getElementById('mode-desc').innerHTML=md(MODE_DESC[mode]+
+    ' スライダーか図のドラッグで @x@ を動かすと、上段では緑の棒の先にオレンジの棒をつないだ先が、いつも青い点（もとの積の値）にとどきます。'+
+    '下段の赤い曲線は各項を積分して足した関数 @F(x)@ で、その接線（青）の傾きは上段の青い点の高さに等しくなります。');
+  document.getElementById('note-box').innerHTML=md(NOTE[mode])+
+    ' 上の欄の値は丸めて表示しているので、緑とオレンジの値を足したものと青い点の高さとで、最後のけたがずれることがあります。';
+  setX(40,false);
+  draw();}
+// stop the sweep; land on the slider grid so the figure and the reading agree
+function stopX(redraw){
+  if(xAnim){cancelAnimationFrame(xAnim);xAnim=null;}
+  const sl=document.getElementById('x-slider');
+  if(sl.step!=='5'){setX(xm,false);if(redraw)draw();}}
+function sweepX(){
+  const to=xAnim?XN-xTo:(xm>=XN/2?0:XN);
+  if(xAnim){cancelAnimationFrame(xAnim);xAnim=null;}
+  xTo=to;
+  const from=xm,dur=Math.max(900,5200*Math.abs(to-from)/XN);
+  let t0=null;
+  function frame(ts){
+    if(t0===null)t0=ts;
+    const pr=Math.min((ts-t0)/dur,1),e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    const moved=setX(from+(to-from)*e,pr<1);
+    xAnim=pr<1?requestAnimationFrame(frame):null;
+    if(moved||pr===1)draw();}
+  xAnim=requestAnimationFrame(frame);}
+function setupControls(){
+  const sl=document.getElementById('x-slider');
+  sl.addEventListener('input',()=>{const v=parseFloat(sl.value);if(xAnim){cancelAnimationFrame(xAnim);xAnim=null;}setX(v,false);draw();});
+  for(let i=1;i<=4;i++)document.getElementById('tab'+i).addEventListener('click',()=>{mode=i;applyMode();});
+  document.getElementById('anim-x').addEventListener('click',sweepX);}
+function setupDrag(){
+  const svg=document.getElementById('graph'),wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toM(cx){const r=svg.getBoundingClientRect(),sx=(cx-r.left)/r.width*W;
+    return (sx-mL-PAD)/(PW-2*PAD)*XN;}
+  function startDrag(cx,cy){
+    const r=svg.getBoundingClientRect(),sx=(cx-r.left)/r.width*W,sy=(cy-r.top)/r.height*H;
+    if(sx>=mL&&sx<=R&&sy>=P1T&&sy<=P2T+P2H){
+      if(xAnim){cancelAnimationFrame(xAnim);xAnim=null;}
+      dragging=true;setX(toM(cx),false);draw();}}
+  function moveDrag(cx){if(dragging){if(setX(toM(cx),false))draw();}}
+  function endDrag(){dragging=false;}
+  let lastTouch=0,tp=null;
+  wrap.addEventListener('mousedown',e=>{e.preventDefault();if(Date.now()-lastTouch<800)return;startDrag(e.clientX,e.clientY);});
+  window.addEventListener('mousemove',e=>{if(dragging){e.preventDefault();moveDrag(e.clientX);}});
+  window.addEventListener('mouseup',endDrag);
+  // the first move decides: sideways drags x, up-down is left to page scrolling, a still tap jumps x there
+  wrap.addEventListener('touchstart',e=>{lastTouch=Date.now();
+    tp=(e.touches.length===1)?{x:e.touches[0].clientX,y:e.touches[0].clientY,dir:''}:null;},{passive:true});
+  wrap.addEventListener('touchmove',e=>{
+    if(!tp)return;
+    const t=e.touches[0],dx=t.clientX-tp.x,dy=t.clientY-tp.y;
+    if(!tp.dir){if(Math.abs(dx)<6&&Math.abs(dy)<6)return;tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v';if(tp.dir==='h')startDrag(tp.x,tp.y);}
+    if(tp.dir==='h'&&dragging){if(e.cancelable)e.preventDefault();moveDrag(t.clientX);}},{passive:false});
+  wrap.addEventListener('touchend',e=>{lastTouch=Date.now();
+    if(tp&&!tp.dir){startDrag(tp.x,tp.y);if(dragging&&e.cancelable)e.preventDefault();}
+    tp=null;endDrag();},{passive:false});
+  wrap.addEventListener('touchcancel',()=>{lastTouch=Date.now();tp=null;endDrag();});}
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>
