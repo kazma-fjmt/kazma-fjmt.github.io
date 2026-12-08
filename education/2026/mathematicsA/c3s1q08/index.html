@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>両はしが重なって見える立体模型</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .formula-box > p { margin: .4rem 0; }
+  .formula-box.text-box { text-align: left; }
+  .formula-box.text-box .katex { font-size: 1.05rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 4.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, var(--c-orange) 0 6px, transparent 6px 10px); }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ring { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--c-blue); background: transparent; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>両はしが重なって見える立体模型</h1>
+  <p class="subtitle">2 点 <span id="f-A0"></span>, <span id="f-B0"></span> の座標から模型のつくりを読み取り、見る向きを回して、離れた両はしが重なって見える向きを探しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>原点 <span id="f-O"></span> で互いに直交する <span id="f-x1"></span> 軸, <span id="f-y1"></span> 軸, <span id="f-z1"></span> 軸で定められた空間を座標空間といいます。<span id="f-xy"></span> 平面上の点 <span id="f-H"></span> から <span id="f-c1"></span> だけ高い位置にある点の座標を次のように表します。ここでは <span id="f-x2"></span> 軸の正の向きを手前、<span id="f-y2"></span> 軸の正の向きを右、<span id="f-z2"></span> 軸の正の向きを上とよびます。下の図のはじめの向きも、この見方に合わせてあります。</p>
+  <div class="formula-box" id="f-coord"></div>
+  <p>直方体をつなげた立体模型を、1 辺の長さが 1 の立方体を組み合わせた立体図形で表し、その一部の図から 2 点の座標を求めると、次のようになりました（前の問の結果）。</p>
+  <div class="formula-box" id="f-AB"></div>
+  <p>写真や絵は、目（カメラ）に向かう直線に沿って立体を平面に写したものです。だから、目を通る同じ直線上にある点は、写真の上では同じ位置に重なって写ります。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box text-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab0">模型全体</button>
+    <button class="tab" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>横の向き</label>
+    <input type="range" id="th-slider" min="-180" max="180" step="1" value="-30">
+    <span class="slider-val" id="th-value"></span>
+  </div>
+  <div class="slider-row">
+    <label>見下ろす角</label>
+    <input type="range" id="ph-slider" min="0" max="80" step="1" value="30">
+    <span class="slider-val" id="ph-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-magic"></button>
+    <button class="btn" id="anim-spin">ぐるりと 1 周させる</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 480" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図を左右にドラッグすると横の向きが変わり、そのまま上下にも動かすと見下ろす角が変わります。<span style="white-space:nowrap">図の上で指を上下に動かし始めると、</span><span style="white-space:nowrap">画面がスクロールします。</span></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box text-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// $...$ becomes KaTeX; a formula is kept on one line with the bracket before it and the punctuation after it
+function md(s){ return s.replace(/([（「]*)\$([^$]+)\$([、。，,）」：]*)/g,(m,a,l,b)=>(a||b)?'<span style="white-space:nowrap">'+a+T(l)+b+'</span>':T(l)); }
+const $=id=>document.getElementById(id);
+
+const W=600,H=480,CX=300,CY=225,SC=34,C0=[-4.1,-0.6,2.3];
+const TH0=-30,PH0=30;                                     // the first view: the gap is clearly visible
+const DEG=180/Math.PI;
+const THM=Math.atan2(4,6)*DEG, PHM=Math.atan2(3,Math.sqrt(52))*DEG;   // looking along AB = (6,4,3)
+const PA=[-2,0,4], PB=[-8,-4,1];
+const CUBE_A=[[-1,0,0],[-1,0,1],[-1,0,2],[-1,0,3],[-2,0,3]];          // min corners of the unit cubes
+const CUBE_B=[];
+for(let k=1;k<=9;k++) CUBE_B.push([-k,0,0]);
+for(let j=-4;j<=-1;j++) CUBE_B.push([-9,j,0]);
+const SHARED='-1,0,0';
+const BASE={A:[217,83,79],B:[42,109,244],S:[123,97,255]};
+const SHADE=[0.36,0.5,0.2];                                 // tint for x-, y-, z-facing faces
+
+let th=TH0, ph=PH0, magic=false, mode=0, animId=null, target=null, lastLegend='', lastCalc='';
+
+function fmt(v){ if(Math.abs(v)<5e-13) v=0; let s=v.toFixed(6); if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,''); if(s==='-0') s='0'; return s; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+function dot(a,b){ return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
+function angDiff(a,b){ return ((a-b)%360+540)%360-180; }
+
+function basis(){
+  const t=th/DEG, p=ph/DEG;
+  return { v:[Math.cos(p)*Math.cos(t),Math.cos(p)*Math.sin(t),Math.sin(p)],
+           r:[-Math.sin(t),Math.cos(t),0],
+           u:[-Math.sin(p)*Math.cos(t),-Math.sin(p)*Math.sin(t),Math.cos(p)] };
+}
+function proj(P,b){ const q=[P[0]-C0[0],P[1]-C0[1],P[2]-C0[2]]; return [CX+SC*dot(q,b.r), CY-SC*dot(q,b.u)]; }
+
+function angTex(v,exact){ return exact ? fmt(Math.round(v))+'^{\\circ}' : '\\fallingdotseq '+apx(v)+'^{\\circ}'; }
+function syncSliders(){
+  $('th-slider').value=Math.round(th); $('ph-slider').value=Math.round(ph);
+  const ex=v=>Math.abs(v-Math.round(v))<1e-9;
+  $('th-value').innerHTML=T(angTex(th,ex(th)));
+  $('ph-value').innerHTML=T(angTex(ph,ex(ph)));
+}
+// all user input lands on whole degrees; within 1 degree of the special view it snaps there exactly
+function setView(t,p,quant){
+  if(quant){ t=Math.round(t); p=Math.round(p); }
+  t=((t+180)%360+360)%360-180;
+  p=Math.max(0,Math.min(80,p));
+  magic=false;
+  if(quant && Math.abs(angDiff(t,THM))<1 && Math.abs(p-PHM)<1){ t=THM; p=PHM; magic=true; }
+  th=t; ph=p; syncSliders();
+}
+function setMagic(){ th=THM; ph=PHM; magic=true; syncSliders(); }
+
+function shade(c,axis){ const k=SHADE[axis]; return 'rgb('+c.map(x=>Math.round(255+(x-255)*k)).join(',')+')'; }
+
+function cubesOf(m){ return m===1?CUBE_A:(m===2?CUBE_B:CUBE_A.concat(CUBE_B.filter(c=>c.join(',')!==SHARED))); }
+
+function label(x,y,tx,color,fs){
+  return '<foreignObject x="'+(x-14).toFixed(1)+'" y="'+(y-14).toFixed(1)+'" width="28" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:'+fs+'px;font-weight:700;color:'+color+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(tx)+'</div></foreignObject>';
+}
+
+function draw(){
+  const b=basis(), cubes=cubesOf(mode), set=new Set(cubes.map(c=>c.join(',')));
+  let s='';
+  // painter's order: for equal grid cubes, sorting by depth of the centre is a valid order
+  const order=cubes.slice().sort((c1,c2)=>dot([c1[0]+.5,c1[1]+.5,c1[2]+.5],b.v)-dot([c2[0]+.5,c2[1]+.5,c2[2]+.5],b.v));
+  const used={A:-1,B:-1,S:-1}, polys=[];   // per part: the lowest axis of a face drawn, -1 when none
+  for(const c of order){
+    const kk=c.join(','), part=kk===SHARED?'S':(CUBE_A.some(a=>a.join(',')===kk)?'A':'B');
+    const base=BASE[part], stroke='rgb('+base.join(',')+')';
+    for(let a=0;a<3;a++) for(let sd=0;sd<2;sd++){
+      const n=[0,0,0]; n[a]=sd?1:-1;
+      if(dot(n,b.v)<=1e-9) continue;
+      const nb=[c[0]+n[0],c[1]+n[1],c[2]+n[2]].join(',');
+      if(set.has(nb)) continue;
+      const i1=(a+1)%3, i2=(a+2)%3, pts=[], quad=[];
+      for(const [d1,d2] of [[0,0],[1,0],[1,1],[0,1]]){
+        const P=c.slice(); P[a]+=sd; P[i1]+=d1; P[i2]+=d2;
+        const q=proj(P,b); pts.push(q[0].toFixed(1)+','+q[1].toFixed(1)); quad.push(q);
+      }
+      polys.push(quad); if(used[part]<0||a<used[part]) used[part]=a;
+      s+='<polygon points="'+pts.join(' ')+'" fill="'+shade(base,a)+'" stroke="'+stroke+'" stroke-width="1.1" stroke-linejoin="round"/>';
+    }
+  }
+  // axes are drawn over the cubes as thin lines, like the usual sketches of coordinate space
+  const AX=[[[-10,0,0],[1.8,0,0],'x'],[[0,-1.2,0],[0,3,0],'y'],[[0,0,-0.8],[0,0,5.4],'z']];
+  const O=proj([0,0,0],b), obs=[];
+  for(const [p0,p1,nm] of AX){
+    const q0=proj(p0,b), q1=proj(p1,b), dx=q1[0]-O[0], dy=q1[1]-O[1], L=Math.hypot(dx,dy);
+    s+='<line x1="'+q0[0].toFixed(1)+'" y1="'+q0[1].toFixed(1)+'" x2="'+q1[0].toFixed(1)+'" y2="'+q1[1].toFixed(1)+'" stroke="#888" stroke-width="1.2" opacity=".85"/>';
+    if(L>14){
+      const ux=dx/L, uy=dy/L, hd=9;
+      s+='<polygon points="'+q1[0].toFixed(1)+','+q1[1].toFixed(1)+' '+(q1[0]-ux*hd-uy*4).toFixed(1)+','+(q1[1]-uy*hd+ux*4).toFixed(1)+' '+(q1[0]-ux*hd+uy*4).toFixed(1)+','+(q1[1]-uy*hd-ux*4).toFixed(1)+'" fill="#888"/>';
+      // beyond the arrow tip; if another axis name is already there, slide sideways
+      // first try to keep the name off the cube faces too
+      let c=null;
+      for(const strict of [true,false]){
+        for(const [f,g] of [[14,0],[14,16],[14,-16],[4,20],[4,-20],[26,0],[24,24],[24,-24]]){
+          const cc=[q1[0]+ux*f-uy*g,q1[1]+uy*f+ux*g];
+          if(cc[0]<14||cc[0]>W-14||cc[1]<14||cc[1]>H-14) continue;
+          if(strict && onCubes(cc)) continue;
+          if(!obs.some(o=>Math.abs(o[0]-cc[0])<22&&Math.abs(o[1]-cc[1])<22)){ c=cc; break; }
+        }
+        if(c) break;
+      }
+      if(!c) c=[q1[0]+ux*14,q1[1]+uy*14];
+      s+=label(c[0],c[1],nm,'#888',15); obs.push(c);
+    }
+  }
+  // put O in the widest gap between the six half-axes
+  const rays=[];
+  for(const [p0,p1] of AX) for(const P of [p0,p1]){ const q=proj(P,b); if(Math.hypot(q[0]-O[0],q[1]-O[1])>6) rays.push(Math.atan2(q[1]-O[1],q[0]-O[0])); }
+  // among the directions clear of the axes, prefer one off the cube faces
+  let bestA=Math.PI*0.75, bestD=-1, offA=null, offD=-1;
+  for(let k=0;k<24;k++){ const an=k*Math.PI/12-Math.PI; let dmin=9;
+    for(const r of rays){ const d=Math.abs(((an-r)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI); dmin=Math.min(dmin,d); }
+    if(dmin>bestD+1e-9){ bestD=dmin; bestA=an; }
+    if(dmin>=0.45 && dmin>offD+1e-9 && !onCubes([O[0]+13*Math.cos(an),O[1]+13*Math.sin(an)])){ offD=dmin; offA=an; } }
+  if(offA!==null) bestA=offA;
+  obs.push([O[0]+13*Math.cos(bestA),O[1]+13*Math.sin(bestA)]);
+  s+=label(O[0]+13*Math.cos(bestA),O[1]+13*Math.sin(bestA),'\\mathrm{O}','#888',13);
+
+  const qa=proj(PA,b), qb=proj(PB,b), gap=Math.hypot(qa[0]-qb[0],qa[1]-qb[1]);
+  const showA=mode!==2, showB=mode!==1, seg=mode===0 && !magic && gap>2;
+  if(seg) s+='<line x1="'+qa[0].toFixed(1)+'" y1="'+qa[1].toFixed(1)+'" x2="'+qb[0].toFixed(1)+'" y2="'+qb[1].toFixed(1)+'" stroke="var(--c-orange)" stroke-width="2.5" stroke-dasharray="7 4"/>';
+  // point names sit on the far side of each point from the other one; when they meet, left / right
+  // point names: start on the far side from the other point (or upper left / right when they meet),
+  // then turn by 30 degrees until the box is clear of the axis names, O and the other point
+  const together=mode===0 && gap<=2;
+  // a name should also stay off the cube faces when there is room outside the model
+  function inPoly(x,y,P){ let ins=false; for(let i=0,j=3;i<4;j=i++){ const [xi,yi]=P[i],[xj,yj]=P[j]; if((yi>y)!==(yj>y) && x<(xj-xi)*(y-yi)/(yj-yi)+xi) ins=!ins; } return ins; }
+  function segDist(c){ const vx=qb[0]-qa[0], vy=qb[1]-qa[1], L2=vx*vx+vy*vy||1, t=Math.max(0,Math.min(1,((c[0]-qa[0])*vx+(c[1]-qa[1])*vy)/L2)); return Math.hypot(c[0]-qa[0]-t*vx,c[1]-qa[1]-t*vy); }
+  function onCubes(c){ for(const [dx,dy] of [[0,0],[-7,-7],[7,-7],[-7,7],[7,7]]) if(polys.some(P=>inPoly(c[0]+dx,c[1]+dy,P))) return true; return false; }
+  function place(q,pref,other,R){
+    for(const strict of [true,false]) for(const rr of strict?[R,R+8]:[R]) for(let k=0;k<12;k++){
+      const an=pref+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/6, c=[q[0]+rr*Math.cos(an),q[1]+rr*Math.sin(an)];
+      if(c[0]<14||c[0]>W-14||c[1]<14||c[1]>H-14) continue;
+      if(obs.some(o=>Math.abs(o[0]-c[0])<22&&Math.abs(o[1]-c[1])<22)) continue;
+      if(other && Math.hypot(other[0]-c[0],other[1]-c[1])<20) continue;
+      if(strict && (onCubes(c) || (seg && segDist(c)<13))) continue;
+      return c;
+    }
+    return [q[0]+R*Math.cos(pref),q[1]+R*Math.sin(pref)];
+  }
+  const dirAB=Math.atan2(qa[1]-qb[1],qa[0]-qb[0]);
+  const prefA=together?Math.atan2(-16,-26):(mode===0?dirAB:Math.atan2(-14,-24));
+  const prefB=together?Math.atan2(-16,26):(mode===0?dirAB+Math.PI:Math.atan2(-14,-24));
+  const la=place(qa,prefA,showB?qb:null,together?30:26);
+  obs.push(la);
+  const lb=place(qb,prefB,showA?qa:null,together?30:26);
+  if(showA && magic && mode===0) s+='<circle cx="'+qa[0].toFixed(1)+'" cy="'+qa[1].toFixed(1)+'" r="9" fill="none" stroke="var(--c-orange)" stroke-width="2"><animate attributeName="r" values="9;15;9" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0.15;0.9" dur="1.4s" repeatCount="indefinite"/></circle>';
+  if(showB){
+    s+='<circle cx="'+qb[0].toFixed(1)+'" cy="'+qb[1].toFixed(1)+'" r="8" fill="none" stroke="var(--c-blue)" stroke-width="3"/>';
+    s+=label(lb[0],lb[1],'\\mathrm{B}','var(--c-blue)',16);
+  }
+  if(showA){
+    s+='<circle cx="'+qa[0].toFixed(1)+'" cy="'+qa[1].toFixed(1)+'" r="4.5" fill="var(--c-red)" stroke="#fff" stroke-width="1.5"/>';
+    s+=label(la[0],la[1],'\\mathrm{A}','var(--c-red)',16);
+  }
+  $('graph').innerHTML=s;
+
+  // legend: only what is on the figure now, with the colour of a face that is drawn
+  const it=[];
+  if(used.A>=0) it.push('<span><b style="background:'+shade(BASE.A,used.A)+';border:1px solid var(--c-red)"></b><span>'+T('\\mathrm{A}')+' をふくむ部分（柱）</span></span>');
+  if(used.B>=0) it.push('<span><b style="background:'+shade(BASE.B,used.B)+';border:1px solid var(--c-blue)"></b><span>'+T('\\mathrm{B}')+' をふくむ部分（床の上の棒）</span></span>');
+  if(used.S>=0) it.push('<span><b style="background:'+shade(BASE.S,used.S)+';border:1px solid var(--c-purple)"></b>両方にふくまれる立方体</span>');
+  if(seg) it.push('<span><i class="dash"></i><span>線分 '+T('\\mathrm{AB}')+'</span></span>');
+  if(showA) it.push('<span><b class="dot" style="background:var(--c-red)"></b><span>点 '+T('\\mathrm{A}')+'</span></span>');
+  if(showB) it.push('<span><b class="ring"></b><span>点 '+T('\\mathrm{B}')+'</span></span>');
+  const lh=it.join('');
+  if(lh!==lastLegend){ lastLegend=lh; $('legend').innerHTML=lh; }
+  updateCalc(b,gap);
+  updBtn();
+}
+
+function updateCalc(b,gap){
+  let rows=[];
+  if(mode===1){
+    rows.push(md('柱：$x$ が $-1$ から $0$、$y$ が $0$ から $1$、$z$ が $0$ から $4$。上のはしの立方体だけ奥へ 1 個出ています。'));
+    rows.push(md('$\\mathrm{A}(-2,\\,0,\\,4)$：奥へ $2$（$x=-2$）、左右は原点と同じ（$y=0$）、高さ $4$（$z=4$）'));
+  }else if(mode===2){
+    rows.push(md('床の上の棒：高さは $z$ が $0$ から $1$。$x=0$ から $x=-9$ まで奥へのび、奥のはしで $y=1$ から $y=-4$ まで左へのびます。'));
+    rows.push(md('$\\mathrm{B}(-8,\\,-4,\\,1)$：奥へ $8$（$x=-8$）、左へ $4$（$y=-4$）、高さ $1$（$z=1$）'));
+  }else{
+    rows.push(T('\\mathrm{A}(-2,\\,0,\\,4),\\qquad \\mathrm{B}(-8,\\,-4,\\,1)'));
+    const near=dot([PA[0]-PB[0],PA[1]-PB[1],PA[2]-PB[2]],b.v)>0?'\\mathrm{A}':'\\mathrm{B}';
+    if(magic){
+      rows.push('図の上での '+T('\\mathrm{A}')+' と '+T('\\mathrm{B}')+' のずれ（立方体の 1 辺の長さを 1 とする）：'+T('0'));
+      rows.push('<span style="color:var(--c-orange);font-weight:700">見る向きが直線 '+T('\\mathrm{AB}')+' と平行なので、手前の '+T('\\mathrm{A}')+' と奥の '+T('\\mathrm{B}')+' が重なって見えます。</span>');
+    }else{
+      // the gap is sqrt(61-d^2) with d = AB.v; at whole degrees it is a finite decimal only when
+      // the view is level along the x-axis (d = 6 or -6, gap = 5), otherwise it is irrational
+      const d=dot([PA[0]-PB[0],PA[1]-PB[1],PA[2]-PB[2]],b.v), g=Math.sqrt(Math.max(0,61-d*d));
+      const whole=v=>Math.abs(v-Math.round(v))<1e-9;
+      const exact=whole(th) && whole(ph) && Math.round(ph)===0 && Math.round(th)%180===0;
+      rows.push('図の上での '+T('\\mathrm{A}')+' と '+T('\\mathrm{B}')+' のずれ（立方体の 1 辺の長さを 1 とする）：'+(exact?T('5'):(g<0.01?T('0.01')+' より小さい（まだ 0 ではない）':T('\\fallingdotseq '+apx(g)))));
+      rows.push(md('手前にあるのは点 $'+near+'$。空間では離れた 2 点なので、ずれが $0$ になるのは見る向きが直線 $\\mathrm{AB}$ と平行なときだけです。'));
+    }
+  }
+  if(mode!==0 && magic) rows.push('<span style="color:var(--c-orange);font-weight:700">いまの向きは、模型全体で '+T('\\mathrm{A}')+' と '+T('\\mathrm{B}')+' が重なって見える向きです。重なるようすは「模型全体」で確かめられます。</span>');
+  const h=rows.map(x=>'<div>'+x+'</div>').join('');
+  if(h!==lastCalc){ lastCalc=h; $('live-calc').innerHTML=h; }
+}
+
+function updBtn(){
+  const back=target==='magic'||(target===null&&magic);
+  $('anim-magic').innerHTML=back?'はじめの向きへもどす':T('\\mathrm{A}')+' と '+T('\\mathrm{B}')+' が重なる向きへ回す';
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } target=null; }
+function ease(p){ return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+function tween(t1,p1,toMagic){
+  stopAnim();
+  const t0=th,p0=ph,dt=angDiff(t1,t0),dur=2800; let st=null;
+  target=toMagic?'magic':'home';
+  function fr(ts){
+    if(st===null) st=ts;
+    const pr=Math.min((ts-st)/dur,1), e=ease(pr);
+    if(pr<1){ magic=false; th=t0+dt*e; ph=p0+(p1-p0)*e; syncSliders(); }
+    else { if(toMagic) setMagic(); else setView(t1,p1,true); target=null; }
+    draw();
+    animId=pr<1?requestAnimationFrame(fr):null;
+  }
+  updBtn();
+  animId=requestAnimationFrame(fr);
+}
+function spin(){
+  stopAnim();
+  const t0=th,p0=ph,wasMagic=magic,dur=7000; let st=null;
+  function fr(ts){
+    if(st===null) st=ts;
+    const pr=Math.min((ts-st)/dur,1);
+    if(pr<1){ magic=false; th=((t0+360*ease(pr)+180)%360+360)%360-180; ph=p0; syncSliders(); }
+    else { th=t0; ph=p0; magic=wasMagic; syncSliders(); }
+    draw();
+    animId=pr<1?requestAnimationFrame(fr):null;
+  }
+  animId=requestAnimationFrame(fr);
+}
+
+const DESC=[
+  '模型全体です。柱の部分と床の上の棒の部分を色分けしています。見る向きを変えて、'+'図の上で 2 点のずれが 0 になる向きを探しましょう。',
+  '点 $\\mathrm{A}$ をふくむ部分だけを表示しています。原点の立方体から真上に 4 個積んだ柱で、いちばん上の立方体だけ奥へ 1 個出ています。',
+  '点 $\\mathrm{B}$ をふくむ部分だけを表示しています。すべて高さ $0$ から $1$ の床の上にあり、原点の立方体から奥へ 9 個並べ、奥のはしで左へ曲げた棒です。'
+];
+function applyMode(){
+  for(let i=0;i<3;i++) $('tab'+i).classList.toggle('active',i===mode);
+  $('mode-desc').innerHTML=md(DESC[mode]);
+  draw();
+}
+
+function initWalkthrough(){
+  const A=T('\\mathrm{A}'), B=T('\\mathrm{B}');
+  const steps=[
+    { label:'Step 1: 前の問で求めた 2 点の座標', formula:'\\mathrm{A}(-2,\\,0,\\,4),\\qquad \\mathrm{B}(-8,\\,-4,\\,1)' },
+    { label:md('Step 2: 高さ（$z$ 座標）をくらべる'), formula:'z\\text{ 座標は }\\mathrm{A}\\text{ が }4,\\ \\mathrm{B}\\text{ が }1\\text{ だから、}\\mathrm{B}\\text{ は }\\mathrm{A}\\text{ より }3\\text{ だけ低い}' },
+    { label:md('Step 3: 奥行き（$x$ 座標）と左右（$y$ 座標）もくらべる'), formula:'x:\\ -2\\to -8\\ (\\text{奥へ }6),\\qquad y:\\ 0\\to -4\\ (\\text{左へ }4)' },
+    { label:'Step 4: 2 つの部分の形を読み取る', formula:'\\begin{aligned}&\\mathrm{A}\\text{ 側：高さ }4\\text{ の柱（上のはしの }1\\text{ 個が奥へ出る）}\\\\ &\\mathrm{B}\\text{ 側：床の上を奥へのび、奥のはしで左へ曲がる棒}\\end{aligned}' },
+    { label:'Step 5: 模型の構造', formula:'\\begin{aligned}&\\text{2 つの部分は原点の立方体でつながった 1 本の折れ曲がった棒}\\\\ &\\text{両はしの }\\mathrm{A}\\text{ と }\\mathrm{B}\\text{ は離れていて、閉じた枠ではない}\\end{aligned}' },
+    { label:'Step 6: '+A+' と '+B+' を通る直線を手前へのばす', formula:'\\mathrm{B}(-8,-4,1)\\xrightarrow{\\ x+6,\\ y+4,\\ z+3\\ }\\mathrm{A}(-2,0,4)\\xrightarrow{\\ x+6,\\ y+4,\\ z+3\\ }(4,4,7)' },
+    { label:'Step 7: 目を直線 '+T('\\mathrm{AB}')+' 上の手前におく', formula:'\\begin{aligned}&\\text{目が }(4,\\,4,\\,7)\\text{ のように直線 }\\mathrm{AB}\\text{ 上にあれば、}\\\\ &\\mathrm{A}\\text{ と }\\mathrm{B}\\text{ は同じ直線上にあるので、写真では重なって写る}\\end{aligned}' },
+    { label:'Step 8: だから閉じた枠のように見える（下の「模型全体」で重なる向きへ回すと確かめられます）', formula:'\\begin{aligned}&\\text{離れた両はしがつながって見え、奥の床の上の棒が}\\\\ &\\text{柱の上の高さにあるように見える}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=$('walkthrough'), cnt=$('counter'), pv=$('prev'), nx=$('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function setupControls(){
+  const ts=$('th-slider'), ps=$('ph-slider');
+  ts.addEventListener('input',()=>{ const v=parseFloat(ts.value); stopAnim(); setView(v,Math.round(ph),true); draw(); });
+  ps.addEventListener('input',()=>{ const v=parseFloat(ps.value); stopAnim(); setView(Math.round(th),v,true); draw(); });
+  $('anim-magic').addEventListener('click',()=>{
+    const back=target==='magic'||(target===null&&magic);
+    if(back) tween(TH0,PH0,false); else tween(THM,PHM,true);
+  });
+  $('anim-spin').addEventListener('click',spin);
+  for(let i=0;i<3;i++) $('tab'+i).addEventListener('click',()=>{ mode=i; applyMode(); });
+}
+
+function setupDrag(){
+  const wrap=$('svg-wrap');
+  let dragging=false, g=null, lastTouch=0, tp=null;
+  function startDrag(cx,cy){ stopAnim(); dragging=true; g={x:cx,y:cy,t:th,p:ph}; updBtn(); }
+  function moveDrag(cx,cy){
+    if(!dragging) return;
+    const k=W/wrap.getBoundingClientRect().width;
+    setView(g.t-(cx-g.x)*k*0.5, g.p+(cy-g.y)*k*0.4, true); draw();
+  }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  // a finger turns the view only when it first moves sideways (then it also follows up and down); a vertical start scrolls the screen
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX,y:e.touches[0].clientY,dir:''}:null; if(!tp) endDrag(); },{passive:true});
+  wrap.addEventListener('touchmove',e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(e.cancelable) e.preventDefault(); } tp=null; endDrag(); },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+function init(){
+  const spans={'f-O':'\\mathrm{O}','f-H':'\\mathrm{H}','f-A0':'\\mathrm{A}','f-B0':'\\mathrm{B}','f-x1':'x','f-y1':'y','f-z1':'z','f-xy':'xy','f-c1':'c','f-x2':'x','f-y2':'y','f-z2':'z'};
+  for(const id in spans) $(id).innerHTML=T(spans[id]);
+  tex('\\mathrm{H}(a,\\,b,\\,0)\\ \\text{から高さ }c\\text{ の点}\\quad \\mathrm{P}(a,\\,b,\\,c)',$('f-coord'),true);
+  tex('\\mathrm{A}(-2,\\,0,\\,4),\\qquad \\mathrm{B}(-8,\\,-4,\\,1)',$('f-AB'),true);
+  $('f-problem').innerHTML='<p>いくつかの直方体を垂直につなげて作った立体模型を写真にとると、立体物として実際には存在し得ないように思える閉じた枠の作品と同じ形に見える。</p>'+
+    '<p>'+md('上の 2 点 $\\mathrm{A}(-2,\\,0,\\,4)$, $\\mathrm{B}(-8,\\,-4,\\,1)$ の座標をもとに')+'、この立体模型はどのような構造で、なぜ閉じた枠の作品のように見えるのかを説明せよ。</p>';
+  $('result-box').innerHTML='<p><b>構造：</b>'+md('模型は、高さ $4$ の柱（上のはしの立方体が奥へ 1 個出る）と、床（$xy$ 平面）の上を奥へ 9 個のびて左へ曲がる棒が、原点の立方体でつながった 1 本の折れ曲がった棒である。両はしの $\\mathrm{A}(-2,\\,0,\\,4)$ と $\\mathrm{B}(-8,\\,-4,\\,1)$ は離れていて（$\\mathrm{B}$ は $\\mathrm{A}$ より奥へ $6$、左へ $4$ ずれ、高さは $3$ 低い）、枠は閉じていない。')+'</p>'+
+    '<p><b>見え方：</b>'+md('目（カメラ）を直線 $\\mathrm{AB}$ 上の手前、たとえば点 $(4,\\,4,\\,7)$ の位置におくと、手前の $\\mathrm{A}$ と奥の $\\mathrm{B}$ が同じ直線上にあるので写真の上で重なる。')+'そのため離れた両はしがつながって見え、奥の床の上の棒が柱の上の高さにあるように見えて、閉じた枠の作品のように見える。</p>';
+  $('tab1').innerHTML=T('\\mathrm{A}')+' をふくむ部分';
+  $('tab2').innerHTML=T('\\mathrm{B}')+' をふくむ部分';
+  $('note-box').innerHTML=md('図は、とても遠くから見たときのように平行に写しています。横の向きは、真上から見て目のある方向を $x$ 軸の正の向きから $y$ 軸の正の向きへ回して測った角、見下ろす角は水平から下へ見下ろす角です。目のある方向が $\\mathrm{B}$ から $\\mathrm{A}$ へ進む向き（$x$ に $6$、$y$ に $4$、$z$ に $3$ 進む向き）にそろうと $\\mathrm{A}$ と $\\mathrm{B}$ が重なります。その向きは横の向き $'+angTex(THM,false)+'$、見下ろす角 $'+angTex(PHM,false)+'$ で、スライダーやドラッグでその 1 度以内に来るとちょうど重なる向きにそろえます。');
+  setView(TH0,PH0,true);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>さいころを五回投げる反復試行</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+  .svg-container .pop { animation: popIn .4s ease both; transform-box: fill-box; transform-origin: center; }
+  .svg-container .popf { animation: fadeIn .4s ease both; animation-delay: .35s; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > svg { flex: none; }
+  .mk { display: inline-block; vertical-align: -3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes popIn { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: scale(1); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>さいころを五回投げる反復試行</h1>
+  <p class="subtitle">5 回のうちどの回に 2 以下の目が出るかの並びをすべて書き出し、それぞれの確率を足し合わせる考え方を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>さいころを繰り返し投げるように、同じ条件のもとで同じ試行を繰り返し行うとします。それらの試行が独立であるとき、これらの試行をまとめて<b>反復試行</b>といいます。</p>
+  <p>1 個のさいころを 5 回投げるとき、各回の試行は独立です。1 回の試行で 2 以下の目が出る事象を <span id="f-A1"></span> とすると、<span style="white-space:nowrap"><span id="f-PA"></span>、</span><span id="f-PAb"></span> です。</p>
+  <p>たとえば 2 以下の目がちょうど 3 回出る場合を考えます。2 以下の目が出ることを <span style="white-space:nowrap"><span id="f-o1"></span>、</span>出ないことを <span id="f-x1"></span> で表すと、5 回のうち <span id="f-o2"></span> が 3 回になる並びは <span id="f-C53"></span> 通りあります。どの並びも <span id="f-A2"></span> が 3 回、<span id="f-Ab"></span> が 2 回起こるので、確率はどれも <span id="f-each3"></span> です。これらの並びは互いに排反なので、求める確率は</p>
+  <div class="formula-box" id="f-ex"></div>
+  <p>つまり「並びの数」と「1 つの並びの確率」を掛ければよいのです。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>2 以下の目が出る回数</label>
+    <input type="range" id="k-slider" min="0" max="5" step="1" value="4">
+    <span class="slider-val" id="k-value">4 回</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-list">並びを順に書き出す</button>
+    <button class="btn" id="roll">さいころを 5 回投げる</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 310" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="k-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const N=5, CX0=150, CW=60, TOP=80, RH=44, DS=40, DY=8, STEP=650;
+const BLUE='#2a6df4', LBLUE='#e8f0fe', GRAY='#999';
+const IC_MARU='<svg class="mk" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="'+LBLUE+'" stroke="'+BLUE+'" stroke-width="2"/></svg>';
+const IC_BATSU='<svg class="mk" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M4 4 L12 12 M12 4 L4 12" stroke="'+GRAY+'" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const IC_RING='<svg xmlns="http://www.w3.org/2000/svg" width="26" height="16" viewBox="0 0 26 16"><rect x="2" y="2" width="22" height="12" rx="4" fill="none" stroke="var(--c-purple)" stroke-width="2.5"/></svg>';
+const IC_DASH='<svg xmlns="http://www.w3.org/2000/svg" width="26" height="16" viewBox="0 0 26 16"><rect x="2" y="2" width="22" height="12" rx="4" fill="none" stroke="#bbb" stroke-width="1.5" stroke-dasharray="4 3"/></svg>';
+const IC_DIE='<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="'+LBLUE+'" stroke="'+BLUE+'" stroke-width="2"/></svg>';
+let kVal=4, mShown=5, listing=false, rolling=false, thrown=null, rollFaces=[1,1,1,1,1], popRow=-1, animId=null;
+
+function comb(n,r){ let v=1; for(let i=1;i<=r;i++) v=v*(n-r+i)/i; return Math.round(v); }
+function seqs(k){
+  const out=[];
+  (function rec(i,cur,left){
+    if(i===N){ if(left===0) out.push(cur.slice()); return; }
+    if(left>0){ cur.push(1); rec(i+1,cur,left-1); cur.pop(); }
+    if(N-i>left){ cur.push(0); rec(i+1,cur,left); cur.pop(); }
+  })(0,[],k);
+  return out;
+}
+function circ(i){ return String.fromCharCode(0x2460+i); }
+function nC(k){ return '{}_{5}\\mathrm{C}_{'+k+'}'; }
+function pw(f,e){ if(e===0) return ''; if(e===1) return '\\left('+f+'\\right)'; return '\\left('+f+'\\right)^{'+e+'}'; }
+function rowTex(k,fr){ return pw('\\'+fr+'{2}{6}',k)+pw('\\'+fr+'{4}{6}',N-k); }
+function each(k){ return Math.pow(2,N-k); }            // 1 つの並びの確率 = each(k)/243
+function fr(n,d){ return '\\dfrac{'+n+'}{'+(d||243)+'}'; }
+function seqHtml(q){ return '<span style="white-space:nowrap">'+q.map(v=>v?IC_MARU:IC_BATSU).join('')+'</span>'; }
+function md(s){ return s.replace(/\$([^$]+)\$/g,(m,l)=>T(l)); }
+
+function init(){
+  const spans={'f-A1':'A','f-A2':'A','f-Ab':'\\overline{A}','f-PA':'P(A)=\\frac{2}{6}','f-PAb':'P(\\overline{A})=\\frac{4}{6}',
+    'f-C53':'{}_{5}\\mathrm{C}_{3}=10','f-each3':'\\left(\\frac{2}{6}\\right)^{3}\\left(\\frac{4}{6}\\right)^{2}'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  document.getElementById('f-o1').innerHTML=IC_MARU; document.getElementById('f-o2').innerHTML=IC_MARU;
+  document.getElementById('f-x1').innerHTML=IC_BATSU;
+  tex('{}_{5}\\mathrm{C}_{3}\\left(\\dfrac{2}{6}\\right)^{3}\\left(\\dfrac{4}{6}\\right)^{2}=10\\times\\dfrac{4}{243}=\\dfrac{40}{243}', document.getElementById('f-ex'), true);
+  tex('\\begin{gathered}\\text{1 個のさいころを 5 回投げるとき、}\\\\ \\text{2 以下の目がちょうど 4 回出る確率を求める}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('{}_{5}\\mathrm{C}_{4}\\left(\\dfrac{2}{6}\\right)^{4}\\left(\\dfrac{4}{6}\\right)=\\dfrac{10}{243}', document.getElementById('result-box'), true);
+  document.getElementById('mode-desc').innerHTML=
+    'スライダーで 2 以下の目が出る回数を選ぶと、5 回のうちちょうどその回数だけ '+IC_MARU+' になる並びが下の図にすべて並びます。'+
+    '「並びを順に書き出す」をタップすると、並びを 1 つずつ書き出しながら、その並びの確率（各回の確率の積）とここまでの和を下に出します。'+
+    '「さいころを 5 回投げる」をタップすると、実際に出た目の並びがいまの回数の図にあればそれを紫の枠で示し、なければ回数をいくつにすれば図に出るかを下に示します。';
+  document.getElementById('note-box').innerHTML=
+    '回数を 3 にすると並びは 10 個、1 つの並びの確率は '+T('\\frac{4}{243}')+' で、合わせて '+T('\\frac{40}{243}')+' です。'+
+    '回数を 4 にすると並びは 5 個に減り、しかも '+T('\\frac{4}{6}')+' のかわりに '+T('\\frac{2}{6}')+' を掛ける回が 1 つ増えるので、1 つの並びの確率も '+T('\\frac{2}{243}')+' に下がります。'+
+    '表の確率を 0 回から 5 回まで全部足すと '+T('\\frac{243}{243}=1')+' になり、2 以下の目が出る回数が必ず 0〜5 回のどれかになることと合っています。';
+  initWalkthrough();
+  setupControls();
+  setK(4);
+  draw();
+}
+
+function initWalkthrough(){
+  const S4=seqs(4);
+  const steps=[
+    { label:'Step 1: 1 回の試行で 2 以下の目が出る事象を $A$ とする',
+      formula:'P(A)=\\dfrac{2}{6},\\qquad P(\\overline{A})=1-\\dfrac{2}{6}=\\dfrac{4}{6}' },
+    { label:'Step 2: 5 回のうち $A$ が起こる 4 回を選ぶ',
+      formula:'{}_{5}\\mathrm{C}_{4}=5 \\text{ 通り}' },
+    { label:'Step 3: $A$ が起こることを <span style="white-space:nowrap">'+IC_MARU+'、</span>起こらないことを '+IC_BATSU+' で表して、並びをすべて書き出す',
+      html:S4.map((q,i)=>circ(i)+' '+seqHtml(q)).join('　　') },
+    { label:'Step 4: どの並びも $A$ が 4 回、$\\overline{A}$ が 1 回。各回は独立なので確率を掛ける',
+      html:'たとえば '+circ(3)+' '+seqHtml(S4[3])+' は　'+T('\\dfrac{2}{6}\\times\\dfrac{4}{6}\\times\\dfrac{2}{6}\\times\\dfrac{2}{6}\\times\\dfrac{2}{6}=\\left(\\dfrac{2}{6}\\right)^{4}\\left(\\dfrac{4}{6}\\right)') },
+    { label:'Step 5: '+circ(0)+' から '+circ(4)+' は互いに排反なので、5 つの確率を足す',
+      formula:'{}_{5}\\mathrm{C}_{4}\\left(\\dfrac{2}{6}\\right)^{4}\\left(\\dfrac{4}{6}\\right)' },
+    { label:'Step 6: 約分してから計算する',
+      formula:'5\\times\\left(\\dfrac{1}{3}\\right)^{4}\\times\\dfrac{2}{3}=5\\times\\dfrac{1}{81}\\times\\dfrac{2}{3}=5\\times\\dfrac{2}{243}=\\dfrac{10}{243}' },
+    { label:'Step 7: 図の上での意味',
+      html:'回数 4 の図に並ぶ 5 つの並びの確率 '+T('\\dfrac{2}{243}')+' をすべて足した値' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+(steps[i].html||T(steps[i].formula))+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function die(x,y,v,hi){
+  let s='<rect x="'+x+'" y="'+y+'" width="'+DS+'" height="'+DS+'" rx="7" fill="'+(hi?LBLUE:'#fff')+'" stroke="'+(hi?BLUE:GRAY)+'" stroke-width="'+(hi?3:1.5)+'"/>';
+  if(!v) return s+'<text x="'+(x+DS/2)+'" y="'+(y+DS/2+7)+'" text-anchor="middle" font-size="19" fill="#bbb">?</text>';
+  const P={1:[[.5,.5]],2:[[.27,.27],[.73,.73]],3:[[.27,.27],[.5,.5],[.73,.73]],
+           4:[[.27,.27],[.73,.27],[.27,.73],[.73,.73]],5:[[.27,.27],[.73,.27],[.5,.5],[.27,.73],[.73,.73]],
+           6:[[.27,.24],[.73,.24],[.27,.5],[.73,.5],[.27,.76],[.73,.76]]};
+  P[v].forEach(p=>{ s+='<circle cx="'+(x+p[0]*DS).toFixed(1)+'" cy="'+(y+p[1]*DS).toFixed(1)+'" r="3.7" fill="'+(hi?BLUE:'#444')+'"/>'; });
+  return s;
+}
+function cell(cx,cy,v,cls){
+  if(v) return '<circle'+cls+' cx="'+cx+'" cy="'+cy+'" r="13" fill="'+LBLUE+'" stroke="'+BLUE+'" stroke-width="3"/>';
+  return '<path'+cls+' d="M'+(cx-10)+' '+(cy-10)+' L'+(cx+10)+' '+(cy+10)+' M'+(cx+10)+' '+(cy-10)+' L'+(cx-10)+' '+(cy+10)+'" stroke="'+GRAY+'" stroke-width="3" stroke-linecap="round" fill="none"/>';
+}
+function pattern(f){ return f.map(v=>v<=2?1:0); }
+function matchIndex(S){
+  if(!thrown||rolling) return -1;
+  const p=pattern(thrown);
+  return S.findIndex(q=>q.every((v,i)=>v===p[i]));
+}
+
+function draw(){
+  const S=seqs(kVal), n=S.length, H=TOP+n*RH+10;
+  const svg=document.getElementById('graph');
+  svg.setAttribute('viewBox','0 0 600 '+H);
+  let s='';
+  const faces=rolling ? rollFaces : (thrown || [0,0,0,0,0]);
+  for(let i=0;i<N;i++) s+=die(CX0+i*CW-DS/2, DY, faces[i], !rolling && faces[i]>0 && faces[i]<=2);
+  s+='<text x="92" y="'+(DY+DS/2+5)+'" text-anchor="middle" font-size="13" fill="#555">さいころ</text>';
+  const st=rolling ? '投げています' : (thrown ? '2 以下の目は '+pattern(thrown).filter(v=>v).length+' 回' : 'まだ投げていません');
+  s+='<text x="436" y="'+(DY+DS/2+5)+'" font-size="13" fill="#555">'+st+'</text>';
+  for(let i=0;i<N;i++) s+='<text x="'+(CX0+i*CW)+'" y="66" text-anchor="middle" font-size="12" fill="#888">'+(i+1)+' 回目</text>';
+  s+='<text x="512" y="66" text-anchor="middle" font-size="12" fill="#888">並びの確率</text>';
+  s+='<line x1="70" y1="'+(TOP-4)+'" x2="590" y2="'+(TOP-4)+'" stroke="#e3e3e3"/>';
+
+  const match=matchIndex(S);
+  const ring=listing ? mShown-1 : match;
+  const lab='<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;font-size:14px;white-space:nowrap">'+
+            T(rowTex(kVal,'frac')+'=\\frac{'+each(kVal)+'}{243}')+'</div>';
+  for(let r=0;r<n;r++){
+    const cy=TOP+r*RH+RH/2, done=r<mShown, pop=done && r===popRow;
+    s+='<text x="92" y="'+(cy+5)+'" text-anchor="middle" font-size="15" fill="'+(done?'#555':'#ccc')+'">'+circ(r)+'</text>';
+    if(!done){
+      s+='<rect x="122" y="'+(cy-16)+'" width="296" height="32" rx="8" fill="none" stroke="#bbb" stroke-width="1.5" stroke-dasharray="5 4"/>';
+      continue;
+    }
+    for(let i=0;i<N;i++){
+      const cls=pop ? ' class="pop" style="animation-delay:'+(i*0.07).toFixed(2)+'s"' : '';
+      s+=cell(CX0+i*CW, cy, S[r][i], cls);
+    }
+    s+='<foreignObject x="430" y="'+(cy-20)+'" width="166" height="40"'+(pop?' class="popf"':'')+'>'+lab+'</foreignObject>';
+  }
+  if(ring>=0){
+    const cy=TOP+ring*RH+RH/2;
+    s+='<rect x="118" y="'+(cy-19)+'" width="304" height="38" rx="10" fill="none" stroke="var(--c-purple)" stroke-width="3">'+
+       '<animate attributeName="stroke-opacity" values="1;0.35;1" dur="1.2s" repeatCount="indefinite"/></rect>';
+  }
+  svg.innerHTML=s;
+  popRow=-1;
+  drawLegend(S,ring);
+  drawCalc(S,match);
+}
+
+function drawLegend(S,ring){
+  let h='';
+  if(kVal>0) h+='<span>'+IC_MARU+'<span style="white-space:nowrap">2 以下の目（確率 '+T('\\frac{2}{6}')+'）</span></span>';
+  if(kVal<N) h+='<span>'+IC_BATSU+'<span style="white-space:nowrap">3 以上の目（確率 '+T('\\frac{4}{6}')+'）</span></span>';
+  if(ring>=0) h+='<span>'+IC_RING+(listing?'いま書き出した並び':'投げた結果と同じ並び')+'</span>';
+  if(mShown<S.length) h+='<span>'+IC_DASH+'まだ書き出していない並び</span>';
+  if(thrown && !rolling && thrown.some(v=>v<=2)) h+='<span>'+IC_DIE+'2 以下の目が出たさいころ</span>';
+  document.getElementById('legend').innerHTML=h;
+}
+
+function drawCalc(S,match){
+  const n=S.length, k=kVal, e=each(k), rt=rowTex(k,'dfrac');
+  let l1, l2, l3=T(nC(k)+rt+'='+n+'\\times '+fr(e)+'='+fr(n*e));
+  if(rolling){
+    l1='さいころを投げています'; l2='';
+  }else if(listing){
+    if(mShown===0){ l1='まだ 1 つも書き出していません'; l3=''; }
+    else{
+      const q=S[mShown-1];
+      l1='いま書き出した並び '+circ(mShown-1)+' '+seqHtml(q)+'</div><div>'+
+         T(q.map(v=>v?'\\textcolor{#2a6df4}{\\dfrac{2}{6}}':'\\textcolor{#888888}{\\dfrac{4}{6}}').join('\\times ')+'='+rt+'='+fr(e));
+      if(mShown<n) l3='ここまでの '+mShown+' 個の確率の和　'+T(mShown+'\\times '+fr(e)+'='+fr(mShown*e));
+    }
+    l2='書き出した並び '+mShown+' 個　／　並びは全部で '+T(nC(k)+'='+n)+' 個';
+  }else if(thrown){
+    const p=pattern(thrown), j=p.filter(v=>v).length;
+    l1='投げた結果 '+T('('+thrown.join(',\\,')+')')+'　'+seqHtml(p)+'　2 以下の目は '+j+' 回';
+    l2= match>=0 ? 'この並びは図の '+circ(match)+' です。その確率は '+T(rt+'='+fr(e))
+                 : '2 以下の目が '+k+' 回の並びではないので、図の中にはありません（回数を '+j+' にすると図に出ます）';
+  }else{
+    if(n===1){
+      l1='ただ 1 つの並び '+seqHtml(S[0])+' は'+(k===0?' 2 以下の目が 1 回も出ず、3 以上の目が '+N+' 回':' 2 以下の目が '+k+' 回')+'出るので</div><div>その確率は '+T(rt+'='+fr(e));
+      l2='並びは '+T(nC(k)+'='+n)+' 個だけなので、この確率が求める確率です';
+    }else{
+      l1='どの並びも 2 以下の目が '+k+' 回'+(N-k>0?'、3 以上の目が '+(N-k)+' 回':'')+'出るので</div><div>1 つの並びの確率は '+T(rt+'='+fr(e));
+      l2='並びは全部で '+T(nC(k)+'='+n)+' 個あり、互いに排反です';
+    }
+  }
+  document.getElementById('live-calc').innerHTML='<div>'+l1+'</div>'+(l2?'<div>'+l2+'</div>':'')+(l3?'<div>'+l3+'</div>':'');
+}
+
+function buildTable(){
+  let h='<tr><th class="rowhead">2 以下の目が出る回数</th><th class="rowhead">並びの数</th><th class="rowhead">1 つの並びの確率</th><th class="rowhead">確率</th></tr>';
+  for(let k=0;k<=N;k++){
+    const mk=k===kVal?' class="mark"':'', c=comb(N,k);
+    h+='<tr><td'+mk+'>'+k+' 回</td><td'+mk+'>'+T(nC(k)+'='+c)+'</td><td'+mk+'>'+T('\\frac{'+each(k)+'}{243}')+'</td><td'+mk+'>'+T('\\frac{'+(c*each(k))+'}{243}')+'</td></tr>';
+  }
+  h+='<tr><td class="rowhead">合計</td><td>'+T('32')+'</td><td>—</td><td>'+T('\\frac{243}{243}=1')+'</td></tr>';
+  document.getElementById('k-table').innerHTML=h;
+}
+
+function setK(v){
+  kVal=Math.max(0,Math.min(N,Math.round(v)));
+  document.getElementById('k-slider').value=kVal;
+  document.getElementById('k-value').textContent=kVal+' 回';
+  buildTable();
+}
+
+function stopAnim(){
+  if(animId){ cancelAnimationFrame(animId); animId=null; }
+  if(listing){ listing=false; mShown=seqs(kVal).length; }
+  if(rolling){ rolling=false; thrown=null; }
+}
+
+function listAll(){
+  stopAnim(); thrown=null;
+  const n=seqs(kVal).length;
+  listing=true; mShown=0; draw();
+  let last=performance.now();
+  function frame(){
+    const now=performance.now();
+    if(now-last>=STEP){
+      last=now;
+      if(mShown<n){ mShown++; popRow=mShown-1; draw(); }
+      else{ listing=false; animId=null; draw(); return; }
+    }
+    animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function rollDice(){
+  stopAnim();
+  mShown=seqs(kVal).length;
+  rolling=true; thrown=null;
+  const dur=900;
+  let t0=null, lastTick=-1;
+  function rnd6(){ return 1+Math.floor(Math.random()*6); }
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const el=ts-t0, tick=Math.floor(el/150);
+    if(el<dur){
+      if(tick!==lastTick){ lastTick=tick; rollFaces=[rnd6(),rnd6(),rnd6(),rnd6(),rnd6()]; draw(); }
+      animId=requestAnimationFrame(frame);
+    }else{
+      rolling=false; animId=null;
+      thrown=[rnd6(),rnd6(),rnd6(),rnd6(),rnd6()];
+      draw();
+    }
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ks=document.getElementById('k-slider');
+  ks.addEventListener('input',()=>{ stopAnim(); setK(parseFloat(ks.value)); mShown=seqs(kVal).length; draw(); });
+  document.getElementById('anim-list').addEventListener('click',listAll);
+  document.getElementById('roll').addEventListener('click',rollDice);
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

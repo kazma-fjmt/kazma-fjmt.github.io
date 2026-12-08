@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>樹形図で数えるさいころの目の和</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ring { border-radius: 50%; background: #fff; border: 2px solid; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>樹形図で数えるさいころの目の和</h1>
+  <p class="subtitle">3 個のさいころの目を 1 つずつ順に決めていく樹形図をかいて、目の和が 7 になる場合を漏れなく、重複なく数えましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>さいころ <span id="f-abc"></span> の目を、まず <span style="white-space:nowrap"><span id="f-a1"></span>、</span>つぎに <span style="white-space:nowrap"><span id="f-b1"></span>、</span>最後に <span id="f-c1"></span> の順に決めていき、決め方が分かれるたびに枝分かれさせて書き出した図を<b>樹形図</b>といいます。起こり得る場合をすべて数えるには、<b>漏れなく、重複なく</b>数え上げることが大切で、樹形図はそのための道具です。</p>
+  <p>たとえば目の和が 5 になる場合を書き出すと、次の 6 通りです。下の「動かして確かめよう」で目の和を 5 にすると、この 6 通りの樹形図が見られます。</p>
+  <div class="formula-box" id="f-ex5"></div>
+  <p>目の和が <span id="f-s"></span> と決まっているとき、<span id="f-a2"></span> と <span id="f-b2"></span> の目を決めると、<span id="f-c2"></span> の目は残りとしてただ 1 つに決まります。</p>
+  <div class="formula-box" id="f-rule"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>目の和</label>
+    <input type="range" id="s-slider" min="3" max="8" step="1" value="7">
+    <span class="slider-val" id="s-value">7</span>
+  </div>
+  <div class="slider-row">
+    <label>数えた場合の数</label>
+    <input type="range" id="k-slider" min="0" max="15" step="1" value="15">
+    <span class="slider-val" id="k-value">15</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-all">はじめからかく</button>
+    <button class="btn" id="anim-one">1 つ進める</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 520" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="count-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function md(s){return s.replace(/\$([^$]+)\$/g,(m,l)=>T(l));}
+function TP(l,p){return '<span style="white-space:nowrap">'+T(l)+p+'</span>';}
+
+const W=600,H=520,TOP=56,AREA=440;
+const X0=34,XA=120,XB=215,XC=310,XT=348,XN=452;
+const DX=512,DS=46,DY=[128,196,264];
+const GC=['#2a6df4','#28a745','#e67e22','#7b61ff','#d9534f','#17a2b8'];
+let sVal=7, pVal=15, leaves=[], animId=null, lastKey='', lastLeg=null;
+
+function buildLeaves(S){
+  const out=[];
+  for(let a=1;a<=6;a++) for(let b=1;b<=6;b++){
+    const c=S-a-b;
+    if(c>=1&&c<=6) out.push({a:a,b:b,c:c});
+  }
+  out.forEach((L,i)=>{ L.newA=(i===0||out[i-1].a!==L.a); });
+  return out;
+}
+function groupsOf(){
+  const g=[];
+  leaves.forEach((L,i)=>{
+    if(L.newA) g.push({a:L.a,first:i,last:i});
+    else g[g.length-1].last=i;
+  });
+  return g;
+}
+function layout(){
+  const N=leaves.length, sp=Math.min(34,AREA/N), off=TOP+(AREA-N*sp)/2;
+  const r=Math.min(11,sp*0.42);
+  const ys=leaves.map((L,i)=>off+sp*(i+0.5));
+  const gy={};
+  groupsOf().forEach(g=>{ gy[g.a]=(ys[g.first]+ys[g.last])/2; });
+  return {sp:sp,r:r,ys:ys,gy:gy,rootY:TOP+AREA/2};
+}
+
+function init(){
+  const spans={'f-abc':'A,\\ B,\\ C','f-a1':'A','f-b1':'B','f-c1':'C','f-a2':'A','f-b2':'B','f-c2':'C','f-s':'S'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('(A,B,C)=(1,1,3),\\ (1,2,2),\\ (1,3,1),\\ (2,1,2),\\ (2,2,1),\\ (3,1,1)',document.getElementById('f-ex5'),true);
+  tex('A+B+C=S \\quad\\Longrightarrow\\quad C=S-A-B',document.getElementById('f-rule'),true);
+  tex('\\begin{gathered}\\text{3 個のさいころ } A,\\ B,\\ C \\text{ を投げるとき、}\\\\ \\text{目の和が } 7 \\text{ になる場合は何通りあるか。}\\end{gathered}',document.getElementById('f-problem'),true);
+  tex('5+4+3+2+1=15 \\qquad \\text{よって } 15 \\text{ 通り}',document.getElementById('result-box'),true);
+  document.getElementById('mode-desc').innerHTML=
+    '「はじめからかく」をタップすると、'+TP('A','、')+TP('B','、')+T('C')+' の順に枝が 1 本ずつ伸び、右のさいころにその場合の目が出ます。'+
+    '太い線と塗った丸が、いま数えた場合です。色の枝は数え進めるにつれて上から順に現れ、凡例にはいま図にかかれている色だけが出ます。「数えた場合の数」のスライダーで前後に行き来でき、「目の和」を変えると別の和の樹形図になります。';
+  document.getElementById('note-box').innerHTML=
+    T('A')+' と '+T('B')+' を決めると '+T('C')+' はただ 1 つに決まるので、樹形図の '+T('C')+' の段には枝分かれがありません。'+
+    'そのため、'+T('C')+' の段の丸の個数は '+T('B')+' の段の丸の個数と同じで、'+T('A')+' の目ごとの '+T('B')+' の候補の数を足せば全体の数になります。'+
+    '目の和が 7 のときは '+T('A')+' が 1 ずつ増えるごとに '+T('B')+' の候補が 1 つずつ減り、'+T('5+4+3+2+1')+' という形になります。'+
+    'また、和が 7 ならどの目も 5 以下なので、目が 6 をこえてしまう枝を取り除く必要はありません（和が 8 以下なら同じです）。';
+  initWalkthrough();
+  setupControls();
+  setS(7);
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 決める順番を決める',
+      formula:'A \\to B \\to C \\text{ の順に目を決め、決め方が分かれるたびに枝分かれさせる}' },
+    { label:'Step 2: $A$ の目がとりうる値を調べる',
+      formula:'B \\geqq 1,\\ C \\geqq 1 \\text{ より } A=7-(B+C) \\leqq 5 \\quad\\text{よって } A=1,\\ 2,\\ 3,\\ 4,\\ 5' },
+    { label:'Step 3: $A$ の目を決めると $B$ と $C$ の和が決まる',
+      formula:'A=a \\text{ のとき } B+C=7-a' },
+    { label:'Step 4: $B$ の目を決めると $C$ の目はただ 1 つに決まる',
+      formula:'B=1,\\ 2,\\ \\ldots,\\ 6-a \\text{ のそれぞれに } C=7-a-B \\text{ が 1 つずつ} \\quad\\text{つまり } 6-a \\text{ 通り}' },
+    { label:'Step 5: $A$ の目ごとに数える',
+      formula:'\\begin{array}{c|ccccc} A & 1 & 2 & 3 & 4 & 5 \\\\ \\hline \\text{場合の数} & 5 & 4 & 3 & 2 & 1 \\end{array}' },
+    { label:'Step 6: 足し合わせる',
+      formula:'5+4+3+2+1=15' },
+    { label:'Step 7: 図の上での意味',
+      formula:'\\text{樹形図の } C \\text{ の段にある丸の個数が } 15 \\text{ 個}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+/* the segment starts and ends on the rims of the dots, so it never runs under a digit */
+function line(P,Q,f,col,w,t0,t1){
+  const dx=Q[0]-P[0], dy=Q[1]-P[1], d=Math.hypot(dx,dy)||1, ux=dx/d, uy=dy/d;
+  const a0=P[0]+ux*t0, b0=P[1]+uy*t0, a1=Q[0]-ux*t1, b1=Q[1]-uy*t1;
+  const x=a0+(a1-a0)*f, y=b0+(b1-b0)*f;
+  return '<line x1="'+a0.toFixed(2)+'" y1="'+b0.toFixed(2)+'" x2="'+x.toFixed(2)+'" y2="'+y.toFixed(2)+
+         '" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round"/>';
+}
+function node(x,y,r,v,col,filled){
+  const fs=Math.max(10,r*1.15).toFixed(1);
+  return '<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="'+r.toFixed(2)+'" fill="'+(filled?col:'#fff')+'" stroke="'+col+'" stroke-width="2"/>'+
+         '<text x="'+x.toFixed(2)+'" y="'+(y+fs*0.36).toFixed(2)+'" text-anchor="middle" font-size="'+fs+'" font-weight="700" fill="'+(filled?'#fff':col)+'">'+v+'</text>';
+}
+function segsOf(i,Ly){
+  const L=leaves[i], y=Ly.ys[i], ay=Ly.gy[L.a], out=[];
+  if(L.newA) out.push({P:[X0,Ly.rootY],Q:[XA,ay],end:'A'});
+  out.push({P:[XA,ay],Q:[XB,y],end:'B'});
+  out.push({P:[XB,y],Q:[XC,y],end:'C'});
+  return out;
+}
+function pips(x,y,v,col){
+  const d=12, m=DS/2, e=DS-d;
+  const P={1:[[m,m]],2:[[d,d],[e,e]],3:[[d,d],[m,m],[e,e]],4:[[d,d],[e,d],[d,e],[e,e]],
+           5:[[d,d],[e,d],[m,m],[d,e],[e,e]],6:[[d,d],[e,d],[d,m],[e,m],[d,e],[e,e]]};
+  let s='';
+  (P[v]||[]).forEach(q=>{ s+='<circle cx="'+(x+q[0])+'" cy="'+(y+q[1])+'" r="4.3" fill="'+col+'"/>'; });
+  return s;
+}
+
+function draw(){
+  const N=leaves.length, Ly=layout(), k=Math.floor(pVal+1e-9), cur=k-1;
+  const FOL='font-size:15px;color:#555;display:inline-block;white-space:nowrap';
+  let s='', nodes='', texts='';
+  const legA=[];
+  s+='<text x="'+X0+'" y="34" text-anchor="middle" font-size="12" fill="#999">出発</text>';
+  [['A',XA],['B',XB],['C',XC]].forEach(h=>{
+    s+='<foreignObject x="'+(h[1]-12)+'" y="14" width="26" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="'+FOL+'">'+T(h[0])+'</div></foreignObject>';
+  });
+  s+='<foreignObject x="'+XT+'" y="14" width="84" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="'+FOL+'">'+T('(A,B,C)')+'</div></foreignObject>';
+  s+='<text x="'+XN+'" y="34" text-anchor="end" font-size="12" fill="#999">番号</text>';
+  s+='<line x1="'+(XN+16)+'" y1="'+(TOP-8)+'" x2="'+(XN+16)+'" y2="'+(TOP+AREA)+'" stroke="#eee"/>';
+
+  for(let i=0;i<N;i++){
+    const g=Math.max(0,Math.min(1,pVal-i));
+    if(g<=0) break;
+    const L=leaves[i], col=GC[L.a-1], sg=segsOf(i,Ly), n=sg.length;
+    if(legA.indexOf(L.a)<0) legA.push(L.a);
+    sg.forEach((q,j)=>{
+      const f=Math.max(0,Math.min(1,g*n-j));
+      if(f<=0) return;
+      s+=line(q.P,q.Q,f,col,2,q.end==='A'?5:Ly.r,Ly.r);
+      if(f>=1-1e-9){
+        const v=q.end==='A'?L.a:q.end==='B'?L.b:L.c;
+        const onHL=cur>=0&&(q.end==='A'?L.a===leaves[cur].a:i===cur);
+        if(!onHL) nodes+=node(q.Q[0],q.Q[1],Ly.r,v,col,false);
+      }
+    });
+    if(g>=1-1e-9){
+      texts+='<text x="'+XT+'" y="'+(Ly.ys[i]+4.5).toFixed(2)+'" font-size="13" fill="'+col+'" font-weight="600">('+L.a+', '+L.b+', '+L.c+')</text>';
+      texts+='<text x="'+XN+'" y="'+(Ly.ys[i]+4.5).toFixed(2)+'" text-anchor="end" font-size="12" fill="#999">'+(i+1)+'</text>';
+    }
+  }
+  let hlLines='', hl='';
+  if(cur>=0){
+    const L=leaves[cur], col=GC[L.a-1], y=Ly.ys[cur], ay=Ly.gy[L.a];
+    hlLines=line([X0,Ly.rootY],[XA,ay],1,col,4.5,5,Ly.r)+line([XA,ay],[XB,y],1,col,4.5,Ly.r,Ly.r)+line([XB,y],[XC,y],1,col,4.5,Ly.r,Ly.r);
+    hl+=node(XA,ay,Ly.r,L.a,col,true)+node(XB,y,Ly.r,L.b,col,true)+node(XC,y,Ly.r,L.c,col,true);
+    hl+='<circle cx="'+XC+'" cy="'+y.toFixed(2)+'" r="'+Ly.r.toFixed(2)+'" fill="none" stroke="'+col+'" stroke-width="2" opacity="0.6">'+
+        '<animate attributeName="r" values="'+Ly.r.toFixed(1)+';'+(Ly.r+7).toFixed(1)+';'+Ly.r.toFixed(1)+'" dur="1.6s" repeatCount="indefinite"/>'+
+        '<animate attributeName="opacity" values="0.6;0;0.6" dur="1.6s" repeatCount="indefinite"/></circle>';
+  }
+  s+=hlLines+nodes+hl+texts;
+  s+='<circle cx="'+X0+'" cy="'+Ly.rootY+'" r="5" fill="#999"/>';
+
+  s+='<text x="'+(DX+DS/2-10)+'" y="'+(DY[0]-22)+'" text-anchor="middle" font-size="12" fill="#999">いまの場合</text>';
+  const L=cur>=0?leaves[cur]:null, dcol=L?GC[L.a-1]:'#ccc';
+  ['A','B','C'].forEach((nm,j)=>{
+    s+='<foreignObject x="'+(DX-34)+'" y="'+(DY[j]+9)+'" width="26" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="'+FOL+'">'+T(nm)+'</div></foreignObject>';
+    s+='<rect x="'+DX+'" y="'+DY[j]+'" width="'+DS+'" height="'+DS+'" rx="8" fill="#fff" stroke="'+dcol+'" stroke-width="2.5"/>';
+    if(L) s+=pips(DX,DY[j],[L.a,L.b,L.c][j],dcol);
+  });
+  if(L){
+    s+='<foreignObject x="'+(DX-38)+'" y="'+(DY[2]+DS+14)+'" width="112" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;white-space:nowrap;display:inline-block;color:'+dcol+'">'+
+       T(L.a+'+'+L.b+'+'+L.c+'='+sVal)+'</div></foreignObject>';
+  }
+  document.getElementById('graph').innerHTML=s;
+  buildLegend(legA);
+
+  const key=sVal+'_'+k;
+  if(key!==lastKey){ lastKey=key; updateText(k); }
+  document.getElementById('anim-one').disabled=(k>=N);
+}
+
+function updateText(k){
+  const N=leaves.length, gs=groupsOf();
+  let h='';
+  if(k===0){
+    h+='<div>まだ 1 つも数えていません。</div>';
+  }else{
+    const L=leaves[k-1], col=GC[L.a-1];
+    h+='<div style="color:'+col+'">いま数えた場合 '+T('(A,B,C)=('+L.a+','+L.b+','+L.c+')')+'　'+T(L.a+'+'+L.b+'+'+L.c+'='+sVal)+'</div>';
+    const parts=[];
+    gs.forEach(g=>{
+      const done=Math.max(0,Math.min(g.last,k-1)-g.first+1);
+      if(done>0) parts.push('\\textcolor{'+GC[g.a-1]+'}{'+done+'}');
+    });
+    const expr=parts.length>1 ? parts.join('+')+'='+k : String(k);
+    h+='<div>'+(k<N?'ここまでに数えた場合':'数え終わり。全部で')+'　'+T(expr)+' 通り</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+
+  const curA=k>0?leaves[k-1].a:0;
+  let r1='<tr><th class="rowhead">'+T('A')+' の目</th>', r2='<tr><th class="rowhead">'+T('B+C')+'</th>',
+      r3='<tr><th class="rowhead">'+T('B')+' の候補</th>', r4='<tr><th class="rowhead">数えた数</th>';
+  gs.forEach(g=>{
+    const m=g.a===curA?' class="mark"':'';
+    const nb=g.last-g.first+1, done=Math.max(0,Math.min(g.last,k-1)-g.first+1);
+    r1+='<td'+m+'>'+T(String(g.a))+'</td>';
+    r2+='<td'+m+'>'+T(String(sVal-g.a))+'</td>';
+    r3+='<td'+m+'>'+T(nb===1?'1':'1 \\sim '+nb)+'</td>';
+    r4+='<td'+m+'>'+(done>0?T(String(done)):'')+'</td>';
+  });
+  r1+='<td class="rowhead">合計</td>'; r2+='<td class="rowhead"></td>'; r3+='<td class="rowhead">'+T(String(N))+' 個</td>';
+  r4+='<td class="rowhead">'+T(String(k))+'</td>';
+  document.getElementById('count-table').innerHTML=r1+'</tr>'+r2+'</tr>'+r3+'</tr>'+r4+'</tr>';
+}
+
+function buildLegend(as){
+  const key=as.join(',');
+  if(key===lastLeg) return;
+  lastLeg=key;
+  let h='<span><b style="background:#999;border-radius:50%;width:10px;height:10px"></b><span>出発点</span></span>';
+  as.forEach(a=>{
+    h+='<span><i style="background:'+GC[a-1]+';height:2px;border-radius:1px"></i><b class="ring" style="border-color:'+GC[a-1]+';margin-left:-.35rem"></b><span>'+T('A='+a)+' から伸びる枝</span></span>';
+  });
+  document.getElementById('legend').innerHTML=h;
+}
+
+function setS(v){
+  stopAnim();
+  sVal=Math.max(3,Math.min(8,Math.round(v)));
+  document.getElementById('s-slider').value=sVal;
+  document.getElementById('s-value').textContent=String(sVal);
+  leaves=buildLeaves(sVal);
+  const ks=document.getElementById('k-slider');
+  ks.max=String(leaves.length);
+  lastKey=''; lastLeg=null;
+  setP(leaves.length,false);
+  draw();
+}
+function setP(v,cont){
+  const N=leaves.length;
+  v=Math.max(0,Math.min(N,v));
+  pVal=cont?v:Math.round(v);
+  const k=Math.floor(pVal+1e-9);
+  document.getElementById('k-slider').value=k;
+  document.getElementById('k-value').textContent=String(k);
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function sweep(from,to,duration,ease){
+  stopAnim();
+  let t0=null;
+  setP(from,true); draw();
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    const e=ease?(pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2):pr;
+    setP(from+(to-from)*e,pr<1);
+    draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ss=document.getElementById('s-slider'), ks=document.getElementById('k-slider');
+  ss.addEventListener('input',()=>{ setS(parseFloat(ss.value)); });
+  ks.addEventListener('input',()=>{ stopAnim(); setP(parseFloat(ks.value),false); draw(); });
+  document.getElementById('anim-all').addEventListener('click',()=>{
+    const N=leaves.length;
+    sweep(0,N,Math.max(1500,Math.min(8000,N*420)),false);
+  });
+  document.getElementById('anim-one').addEventListener('click',()=>{
+    const N=leaves.length, k=Math.floor(pVal+1e-9);
+    if(k<N) sweep(pVal,k+1,550,true);
+  });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

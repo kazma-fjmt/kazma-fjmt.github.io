@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>経線のずれを考えた地球の全周</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .problem-text { text-align: left; }
+  .problem-text > p { margin: .4rem 0; }
+  .problem-text .katex { font-size: 1.05rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; } .grab-pad { position: absolute; border-radius: 50%; touch-action: none; transform: translate(-50%,-50%); }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step > .formula-line .seg { white-space: nowrap; margin-right: .8em; }
+  .step > .formula-line .seg:last-child { margin-right: 0; }
+  #f-dev { white-space: nowrap; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, #999 0 5px, transparent 5px 9px) !important; height: 2px; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ring { border-radius: 50%; background: transparent !important; border: 2px solid #999; }
+  .legend > span > b.tri { width: 0; height: 0; border-radius: 0; background: transparent !important; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-right: 11px solid var(--c-orange); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>経線のずれを考えた地球の全周</h1>
+  <p class="subtitle">2 つの都市を結ぶ 843 km を、経線に沿った南北の長さと東西のずれに分けて、地球の全周を求め直しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>夏至の日の南中のとき、アスワンでは太陽の光が真上から差し込み、アレクサンドリアでは南中高度が <span id="f-alt"></span> でした。太陽の光は平行なので、アレクサンドリアで光と鉛直な向きのなす角 <span id="f-dev"></span> は、地球の中心から見た 2 都市の緯度の差（中心角）に等しくなります。</p>
+  <p>弧の長さは中心角に比例するので、緯度 <span id="f-72"></span> 分の経線の長さを <span id="f-x"></span> とすると、地球の全周はその 50 倍です。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>ここで <span id="f-x2"></span> は経線に沿って真南北に測った長さです。2 都市が真南北に並んでいなければ、2 都市間の 843 km をそのまま <span id="f-x3"></span> に使うことはできません。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box problem-text" id="f-problem">
+    <p>実際は、2 つの都市は正確に南北に位置しておらず、アレクサンドリアを通る経線はアスワンより 306 km ほど西にずれていた。</p>
+    <p>(1) アスワン、アレクサンドリアを含む一帯が平面上にあると考える。平面上の 2 つの都市の間の距離が 843 km であるとして、緯度 <span id="f-72b"></span> 分の経線のおよその長さを求めよ。</p>
+    <p>(2) (1) をもとに、地球の全周の長さを求めよ。</p>
+  </div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">地図の上の直角三角形</button>
+    <button class="tab" id="tab2">地球の断面と扇形</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="row-d">
+    <label>東西のずれ <span id="lbl-d"></span> (km)</label>
+    <input type="range" id="d-slider" min="0" max="450" step="1" value="0">
+    <span class="slider-val" id="d-value">0</span>
+  </div>
+  <div class="slider-row" id="row-k" style="display:none">
+    <label>並べた扇形の数</label>
+    <input type="range" id="k-slider" min="1" max="50" step="1" value="1">
+    <span class="slider-val" id="k-value">1</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-btn"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 440" xmlns="http://www.w3.org/2000/svg"></svg><div class="grab-pad" id="grab-pad"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="cmp-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=440;
+const SX=500,SY=392,K=0.4,DMAX=450,DIST=843;     // plane: S = Aswan, 0.4 px per km
+const OX=220,OY=222,R=180,DEG=7.2,NMAX=50,GRAB=40; // section of the earth; GRAB: radius for grabbing the arc end
+const REAL=40009;
+let mode=1,dVal=0,kVal=1,animId=null,calcKey=null,legKey=null;
+
+function xOf(d){ return Math.sqrt(DIST*DIST-d*d); }
+function isInt(v){ return Math.abs(v-Math.round(v))<1e-9; }
+function d1(v){ return isInt(v)?String(Math.round(v)):v.toFixed(1); }            // exact values with at most 1 decimal
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// x, 50x, kx are integer multiples of a square root: exact only when the root is an integer
+function rel(v){ return isInt(v)?'='+Math.round(v):'\\fallingdotseq '+apx(v); }
+function signedRel(v){ return isInt(v)?'='+(Math.round(v)>0?'+':'')+Math.round(v):'\\fallingdotseq '+(v>0?'+':'')+apx(v); }
+function NW(h){ return '<span style="white-space:nowrap">'+h+'</span>'; }
+function sqrtTex(N){                                  // \sqrt{N} = a\sqrt{b}
+  let a=1,b=N;
+  for(let p=2;p*p<=b;p++){ while(b%(p*p)===0){ b/=p*p; a*=p; } }
+  if(b===1) return String(a);
+  return '\\sqrt{'+N+'}'+(a>1?'='+a+'\\sqrt{'+b+'}':'');
+}
+function kx(k){ return k===1?'x':k+'x'; }
+function fo(x,y,w,h,inner,style){
+  return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:15px;white-space:nowrap;'+(style||'')+'">'+inner+'</div></foreignObject>';
+}
+function lbl(x,y,name,color){ return fo(x,y,26,26,T('\\mathrm{'+name+'}'),'color:'+(color||'#333')+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff'); }
+function txt(x,y,s,anchor,color,size){
+  return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+(anchor||'middle')+'" font-size="'+(size||13)+'" font-weight="600" fill="'+(color||'#555')+'" stroke="#fff" stroke-width="3.5" paint-order="stroke">'+s+'</text>';
+}
+function pulse(x,y,c){
+  return '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="9" fill="none" stroke="'+c+'" stroke-width="2.5"><animate attributeName="r" values="9;16;9" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0.15;0.9" dur="1.4s" repeatCount="indefinite"/></circle>';
+}
+
+function init(){
+  const spans={'f-alt':'82.8^\\circ','f-dev':'90^\\circ-82.8^\\circ=7.2^\\circ','f-72':'7.2^\\circ','f-72b':'7.2^\\circ','f-x':'x\\;\\text{km}','f-x2':'x','f-x3':'x','lbl-d':'d'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\dfrac{7.2^\\circ}{360^\\circ}=\\dfrac{1}{50} \\quad\\text{だから}\\quad (\\text{地球の全周})=50x',document.getElementById('f-rule'),true);
+  tex('\\begin{gathered}\\text{(1)}\\;\\; x=\\sqrt{843^2-306^2}=\\sqrt{617013}=3\\sqrt{68557}\\fallingdotseq 785.5 \\;\\text{より、およそ }785.5\\;\\text{km}\\\\[4pt]'+
+      '\\text{(2)}\\;\\; 50x\\fallingdotseq 39275 \\;\\text{より、およそ }39275\\;\\text{km}\\end{gathered}',document.getElementById('result-box'),true);
+  document.getElementById('note-box').innerHTML='ずれを考えて計算し直すと、2 都市が真南北に並んでいると考えたときの 42150 km より、実際の周の長さ 40009 km に近づきます。それでも少しずれが残る主な原因は、太陽の高度や距離などの測った値の誤差です。実際の 2 都市の緯度の差は '+T('7.2^\\circ')+' より少し小さい約 '+T('7.1^\\circ')+' です。地球を球と考えたことや、2 都市を平面の上にあると考えたことの影響は、それよりずっと小さくなります。<br>上の計算欄と表の値は '+T('x')+' を丸めずに計算した値です。答えの 785.5 km は '+T('x')+' を小数第 1 位までに丸めた概算で、39275 km はそれを 50 倍した値です。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 光と鉛直な向きのなす角を求める',
+      formula:['90^\\circ-82.8^\\circ=7.2^\\circ','\\text{（太陽の光は平行なので、中心角も }7.2^\\circ\\text{）}'] },
+    { label:'Step 2: 中心角が 1 周の何分の 1 かを調べる',
+      formula:['360^\\circ\\div 7.2^\\circ=50','\\text{だから}','(\\text{全周})=50\\times(\\text{緯度 }7.2^\\circ\\text{ 分の経線の長さ})'] },
+    { label:'Step 3: 843 km は斜めの長さなので、南北の長さを文字でおく',
+      formula:'\\text{南北 }x\\text{ km、東西 }306\\text{ km、2 都市間 }843\\text{ km の直角三角形をつくる}' },
+    { label:'Step 4: 三平方の定理を使う',
+      formula:'x^2+306^2=843^2' },
+    { label:'Step 5: 南北の長さの 2 乗を計算する',
+      formula:'x^2=843^2-306^2=710649-93636=617013' },
+    { label:'Step 6: (1) 緯度 7.2 度分の経線の長さ',
+      formula:['x=\\sqrt{617013}\\fallingdotseq 785.5','\\text{より、およそ }785.5\\;\\text{km}'] },
+    { label:'Step 7: (2) 50 倍して全周を求める',
+      formula:['50\\times 785.5=39275','\\text{より、全周はおよそ }39275\\;\\text{km}'] },
+    { label:'Step 8: 真南北と考えたとき・実際の長さと比べる',
+      formula:['843\\times 50=42150,','39275,','\\text{実際は }40009 \\;\\text{(km)}'] }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+[].concat(steps[i].formula).map(f=>'<span class="seg">'+T(f)+'</span>').join(' ')+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function setD(v){
+  dVal=Math.max(0,Math.min(DMAX,Math.round(v)));
+  document.getElementById('d-slider').value=dVal;
+  document.getElementById('d-value').textContent=dVal;
+}
+function setK(v){
+  kVal=Math.max(1,Math.min(NMAX,Math.round(v)));
+  document.getElementById('k-slider').value=kVal;
+  document.getElementById('k-value').textContent=kVal;
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function animD(){
+  stopAnim();
+  const from=dVal, to=dVal===306?0:306;
+  const dur=Math.max(700,2600*Math.abs(to-from)/306);
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    const v=Math.round(from+(to-from)*e);
+    if(v!==dVal||pr===1){ setD(v); draw(); }
+    animId=pr<1?requestAnimationFrame(frame):null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+function animK(){
+  stopAnim();
+  if(kVal>=NMAX){ setK(1); draw(); return; }
+  let tLast=performance.now();
+  function frame(){
+    const now=performance.now();
+    if(now-tLast>=170){ tLast=now; setK(kVal+1); draw(); }
+    animId=kVal<NMAX?requestAnimationFrame(frame):null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ds=document.getElementById('d-slider'), ks=document.getElementById('k-slider');
+  ds.addEventListener('input',()=>{ const v=parseFloat(ds.value); stopAnim(); setD(v); draw(); });
+  ks.addEventListener('input',()=>{ const v=parseFloat(ks.value); stopAnim(); setK(v); draw(); });
+  document.getElementById('anim-btn').addEventListener('click',()=>{ if(mode===1) animD(); else animK(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ stopAnim(); mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ stopAnim(); mode=2; applyMode(); });
+}
+
+function applyMode(){
+  document.getElementById('tab1').classList.toggle('active',mode===1);
+  document.getElementById('tab2').classList.toggle('active',mode===2);
+  document.getElementById('row-k').style.display=mode===2?'':'none';
+  const A=T('\\mathrm{A}'), S=T('\\mathrm{S}'), H=T('\\mathrm{H}');
+  document.getElementById('mode-desc').innerHTML=mode===1
+    ? A+'（アレクサンドリア）は '+S+'（アスワン）からいつも 843 km の点にあります。'+A+' を通る経線（赤）が '+S+' より西へ '+T('d')+' km ずれると、経線に沿った南北の長さ '+T('x')+' は 843 km より短くなります。'
+    : '地球を、'+A+' を通る経線に沿って北極と南極を通る平面で切った断面です。'+H+' は '+A+' の真南で '+S+' と同じ緯度の点で、'+S+' と同じく太陽が真上にあります（地図の直角三角形の頂点 '+NW(H+'）。')+'中心角 '+T('7.2^\\circ')+' の扇形の弧 '+T('\\mathrm{HA}')+' の長さが '+T('x')+' km です。この扇形を 50 個並べるとちょうど 1 周になるので、弧の長さの合計 '+T('50x')+' km が地球の全周です。';
+  document.getElementById('drag-hint').innerHTML=mode===1
+    ? '経線と '+S+' の間あたりをタップするか左右にドラッグすると、東西のずれ '+T('d')+' が変わります。'+NW('図の上で指を上下に動かし始めると、')+NW('画面がスクロールします。')
+    : '弧の先の丸をつかんで円に沿ってドラッグするか、円の上をタップすると、指の位置まで扇形が並びます。'+NW('図の上で指を上下に動かし始めると、')+NW('画面がスクロールします。');
+  calcKey=null; legKey=null;
+  draw();
+}
+
+function draw(){
+  document.getElementById('graph').innerHTML=mode===1?drawPlane():drawSection();
+  const g=document.getElementById('grab-pad').style, P=pt(DEG*(kVal%NMAX),R); g.display=mode===2?'':'none'; g.left=(P[0]/W*100)+'%'; g.top=(P[1]/H*100)+'%'; g.width=(2*GRAB/W*100)+'%'; g.height=(2*GRAB/H*100)+'%'; // only the arc end blocks scrolling
+  const btn=document.getElementById('anim-btn');
+  btn.innerHTML=mode===1
+    ? (dVal===306?'真南北（ずれ 0）にもどす':T('\\mathrm{A}')+' を 306 km 西へずらす')
+    : (kVal>=NMAX?'扇形を 1 個にもどす':'扇形を 50 個まで並べる');
+  updateLegend(); updateCalc(); updateTable();
+}
+
+function drawPlane(){
+  const d=dVal, x=xOf(d), r=DIST*K;
+  const Ax=SX-K*d, Ay=SY-K*x, Hx=Ax;
+  let s='';
+  for(let gx=SX%40;gx<=W;gx+=40) s+='<line x1="'+gx+'" y1="0" x2="'+gx+'" y2="'+H+'" stroke="#f1f1f1"/>';
+  for(let gy=SY%40;gy<=H;gy+=40) s+='<line x1="0" y1="'+gy+'" x2="'+W+'" y2="'+gy+'" stroke="#f1f1f1"/>';
+  // compass and scale bar
+  s+='<line x1="44" y1="84" x2="44" y2="40" stroke="#666" stroke-width="2"/><polygon points="44,32 38,46 50,46" fill="#666"/>';
+  s+=txt(44,26,'N','middle','#666',14);
+  s+='<line x1="24" y1="420" x2="64" y2="420" stroke="#666" stroke-width="2"/><line x1="24" y1="414" x2="24" y2="426" stroke="#666" stroke-width="2"/><line x1="64" y1="414" x2="64" y2="426" stroke="#666" stroke-width="2"/>';
+  s+=txt(44,408,'100 km','middle','#666',12);
+  // points 843 km from S
+  const pm=Math.asin(DMAX/DIST);
+  s+='<path d="M '+SX+' '+(SY-r).toFixed(2)+' A '+r.toFixed(2)+' '+r.toFixed(2)+' 0 0 0 '+(SX-r*Math.sin(pm)).toFixed(2)+' '+(SY-r*Math.cos(pm)).toFixed(2)+'" fill="none" stroke="#c8c8c8" stroke-width="2"/>';
+  if(d>=60) s+='<circle cx="'+SX+'" cy="'+(SY-r).toFixed(2)+'" r="6" fill="#fff" stroke="#999" stroke-width="2"/>';
+  // meridian, legs, hypotenuse
+  s+='<line x1="'+Ax.toFixed(2)+'" y1="14" x2="'+Ax.toFixed(2)+'" y2="'+(SY+14)+'" stroke="var(--c-red)" stroke-width="1.5" opacity="0.6"/>';
+  if(d>0){
+    s+='<line x1="'+Hx.toFixed(2)+'" y1="'+SY+'" x2="'+SX+'" y2="'+SY+'" stroke="#999" stroke-width="2.5" stroke-dasharray="6 4"/>';
+    const q=Math.min(12,K*d*0.5);
+    if(K*d>=10) s+='<path d="M '+Hx.toFixed(2)+' '+(SY-q).toFixed(2)+' L '+(Hx+q).toFixed(2)+' '+(SY-q).toFixed(2)+' L '+(Hx+q).toFixed(2)+' '+SY+'" fill="none" stroke="#777" stroke-width="1.3"/>';
+  }
+  s+='<line x1="'+Ax.toFixed(2)+'" y1="'+Ay.toFixed(2)+'" x2="'+Hx.toFixed(2)+'" y2="'+SY+'" stroke="var(--c-red)" stroke-width="4"/>';
+  s+='<line x1="'+Ax.toFixed(2)+'" y1="'+Ay.toFixed(2)+'" x2="'+SX+'" y2="'+SY+'" stroke="#333" stroke-width="2.5"/>';
+  // length labels
+  const mx=(Ax+SX)/2, my=(Ay+SY)/2, nx=x/DIST, ny=-d/DIST;
+  s+=txt(mx+30*nx,my+30*ny+4,'843 km','middle','#333',13);
+  s+=fo(Ax-36,(Ay+SY)/2-14,26,28,T('x'),'color:var(--c-red);font-weight:700;text-shadow:0 0 3px #fff,0 0 3px #fff');
+  if(d>0) s+=txt((Hx+SX)/2,SY+32,d+' km','middle','#777',13);
+  s+=txt(Ax-6,28,'経線','end','var(--c-red)',13);
+  // points
+  s+='<circle cx="'+SX+'" cy="'+SY+'" r="5" fill="#333"/>';
+  if(d>0) s+='<circle cx="'+Hx.toFixed(2)+'" cy="'+SY+'" r="3.5" fill="#777"/>';
+  s+='<circle cx="'+Ax.toFixed(2)+'" cy="'+Ay.toFixed(2)+'" r="6" fill="var(--c-red)"/>'+pulse(Ax,Ay,'var(--c-red)');
+  s+=lbl(Ax-34,Ay-23,'A','var(--c-red)')+lbl(SX+8,SY-8,'S');
+  if(d>0) s+=lbl(Hx-30,SY-2,'H','#777');
+  return s;
+}
+
+function pt(deg,rr){ const a=deg*Math.PI/180; return [OX+rr*Math.cos(a), OY-rr*Math.sin(a)]; }
+function arcPath(cx,cy,rr,a0,a1){
+  const p0=[cx+rr*Math.cos(a0*Math.PI/180),cy-rr*Math.sin(a0*Math.PI/180)], p1=[cx+rr*Math.cos(a1*Math.PI/180),cy-rr*Math.sin(a1*Math.PI/180)];
+  return 'M '+p0[0].toFixed(2)+' '+p0[1].toFixed(2)+' A '+rr+' '+rr+' 0 '+(a1-a0>180?1:0)+' 0 '+p1[0].toFixed(2)+' '+p1[1].toFixed(2);
+}
+function drawSection(){
+  const k=kVal, S=pt(0,R), A=pt(DEG,R);
+  let s='<circle cx="'+OX+'" cy="'+OY+'" r="'+R+'" fill="#eaf4fb" stroke="#8fb8d6" stroke-width="1.5"/>';
+  for(let i=0;i<k;i++){
+    const p0=pt(DEG*i,R), p1=pt(DEG*(i+1),R);
+    const op=i===0?0.45:(i%2?0.16:0.28);
+    s+='<path d="M '+OX+' '+OY+' L '+p0[0].toFixed(2)+' '+p0[1].toFixed(2)+' A '+R+' '+R+' 0 0 0 '+p1[0].toFixed(2)+' '+p1[1].toFixed(2)+' Z" fill="rgba(230,126,34,'+op+')" stroke="#fff" stroke-width="0.8"/>';
+  }
+  s+=k>=NMAX?'<circle cx="'+OX+'" cy="'+OY+'" r="'+R+'" fill="none" stroke="var(--c-orange)" stroke-width="4"/>'
+            :'<path d="'+arcPath(OX,OY,R,0,DEG*k)+'" fill="none" stroke="var(--c-orange)" stroke-width="4"/>';
+  // sun rays (parallel)
+  [OY-130,OY-70,A[1],OY,OY+70,OY+130].forEach(y=>{
+    const hx=OX+Math.sqrt(R*R-(y-OY)*(y-OY));
+    s+='<line x1="588" y1="'+y.toFixed(2)+'" x2="'+hx.toFixed(2)+'" y2="'+y.toFixed(2)+'" stroke="var(--c-orange)" stroke-width="1.8"/>';
+    s+='<polygon points="542,'+y.toFixed(2)+' 554,'+(y-5).toFixed(2)+' 554,'+(y+5).toFixed(2)+'" fill="var(--c-orange)"/>';
+  });
+  s+=txt(588,OY-150,'太陽の光','end','var(--c-orange)',13);
+  // radii, vertical at A, equal angles
+  s+='<line x1="'+OX+'" y1="'+OY+'" x2="'+S[0].toFixed(2)+'" y2="'+S[1].toFixed(2)+'" stroke="#555" stroke-width="1.5"/>';
+  s+='<line x1="'+OX+'" y1="'+OY+'" x2="'+A[0].toFixed(2)+'" y2="'+A[1].toFixed(2)+'" stroke="#555" stroke-width="1.5"/>';
+  const E=pt(DEG,R+104);
+  s+='<line x1="'+A[0].toFixed(2)+'" y1="'+A[1].toFixed(2)+'" x2="'+E[0].toFixed(2)+'" y2="'+E[1].toFixed(2)+'" stroke="#777" stroke-width="1.5" stroke-dasharray="5 4"/>';
+  const wedge=(cx,cy,rr)=>'<path d="M '+cx.toFixed(2)+' '+cy.toFixed(2)+' L '+(cx+rr).toFixed(2)+' '+cy.toFixed(2)+' A '+rr+' '+rr+' 0 0 0 '+(cx+rr*Math.cos(DEG*Math.PI/180)).toFixed(2)+' '+(cy-rr*Math.sin(DEG*Math.PI/180)).toFixed(2)+' Z" fill="var(--c-purple)" fill-opacity="0.6"/>';
+  s+=wedge(OX,OY,96)+wedge(A[0],A[1],84);
+  const purp='color:var(--c-purple);font-weight:700;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff';
+  s+=fo(OX+40,OY+3,56,26,T('7.2^\\circ'),purp)+fo(A[0]+34,A[1]+1,56,22,T('7.2^\\circ'),purp);
+  // end of the laid arcs
+  const P=pt(DEG*(k%NMAX),R);
+  s+=pulse(P[0],P[1],'var(--c-orange)');
+  s+='<circle cx="'+OX+'" cy="'+OY+'" r="4" fill="#333"/>';
+  s+='<circle cx="'+S[0].toFixed(2)+'" cy="'+S[1].toFixed(2)+'" r="5" fill="#333"/><circle cx="'+A[0].toFixed(2)+'" cy="'+A[1].toFixed(2)+'" r="5" fill="#333"/>';
+  s+=lbl(OX-28,OY+2,'O')+lbl(S[0]+8,S[1]+4,'H')+lbl(A[0]+6,A[1]-34,'A');
+  return s;
+}
+
+function updateLegend(){
+  const key=mode+'|'+(dVal>0)+'|'+(dVal>=60);
+  if(key===legKey) return; legKey=key;
+  const nm=n=>T('\\mathrm{'+n+'}');
+  const it=(sw,c)=>'<span>'+sw+'<span>'+c+'</span></span>';
+  let h;
+  if(mode===1){
+    h=it('<i style="background:var(--c-red)"></i>','経線に沿った南北の長さ '+T('x'))+
+      it('<i style="background:#333"></i>','2 都市間の 843 km');
+    if(dVal>0) h+=it('<i class="dash"></i>','東西のずれ '+T('d'));
+    h+=it('<i style="background:#c8c8c8"></i>',nm('S')+' から 843 km の点');
+    if(dVal>=60) h+=it('<b class="ring"></b>','ずれ 0 と考えたときの '+nm('A'));
+    h+=it('',nm('A')+' アレクサンドリア、'+nm('S')+' アスワン'+(dVal>0?'、'+nm('H')+' 垂線の足':''));
+  }else{
+    h=it('<b style="background:rgba(230,126,34,.45)"></b>','中心角 '+T('7.2^\\circ')+' の扇形')+
+      it('<i style="background:var(--c-orange)"></i>','並べた弧（1 個の長さが '+T('x')+' km）')+
+      it('<b class="tri"></b>','太陽の光（平行）')+
+      it('<b style="background:var(--c-purple);opacity:.6"></b>','大きさ '+T('7.2^\\circ')+' の角（平行線の同位角）')+
+      it('',nm('O')+' 地球の中心、'+nm('H')+' '+nm('A')+' の真南で '+nm('S')+' と同じ緯度の点');
+  }
+  document.getElementById('legend').innerHTML=h;
+}
+
+function updateCalc(){
+  const key=mode+'|'+dVal+'|'+(mode===2?kVal:0);
+  if(key===calcKey) return; calcKey=key;
+  const d=dVal, x=xOf(d), N=DIST*DIST-d*d, km='\\;\\text{(km)}';
+  const L=[];
+  if(mode===1){
+    if(d===0){
+      L.push('ずれが 0 なら '+T('\\mathrm{A}')+' は '+T('\\mathrm{S}')+' の真北にあり、843 km がそのまま南北の長さです。');
+      L.push(T('x=843'+km)); L.push(T('50x=42150'+km));
+    }else{
+      L.push(T('x^2+'+d+'^2=843^2'));
+      L.push(T('x^2=843^2-'+d+'^2='+N));
+      L.push(T('x='+sqrtTex(N)+(isInt(x)?'':rel(x))+km));
+      L.push(T('50x'+rel(50*x)+km));
+    }
+  }else{
+    const k=kVal, ang=72*k/10;
+    L.push('いまのずれ '+T('d='+d)+' km では '+T('x'+rel(x)+'\\;\\text{km}'));
+    L.push(k===1?'中心角 '+T('7.2^\\circ'):'中心角の合計 '+T('7.2^\\circ\\times '+k+'='+d1(ang)+'^\\circ'));
+    if(k>1&&k<NMAX) L.push('扇形 '+k+' 個分の弧の長さ '+T(kx(k)+rel(k*x)+'\\;\\text{km}'));
+    if(k===NMAX) L.push(T('360^\\circ')+' でちょうど 1 周。地球の全周は '+T('50x'+rel(50*x)+'\\;\\text{km}'));
+  }
+  document.getElementById('live-calc').innerHTML=L.map(l=>'<div>'+l+'</div>').join('');
+}
+
+function updateTable(){
+  const d=dVal, x=xOf(d), c=50*x, diff=c-REAL;
+  const cell=r=>T(r.charAt(0)==='='?r.slice(1):r);
+  let h='<tr><th class="rowhead">考え方</th><th class="rowhead">南北の長さ '+T('x')+' (km)</th><th class="rowhead">全周 '+T('50x')+' (km)</th><th class="rowhead">実際の 40009 km との差</th></tr>';
+  const d0t=T('d=0'), dt=T('d='+d);
+  h+='<tr><td class="rowhead">真南北と考える'+NW('（'+d0t+'）')+'</td><td'+(d===0?' class="mark"':'')+'>'+T('843')+'</td><td'+(d===0?' class="mark"':'')+'>'+T('42150')+'</td><td>'+T('+2141')+'</td></tr>';
+  if(d>0) h+='<tr><td class="rowhead">いまのずれ'+NW('（'+dt+'）')+'</td><td class="mark">'+cell(rel(x))+'</td><td class="mark">'+cell(rel(c))+'</td><td>'+cell(signedRel(diff))+'</td></tr>';
+  document.getElementById('cmp-table').innerHTML=h;
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0;
+  function toSvg(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  function kAt(p){ let th=Math.atan2(OY-p[1],p[0]-OX)*180/Math.PI; if(th<0) th+=360; return Math.max(1,Math.min(NMAX,Math.round(th/DEG))); }
+  function startDrag(cx,cy,keep){
+    const p=toSvg(cx,cy);
+    if(mode===1){
+      if(p[0]<SX-K*DMAX-24||p[0]>SX+24||p[1]<8||p[1]>SY+24) return;
+      stopAnim(); dragging=true; setD((SX-p[0])/K); draw();
+    }else{
+      const r=Math.hypot(p[0]-OX,p[1]-OY);
+      if(r<12||r>R+40) return;
+      stopAnim(); dragging=true; if(!keep) setK(kAt(p)); draw();
+    }
+  }
+  function moveDrag(cx,cy){
+    if(!dragging) return;
+    const p=toSvg(cx,cy);
+    if(mode===1){ setD((SX-p[0])/K); }
+    else{
+      let nk=kAt(p);
+      if(kVal>=40&&nk<=10) nk=NMAX;          // do not jump across S
+      if(kVal<=10&&nk>=40) nk=1;
+      setK(nk);
+    }
+    draw();
+  }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  function nearP(cx,cy){ if(mode!==2) return false; const p=toSvg(cx,cy), q=pt(DEG*(kVal%NMAX),R); return Math.hypot(p[0]-q[0],p[1]-q[1])<=GRAB; }
+  let tp=null; // near the arc end: grab at once; elsewhere: horizontal start drags, vertical scrolls, a still tap jumps
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); tp=null; endDrag(); if(e.touches.length!==1) return; const t=e.touches[0]; if(nearP(t.clientX,t.clientY)){ startDrag(t.clientX,t.clientY,true); if(dragging&&e.cancelable) e.preventDefault(); } else tp={x:t.clientX,y:t.clientY,dir:''}; },{passive:false});
+  wrap.addEventListener('touchmove',e=>{ if(e.touches.length!==1){ tp=null; endDrag(); return; } const t=e.touches[0]; if(tp&&!tp.dir){ const dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

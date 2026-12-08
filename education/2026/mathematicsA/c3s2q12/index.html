@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>中点と垂線で切って長方形に並べかえる</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root { --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4; --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif; background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%; }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  #f-problem .katex, #result-box .katex { font-size: 1.05rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn { appearance: none; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: 1rem; font-weight: 600; padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer; min-height: 48px; min-width: 110px; font-family: inherit; user-select: none; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .live-calc > div.state { font-size: .92rem; color: var(--accent); font-weight: 600; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, #b9c2d6 0 5px, transparent 5px 10px); }
+  .legend > span > i.band { height: 8px; opacity: .45; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ring { border-radius: 50%; width: 16px; height: 16px; background: none; border: 2.5px solid var(--c-orange); }
+  .legend > span > b.sq { width: 11px; height: 11px; border-radius: 0; background: none; border: 2px solid var(--c-green); border-left: none; border-bottom: none; }
+  .legend > span > b.wedge { border-radius: 0 12px 0 0; opacity: .7; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>中点と垂線で切って長方形に並べかえる</h1>
+  <p class="subtitle">四角形を中点と垂線で 4 つに切り、断片を中点のまわりに回して並べかえると、なぜ必ず長方形になるのかを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>辺の中点のまわりに断片を <span id="f-180"></span> 回すと、その辺の片方の半分が、もう片方の半分にぴったり重なります。中点で分けた 2 つの部分の長さが等しいからです。また、回す中心を通る直線は、回したあとも同じ直線のままです。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>この 2 つと「垂線は直角をつくる」ことを組み合わせると、並べかえてできる図形の形が決まります。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">重なる辺</button>
+    <button class="tab" id="tab2">集まる角</button>
+    <button class="tab" id="tab3">直角と一直線</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>並べかえの進み具合</label>
+    <input type="range" id="u-slider" min="0" max="1" step="0.001" value="0">
+    <span class="slider-val" id="u-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-main">並べかえる</button>
+    <button class="btn" id="anim-shape">形を変える</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="fig" viewBox="0 0 600 520" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">オレンジの輪の頂点 <span id="h-ABCD"></span> をドラッグすると、もとの四角形の形を変えられます（並べかえの途中でも動かせます）。<span style="white-space:nowrap">輪から離れた所で指を動かすと、画面がスクロールします。</span></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// keep a formula together with the brackets / punctuation around it
+function NW(h){return '<span style="white-space:nowrap">'+h+'</span>';}
+// '$...$' in plain text goes through KaTeX
+function md(s){return s.split('$').map((p,i)=>i%2?T(p):p).join('');}
+
+const W=600,H=520,UNIT=40;
+const PRESETS=[
+  [[155,278],[488,278],[243,101],[178,158]],
+  [[139,240],[458,240],[379,100],[204,90]],
+  [[178,285],[448,240],[338,95],[163,155]],
+  [[163,237],[413,287],[432,127],[243,97]]
+];
+const PIECES=[
+  {names:['P','D','N','H'],fill:'#f9dbe6'},
+  {names:['N','C','Q','H'],fill:'#e6eefc'},
+  {names:['A','M','K','P'],fill:'#fbf4c2'},
+  {names:['M','B','Q','K'],fill:'#e4f3e4'}
+];
+const HALVES=[ // [piece, end1, end2, tick kind, colour]
+  [0,'P','D',1,'var(--c-orange)'],[2,'P','A',1,'var(--c-orange)'],
+  [0,'D','N',2,'var(--c-purple)'],[1,'N','C',2,'var(--c-purple)'],
+  [1,'C','Q',3,'var(--c-green)'],[3,'B','Q',3,'var(--c-green)'],
+  [2,'A','M',0,'var(--c-blue)'],[3,'M','B',0,'var(--c-blue)']
+];
+const ANGLES=[[2,'A','M','P','var(--c-blue)'],[3,'B','M','Q','var(--c-green)'],[1,'C','Q','N','var(--c-orange)'],[0,'D','N','P','var(--c-purple)']];
+const RIGHTS=[[0,'H','N','P'],[1,'H','N','Q'],[2,'K','M','P'],[3,'K','M','Q']];
+const EDGE='#4a5a78', CUT='var(--c-red)', GHOST='#b9c2d6';
+let V=PRESETS[0].map(p=>p.slice()), u=0, uTo=1, mode=1, animId=null, morphId=null, preset=0, lastKey='';
+
+const mid=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2];
+const dist=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+function rot(p,c,th){const x=p[0]-c[0],y=p[1]-c[1],cs=Math.cos(th),sn=Math.sin(th);return [c[0]+cs*x-sn*y,c[1]+sn*x+cs*y];}
+function foot(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy);return {p:[a[0]+t*dx,a[1]+t*dy],t:t};}
+function cen(ps){let x=0,y=0;ps.forEach(p=>{x+=p[0];y+=p[1];});return [x/ps.length,y/ps.length];}
+function geo(Vs){
+  const g={A:Vs[0],B:Vs[1],C:Vs[2],D:Vs[3]};
+  g.P=mid(g.D,g.A); g.Q=mid(g.B,g.C); g.M=mid(g.A,g.B); g.N=mid(g.C,g.D);
+  const fh=foot(g.N,g.P,g.Q), fk=foot(g.M,g.P,g.Q);
+  g.H=fh.p; g.K=fk.p; g.tH=fh.t; g.tK=fk.t;
+  // swing every piece outward, away from the piece it is hinged to
+  const pc=i=>PIECES[i].names.map(n=>g[n]);
+  const sg=(pts,c,ref)=>dist(rot(cen(pts),c,Math.PI/2),ref)>=dist(rot(cen(pts),c,-Math.PI/2),ref)?1:-1;
+  g.s2=sg(pc(1),g.Q,cen(pc(3))); g.s1=sg(pc(0),g.P,cen(pc(2))); g.s3=sg(pc(2).concat(pc(0)),g.M,cen(pc(3)));
+  return g;
+}
+function phase(v,a,b){const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t);}
+function placeAll(g,v){
+  const t2=g.s2*Math.PI*phase(v,0,1/3), t1=g.s1*Math.PI*phase(v,1/3,2/3), t3=g.s3*Math.PI*phase(v,2/3,1);
+  const f=[p=>rot(rot(p,g.P,t1),g.M,t3), p=>rot(p,g.Q,t2), p=>rot(p,g.M,t3), p=>p];
+  return PIECES.map((pc,i)=>{const o={}; pc.names.forEach(n=>{o[n]=f[i](g[n]);}); return o;});
+}
+function valid(Vs){
+  for(let i=0;i<4;i++){
+    const a=Vs[(i+3)%4],b=Vs[i],c=Vs[(i+1)%4];
+    if(dist(b,c)<60) return false;
+    const v1=[a[0]-b[0],a[1]-b[1]],v2=[c[0]-b[0],c[1]-b[1]];
+    const cr=v1[0]*v2[1]-v1[1]*v2[0], ang=Math.acos((v1[0]*v2[0]+v1[1]*v2[1])/Math.hypot(...v1)/Math.hypot(...v2))*180/Math.PI;
+    if(cr<=0||ang<22||ang>165) return false;
+  }
+  const g=geo(Vs);
+  if(g.tH<0.07||g.tH>0.93||g.tK<0.07||g.tK>0.93||dist(g.M,g.K)<14) return false;
+  for(let k=0;k<=48;k++){
+    const pl=placeAll(g,k/48);
+    for(const o of pl) for(const n in o){const p=o[n]; if(p[0]<8||p[0]>W-8||p[1]<8||p[1]>H-8) return false;}
+  }
+  return true;
+}
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+// (d0: decimals to start from when |v|>=0.1)
+function apx(v,d0){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*a*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : (d0===undefined?3:d0), s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// '= 4' when the value is exact at d decimals, '~= 4.03' when it is rounded
+function rel(v,d){ const k=Math.pow(10,d), r=Math.round(v*k)/k; return Math.abs(r-v)<1e-9?'= '+String(r):'\\fallingdotseq '+apx(v,d); }
+function angAt(v,a,b){const d1=[a[0]-v[0],a[1]-v[1]],d2=[b[0]-v[0],b[1]-v[1]];return Math.acos((d1[0]*d2[0]+d1[1]*d2[1])/Math.hypot(...d1)/Math.hypot(...d2))*180/Math.PI;}
+function unitv(a,b){const d=dist(a,b);return [(b[0]-a[0])/d,(b[1]-a[1])/d];}
+const xy=p=>p[0].toFixed(2)+' '+p[1].toFixed(2);
+function poly(pts,attr){return '<polygon points="'+pts.map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join(' ')+'" '+attr+'/>';}
+function seg(a,b,attr){return '<line x1="'+a[0].toFixed(2)+'" y1="'+a[1].toFixed(2)+'" x2="'+b[0].toFixed(2)+'" y2="'+b[1].toFixed(2)+'" '+attr+'/>';}
+function ticks(a,b,k,col){
+  const m=mid(a,b), d=unitv(a,b), n=[-d[1],d[0]]; let s='';
+  if(k===0) return '<circle cx="'+m[0].toFixed(2)+'" cy="'+m[1].toFixed(2)+'" r="4.5" fill="#fff" stroke="'+col+'" stroke-width="2"/>';
+  for(let j=0;j<k;j++){const o=(j-(k-1)/2)*5, c=[m[0]+d[0]*o,m[1]+d[1]*o];
+    s+=seg([c[0]-n[0]*7+d[0]*2,c[1]-n[1]*7+d[1]*2],[c[0]+n[0]*7-d[0]*2,c[1]+n[1]*7-d[1]*2],'stroke="'+col+'" stroke-width="2"');}
+  return s;
+}
+function wedge(v,a,b,col,ob){
+  const r=Math.min(22,dist(v,a)*0.45,dist(v,b)*0.45), da=unitv(v,a), db=unitv(v,b); ob.c.push([v,r+1]);
+  const cr=da[0]*db[1]-da[1]*db[0], p1=[v[0]+da[0]*r,v[1]+da[1]*r], p2=[v[0]+db[0]*r,v[1]+db[1]*r];
+  return '<path d="M '+xy(v)+' L '+xy(p1)+' A '+r.toFixed(2)+' '+r.toFixed(2)+' 0 0 '+(cr>0?1:0)+' '+xy(p2)+' Z" fill="'+col+'" fill-opacity=".45" stroke="'+col+'" stroke-width="1.5"/>';
+}
+function rightMark(v,a,b,ob){
+  const s=Math.min(10,dist(v,a)*0.6,dist(v,b)*0.6), da=unitv(v,a), db=unitv(v,b);
+  const p1=[v[0]+da[0]*s,v[1]+da[1]*s], p2=[p1[0]+db[0]*s,p1[1]+db[1]*s], p3=[v[0]+db[0]*s,v[1]+db[1]*s]; ob.c.push([mid(v,p2),s*0.71+1]);
+  return '<polyline points="'+[p1,p2,p3].map(p=>p[0].toFixed(2)+','+p[1].toFixed(2)).join(' ')+'" fill="none" stroke="var(--c-green)" stroke-width="2"/>';
+}
+function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));return dist(p,[a[0]+t*dx,a[1]+t*dy]);}
+// gap between the label box and segment ab (0 when they cross; Liang-Barsky)
+function rectGap(x0,y0,x1,y1,a,b){
+  const dx=b[0]-a[0],dy=b[1]-a[1],P=[-dx,dx,-dy,dy],Q=[a[0]-x0,x1-a[0],a[1]-y0,y1-a[1]]; let t0=0,t1=1,hit=true;
+  for(let i=0;i<4&&hit;i++){ if(P[i]===0){ if(Q[i]<0) hit=false; } else { const r=Q[i]/P[i];
+    if(P[i]<0){ if(r>t1) hit=false; else t0=Math.max(t0,r); } else { if(r<t0) hit=false; else t1=Math.min(t1,r); } } }
+  if(hit) return 0;
+  const pr=p=>Math.hypot(Math.max(x0-p[0],0,p[0]-x1),Math.max(y0-p[1],0,p[1]-y1));
+  return Math.min(pr(a),pr(b),...[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(c=>segDist(c,a,b)));
+}
+// candidates: 24 directions x 8 radii; rank = no hit > own point is the nearest (+8) > clearance > small radius
+function placeLabels(items,ob,pts){
+  const placed=[]; let s='';
+  items.forEach(it=>{
+    const hw=it.n==='M'?8.4:6.9, dn=it.n==='Q'?8.8:5.6, others=pts.filter(q=>dist(q,it.p)>4);
+    let best=null,bestSc=-1e18;
+    for(const r of [15,18,21,25,29,34,39,45]) for(let k=0;k<24;k++){
+      const c=[it.p[0]+r*Math.cos(k*Math.PI/12),it.p[1]+r*Math.sin(k*Math.PI/12)], x0=c[0]-hw,x1=c[0]+hw,y0=c[1]-7.6,y1=c[1]+dn;
+      if(x0<4||x1>W-4||y0<4||y1>H-4) continue;
+      let m=1e9;
+      ob.s.forEach(q=>{ m=Math.min(m,rectGap(x0,y0,x1,y1,q[0],q[1])-q[2]); });
+      ob.c.forEach(q=>{ m=Math.min(m,Math.hypot(Math.max(x0-q[0][0],0,q[0][0]-x1),Math.max(y0-q[0][1],0,q[0][1]-y1))-q[1]); });
+      placed.forEach(b=>{ m=Math.min(m,Math.max(b[0]-x1,x0-b[2],b[1]-y1,y0-b[3])-3); });
+      const d0=dist(c,it.p), dq=others.reduce((a,q)=>Math.min(a,dist(c,q)),1e9), near=dq>d0+8?2:dq>d0?1:0;
+      const sc=(m>=2?1e6:m*1e3)+near*200+Math.min(m,5)*4-r*0.6;
+      if(sc>bestSc){bestSc=sc;best=[c,x0,y0,x1,y1];}
+    }
+    if(!best) return;
+    placed.push(best.slice(1)); const c=best[0];
+    s+='<foreignObject x="'+(c[0]-13).toFixed(2)+'" y="'+(c[1]-13).toFixed(2)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:15px;color:'+(it.col||'#333')+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T('\\mathrm{'+it.n+'}')+'</div></foreignObject>';
+  });
+  return s;
+}
+
+function draw(){
+  const g=geo(V), pl=placeAll(g,u), done=u>=0.9995, flags={}, ob={s:[],c:[]};
+  let s='';
+  if(u>0) { s+=poly([g.A,g.B,g.C,g.D],'fill="none" stroke="'+GHOST+'" stroke-width="1.6" stroke-dasharray="6 5"'); flags.ghost=1;
+    [[g.A,g.B],[g.B,g.C],[g.C,g.D],[g.D,g.A]].forEach(e=>ob.s.push([e[0],e[1],0.8])); }
+  pl.forEach((o,i)=>{ s+=poly(PIECES[i].names.map(n=>o[n]),'fill="'+PIECES[i].fill+'" stroke="none"'); });
+  if(mode===1) HALVES.forEach(h=>{ const a=pl[h[0]][h[1]],b=pl[h[0]][h[2]]; s+=seg(a,b,'stroke="'+h[4]+'" stroke-width="9" stroke-opacity=".38" stroke-linecap="round"'); ob.s.push([a,b,4.5]); flags.halves=1; });
+  flags.angles=[];
+  if(mode===2) ANGLES.forEach(a=>{ const o=pl[a[0]]; s+=wedge(o[a[1]],o[a[2]],o[a[3]],a[4],ob); flags.angles.push(a); });
+  const corners=[pl[3].K,pl[1].H,pl[0].H,pl[2].K];
+  if(mode===3&&done){ s+=poly(corners,'fill="none" stroke="var(--c-green)" stroke-width="10" stroke-opacity=".35" stroke-linejoin="round"'); flags.rect=1;
+    corners.forEach((p,i)=>ob.s.push([p,corners[(i+1)%4],5])); }
+  pl.forEach((o,i)=>{ const nm=PIECES[i].names;
+    for(let k=0;k<4;k++){ const a=nm[k],b=nm[(k+1)%4], cut=/[HK]/.test(a+b);
+      s+=seg(o[a],o[b],'stroke="'+(cut?CUT:EDGE)+'" stroke-width="'+(cut?2.2:2.6)+'" stroke-linecap="round"'); ob.s.push([o[a],o[b],cut?1.1:1.3]); flags[cut?'cut':'edge']=1; } });
+  HALVES.forEach(h=>{ const a=pl[h[0]][h[1]],b=pl[h[0]][h[2]]; s+=ticks(a,b,h[3],mode===1?h[4]:'#6b7894'); ob.c.push([mid(a,b),[5.5,8.5,8.5,10][h[3]]]); });
+  if(mode===3){
+    RIGHTS.forEach(r=>{ const o=pl[r[0]]; s+=rightMark(o[r[1]],o[r[2]],o[r[3]],ob); flags.rights=1; });
+    if(done){
+      [pl[3].Q,pl[3].M,pl[2].P,pl[1].N].forEach(p=>{ s+='<circle cx="'+p[0].toFixed(2)+'" cy="'+p[1].toFixed(2)+'" r="5" fill="var(--c-green)" stroke="#fff" stroke-width="1.5"/>'; ob.c.push([p,5.75]); });
+      flags.join=1;
+    }
+  }
+  const pts=u===0?['P','Q','M','N','H','K'].map(n=>g[n]):[pl[3].Q,pl[3].M,pl[2].P];
+  if(!(mode===3&&done)) pts.forEach(p=>{ s+='<circle cx="'+p[0].toFixed(2)+'" cy="'+p[1].toFixed(2)+'" r="3.5" fill="#333"/>'; ob.c.push([p,3.5]); });
+  V.forEach(p=>{ s+='<circle cx="'+p[0].toFixed(2)+'" cy="'+p[1].toFixed(2)+'" r="11" fill="none" stroke="var(--c-orange)" stroke-width="2.5"/>'; ob.c.push([p,12.25]); flags.ring=1; });
+  // point names: all ten before the move, only hinges and the four corners while moving
+  // (plus the rectangle's corners and N once it is finished in the right-angle tab)
+  let items;
+  if(u===0) items=['H','K','A','B','C','D','P','Q','M','N'].map(n=>({n:n,p:g[n]}));
+  else{
+    items=[{n:'B',p:pl[3].B},{n:'Q',p:pl[3].Q},{n:'M',p:pl[3].M},{n:'P',p:pl[2].P},{n:'A',p:pl[2].A},{n:'C',p:pl[1].C},{n:'D',p:pl[0].D}];
+    if(mode===3&&done) items.push({n:'N',p:pl[1].N},{n:'K',p:corners[0]},{n:'H',p:corners[1]},{n:'H',p:corners[2]},{n:'K',p:corners[3]});
+    const kept=[]; items.forEach(it=>{ if(!kept.some(q=>dist(q.p,it.p)<4)) kept.push(it); }); items=kept;
+  }
+  const named=u===0?['A','B','C','D','P','Q','M','N','H','K'].map(n=>g[n]):pl.flatMap(o=>Object.values(o)).concat(V);
+  s+=placeLabels(items,ob,named);
+  document.getElementById('fig').innerHTML=s;
+  document.getElementById('u-slider').value=u;
+  document.getElementById('u-value').textContent=u.toFixed(2);
+  updateButtons();
+  updateLegend(flags);
+  updateCalc(g,pl,done);
+}
+
+function updateLegend(fl){
+  let h='';
+  if(fl.edge) h+='<span><i style="background:'+EDGE+'"></i>もとの四角形の辺</span>';
+  if(fl.cut) h+='<span><i style="background:var(--c-red)"></i>切る線</span>';
+  if(fl.ghost) h+='<span><i class="dash"></i>もとの四角形の位置</span>';
+  if(fl.halves) h+='<span><i class="band" style="background:var(--c-orange)"></i><i class="band" style="background:var(--c-purple)"></i><i class="band" style="background:var(--c-green)"></i><i class="band" style="background:var(--c-blue)"></i>同じ色・同じ印の辺は長さが等しい</span>';
+  fl.angles.forEach(a=>{ h+='<span><b class="wedge" style="background:'+a[4]+'"></b>'+T('\\angle\\mathrm{'+a[1]+'}')+'</span>'; });
+  if(fl.rights) h+='<span><b class="sq"></b>垂線がつくる直角</span>';
+  if(fl.rect) h+='<span><i class="band" style="background:var(--c-green);opacity:.35"></i>できた長方形の周</span>';
+  if(fl.join) h+='<span><b style="background:var(--c-green);border-radius:50%"></b>切る線が一直線につながる点</span>';
+  if(fl.ring) h+='<span><b class="ring"></b>ドラッグできる頂点</span>';
+  const el=document.getElementById('legend'); if(el.dataset.k!==h){ el.dataset.k=h; el.innerHTML=h; }
+}
+
+function stateText(done){
+  const R=n=>T('\\mathrm{'+n+'}'), to=(a,b)=>NW('（'+R(a))+' が '+NW(R(b)+' へ）。');
+  if(u===0) return 'もとの四角形です。断片 '+NW(R('PDNH')+'、')+NW(R('NCQH')+'、')+NW(R('APKM')+'、')+R('MBQK')+' に切り分けています。';
+  if(done) return '並べかえが終わり、'+NW(R('A')+'、')+NW(R('C')+'、')+R('D')+' がすべて '+R('B')+' に集まりました。';
+  if(u<1/3) return '断片 '+R('NCQH')+' を '+R('Q')+' のまわりに回しています'+to('C','B');
+  if(u<2/3) return '断片 '+R('PDNH')+' を '+R('P')+' のまわりに回しています'+to('D','A');
+  return '断片 '+R('APKM')+' を、つながった '+R('PDNH')+' ごと '+R('M')+' のまわりに回しています'+to('A','B');
+}
+function updateCalc(g,pl,done){
+  const L=(a,b)=>dist(g[a],g[b])/UNIT;
+  const st=u===0?0:done?4:u<1/3?1:u<2/3?2:3;
+  let key=mode+'|'+st+'|', rows=[];
+  if(mode===1){
+    const pr=[['PD','PA','P','D','A'],['ND','NC','N','D','C'],['QC','QB','Q','C','B'],['MA','MB','M','A','B']];
+    pr.forEach(r=>{ const a=rel(L(r[2],r[3]),2); key+=a;
+      rows.push(NW(T('\\mathrm{'+r[0]+'}=\\mathrm{'+r[1]+'}'+a)+'（'+T('\\mathrm{'+r[2]+'}')+' は中点）')); });
+    rows.push(done?'半回転した辺は、相手の半分とぴったり重なっています。':'回すと、同じ色の辺どうしがぴったり重なります。');
+  }else if(mode===2){
+    const v=ANGLES.map(a=>rel(angAt(g[a[1]],g[a[2]],g[a[3]]),1)); key+=v.join();
+    rows.push(T('\\angle\\mathrm{A}'+v[0]+'^\\circ,\\ \\ \\angle\\mathrm{B}'+v[1]+'^\\circ,\\ \\ \\angle\\mathrm{C}'+v[2]+'^\\circ,\\ \\ \\angle\\mathrm{D}'+v[3]+'^\\circ'));
+    rows.push(NW(T('\\angle\\mathrm{A}+\\angle\\mathrm{B}+\\angle\\mathrm{C}+\\angle\\mathrm{D}=360^\\circ')+'（')+'四角形の内角の和）');
+    rows.push(done?'4 つの角が '+T('\\mathrm{B}')+' に集まり、1 周をすきまなく埋めています。':'並べかえると、この 4 つの角が '+T('\\mathrm{B}')+' に集まります。');
+  }else{
+    const w=rel(L('P','Q'),2), nh=rel(L('N','H'),2), mk=rel(L('M','K'),2);
+    const sq=Math.abs((g.A[0]*g.B[1]-g.B[0]*g.A[1])+(g.B[0]*g.C[1]-g.C[0]*g.B[1])+(g.C[0]*g.D[1]-g.D[0]*g.C[1])+(g.D[0]*g.A[1]-g.A[0]*g.D[1]))/2/UNIT/UNIT;
+    const rect=dist(g.P,g.Q)*2*dist(g.M,g.K)/UNIT/UNIT; key+=w+nh+mk+rel(sq,2)+rel(rect,2);
+    rows.push(NW(T('\\angle\\mathrm{NHP}=\\angle\\mathrm{NHQ}=90^\\circ,\\quad \\angle\\mathrm{MKP}=\\angle\\mathrm{MKQ}=90^\\circ')+'（垂線）'));
+    if(done){
+      rows.push('長方形の横 '+NW(T('\\mathrm{PQ}'+w)+'、')+'縦 '+NW(T('\\mathrm{NH}+\\mathrm{MK}')+'（')+NW(T('\\mathrm{NH}'+nh+',\\ \\mathrm{MK}'+mk)+'）'));
+      rows.push('面積：四角形 '+NW(T('\\mathrm{ABCD}'+rel(sq,2))+'、')+'長方形 '+T('\\mathrm{PQ}\\times(\\mathrm{NH}+\\mathrm{MK})'+rel(rect,2)));
+    }else rows.push('並べかえを最後まで進めると、この直角が新しい図形の 4 つの角になります。');
+  }
+  if(key===lastKey) return; lastKey=key;
+  document.getElementById('live-calc').innerHTML='<div class="state">'+stateText(done)+'</div>'+rows.map(r=>'<div>'+r+'</div>').join('');
+}
+
+function updateButtons(){
+  const toward=animId?1-uTo:(u>=0.9995?0:1);
+  document.getElementById('anim-main').textContent=toward===1?'並べかえる':'もとに戻す';
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function stopMorph(){ if(morphId){ cancelAnimationFrame(morphId); morphId=null; } }
+function animateTo(target){
+  stopAnim(); uTo=target;
+  const from=u, dur=Math.max(300,5400*Math.abs(target-from)); let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    u=from+(target-from)*pr; if(pr===1) u=target;
+    animId=pr<1?requestAnimationFrame(frame):null;
+    draw();
+  }
+  animId=requestAnimationFrame(frame); updateButtons();
+}
+function morphTo(next){
+  stopMorph();
+  const from=V.map(p=>p.slice()), to=PRESETS[next]; let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/1300,1), e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    V=from.map((p,i)=>[p[0]+(to[i][0]-p[0])*e,p[1]+(to[i][1]-p[1])*e]);
+    morphId=pr<1?requestAnimationFrame(frame):null;
+    draw();
+  }
+  morphId=requestAnimationFrame(frame);
+}
+
+function applyMode(){
+  ['tab1','tab2','tab3'].forEach((id,i)=>document.getElementById(id).classList.toggle('active',mode===i+1));
+  const d={
+    1:'4 つの辺の中点で分かれた半分ずつを、同じ色と同じ印で示しています。並べかえると、同じ色の 2 本がぴったり重なることを確かめましょう。',
+    2:'4 つの頂点の角に色を付けています。並べかえると 4 つの角が 1 点に集まり、すきまも重なりもなく 1 周を埋めることを確かめましょう。',
+    3:'垂線がつくる直角に印を付けています。並べかえを最後まで進めると、切る線が一直線につながり、4 つの直角が新しい図形の角になることを確かめましょう。'
+  };
+  document.getElementById('mode-desc').textContent=d[mode];
+  lastKey=''; draw();
+}
+
+function initWalkthrough(){
+  const steps=[
+    {label:'Step 1: 4 つの断片に切り分ける',formula:'\\begin{aligned}&\\text{P, Q, M, N は辺 DA, BC, AB, CD の中点、}\\ \\mathrm{NH}\\perp\\mathrm{PQ},\\ \\mathrm{MK}\\perp\\mathrm{PQ}\\\\[3pt]&\\text{断片は }\\mathrm{PDNH},\\ \\mathrm{NCQH},\\ \\mathrm{APKM},\\ \\mathrm{MBQK}\\end{aligned}'},
+    {label:'Step 2: 断片 $\\mathrm{NCQH}$ を $\\mathrm{Q}$ のまわりに半回転する',formula:'\\mathrm{QC}=\\mathrm{QB}\\ \\text{ だから、C は B に重なり、辺 QC は辺 QB にぴったり重なる}'},
+    {label:'Step 3: 断片 $\\mathrm{PDNH}$ を $\\mathrm{P}$ のまわりに半回転する',formula:'\\mathrm{PD}=\\mathrm{PA}\\ \\text{ だから、D は A に重なり、辺 PD は辺 PA にぴったり重なる}'},
+    {label:'Step 4: 断片 $\\mathrm{APKM}$ を $\\mathrm{PDNH}$ ごと $\\mathrm{M}$ のまわりに半回転する',formula:'\\mathrm{MA}=\\mathrm{MB}\\ \\text{ だから、A（と、そこに重なった D）は B に重なる}'},
+    {label:'Step 5: 4 つの角が $\\mathrm{B}$ に集まる',formula:'\\begin{aligned}&\\angle\\mathrm{A}+\\angle\\mathrm{B}+\\angle\\mathrm{C}+\\angle\\mathrm{D}=360^\\circ\\ \\text{ だから、B のまわりにすきまも重なりもない}\\\\[3pt]&\\text{さらに }\\mathrm{NC}=\\mathrm{ND}\\text{ だから、辺 NC と辺 ND もぴったり重なり、2 つの N が一致する}\\end{aligned}'},
+    {label:'Step 6: 切る線が一直線につながる',formula:'\\begin{aligned}&\\text{Q, M, P のまわりの半回転では、その点を通る直線は同じ直線のまま}\\\\[3pt]&\\text{だから、Q, M, P で切る線どうしが一直線に並ぶ}\\\\[3pt]&\\text{N では、2 本の NH がどちらも PQ に垂直なので一直線}\\end{aligned}'},
+    {label:'Step 7: 4 つの角がすべて直角になる',formula:'\\begin{aligned}&\\text{新しい図形の角は }\\angle\\mathrm{MKQ},\\ \\angle\\mathrm{NHQ},\\ \\angle\\mathrm{NHP},\\ \\angle\\mathrm{MKP}\\text{ で、どれも }90^\\circ\\\\[3pt]&\\text{4 つの角がすべて直角の四角形だから、長方形になる}\\end{aligned}'}
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+'</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html; cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function setupControls(){
+  const sl=document.getElementById('u-slider');
+  sl.addEventListener('input',()=>{ const v=parseFloat(sl.value); stopAnim(); u=v<0.0005?0:v>0.9995?1:v; draw(); });
+  document.getElementById('anim-main').addEventListener('click',()=>{
+    const target=animId?1-uTo:(u>=0.9995?0:1); animateTo(target);
+  });
+  document.getElementById('anim-shape').addEventListener('click',()=>{ preset=(preset+1)%PRESETS.length; morphTo(preset); });
+  ['tab1','tab2','tab3'].forEach((id,i)=>document.getElementById(id).addEventListener('click',()=>{ mode=i+1; applyMode(); }));
+}
+
+function setupDrag(){
+  const svg=document.getElementById('fig'), wrap=document.getElementById('svg-wrap');
+  let dragIdx=-1, lastTouch=0;
+  function toSvg(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  function moveTo(p){
+    if(valid(V.map((q,i)=>i===dragIdx?p:q))){ V[dragIdx]=p; return; }
+    const o=V[dragIdx]; let lo=0,hi=1;
+    for(let k=0;k<14;k++){ const m=(lo+hi)/2, q=[o[0]+(p[0]-o[0])*m,o[1]+(p[1]-o[1])*m];
+      if(valid(V.map((z,i)=>i===dragIdx?q:z))) lo=m; else hi=m; }
+    V[dragIdx]=[o[0]+(p[0]-o[0])*lo,o[1]+(p[1]-o[1])*lo];
+  }
+  function startDrag(cx,cy){
+    const p=toSvg(cx,cy); let best=-1,bd=38;
+    V.forEach((q,i)=>{ const d=dist(p,q); if(d<bd){bd=d;best=i;} });
+    if(best<0) return false;
+    stopMorph(); dragIdx=best; moveTo(p); draw(); return true;
+  }
+  function moveDrag(cx,cy){ if(dragIdx>=0){ moveTo(toSvg(cx,cy)); draw(); } }
+  function endDrag(){ dragIdx=-1; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragIdx>=0){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  // only a touch that starts on a vertex ring drags; elsewhere the finger scrolls the screen
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); if(e.touches.length!==1){ endDrag(); return; }
+    const t=e.touches[0]; if(startDrag(t.clientX,t.clientY)&&e.cancelable) e.preventDefault(); },{passive:false});
+  wrap.addEventListener('touchmove',e=>{ if(dragIdx>=0){ if(e.cancelable) e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',()=>{ lastTouch=Date.now(); endDrag(); });
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); endDrag(); });
+}
+
+function init(){
+  document.getElementById('f-180').innerHTML=T('180^\\circ');
+  document.getElementById('h-ABCD').innerHTML=T('\\mathrm{A},\\ \\mathrm{B},\\ \\mathrm{C},\\ \\mathrm{D}');
+  tex('\\begin{gathered}\\text{M が辺 AB の中点}\\ (\\mathrm{MA}=\\mathrm{MB})\\ \\text{ のとき、M のまわりに }180^\\circ\\text{ 回すと A は B に重なる}\\\\[4pt]'+
+      '\\text{四角形の内角の和}\\quad \\angle\\mathrm{A}+\\angle\\mathrm{B}+\\angle\\mathrm{C}+\\angle\\mathrm{D}=360^\\circ\\end{gathered}', document.getElementById('f-rule'), true);
+  tex('\\begin{gathered}\\text{へこみのない四角形 ABCD で、辺 DA, BC の中点 P, Q を結び、辺 AB, CD の中点 M, N から}\\\\'+
+      '\\text{PQ に垂線 MK, NH を下ろす。これらを分割線として、断片どうしを頂点でつないだまま}\\\\'+
+      '\\text{並べかえると、必ず長方形になる。その理由を説明せよ。}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('\\begin{gathered}\\text{断片 NCQH を Q、断片 PDNH を P のまわりに }180^\\circ\\text{ 回し、}\\\\'+
+      '\\text{さらに断片 APKM を（PDNH ごと）M のまわりに }180^\\circ\\text{ 回す。}\\\\[6pt]'+
+      '\\mathrm{QC}=\\mathrm{QB},\\ \\mathrm{PD}=\\mathrm{PA},\\ \\mathrm{MA}=\\mathrm{MB}\\ \\text{ だから、}\\\\'+
+      '\\text{辺の半分どうしが重なり、C, D, A は B に集まる。}\\\\[6pt]'+
+      '\\angle\\mathrm{A}+\\angle\\mathrm{B}+\\angle\\mathrm{C}+\\angle\\mathrm{D}=360^\\circ\\ \\text{ だから、}\\\\'+
+      '\\text{B のまわりにすきまも重なりもなく、}\\mathrm{NC}=\\mathrm{ND}\\text{ より 2 つの N も重なる。}\\\\[6pt]'+
+      '\\text{回す中心 Q, M, P を通る切る線は同じ直線のままなので、}\\\\'+
+      '\\text{切る線は Q, M, P で一直線につながる。}\\\\[6pt]'+
+      '180^\\circ\\text{ 回すと直線は平行な直線に移るので、2 本の NH は}\\\\'+
+      '\\text{どちらも PQ に垂直なまま。だから N でも一直線につながる。}\\\\[6pt]'+
+      '\\text{新しい図形の 4 つの角は、垂線がつくる角}\\\\'+
+      '\\angle\\mathrm{MKQ},\\ \\angle\\mathrm{NHQ},\\ \\angle\\mathrm{NHP},\\ \\angle\\mathrm{MKP}\\ \\text{ で、すべて }90^\\circ\\text{。}\\\\[6pt]'+
+      '\\text{よって、4 つの角がすべて直角の四角形、すなわち長方形になる。}\\end{gathered}', document.getElementById('result-box'), true);
+  document.getElementById('note-box').innerHTML='並べかえても断片の面積は変わらないので、できた長方形の面積はもとの四角形と同じです。長方形の横は '+NW(T('\\mathrm{PQ}')+'、')+'縦は '+T('\\mathrm{NH}+\\mathrm{MK}')+' になります。頂点は、四角形がへこまず、2 本の垂線の足 '+T('\\mathrm{H}')+', '+T('\\mathrm{K}')+' が線分 '+T('\\mathrm{PQ}')+' 上にあり、並べかえる途中の断片も図に収まる範囲で動きます。長さは図の '+T('40')+' px を '+T('1')+' とした値です。';
+  initWalkthrough(); setupControls(); setupDrag();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

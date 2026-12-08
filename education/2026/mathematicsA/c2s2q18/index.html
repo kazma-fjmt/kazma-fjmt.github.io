@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>平行線を使って作図する内分点</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .formula-box > .prob-text { text-align: left; }
+  .formula-box > .prob-text .katex { font-size: 1.05rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container.static { touch-action: auto; }
+  .grab-pad { position: absolute; border-radius: 50%; touch-action: none; transform: translate(-50%,-50%); }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>平行線を使って作図する内分点</h1>
+  <p class="subtitle">定規とコンパスだけで平行線を引き、線分を決まった比に内分する点を作図しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p id="p-def"></p>
+  <p id="p-par"></p>
+  <div class="svg-container static">
+    <svg id="def-fig" viewBox="0 0 600 210" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <p id="p-par2"></p>
+  <p id="p-div"></p>
+  <div class="formula-box" id="f-rule"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs" id="ptabs">
+    <button class="tab" data-i="0"></button>
+    <button class="tab active" data-i="1"></button>
+    <button class="tab" data-i="2"></button>
+  </div>
+  <p id="mode-desc"></p>
+  <div class="slider-row">
+    <label>作図の手順</label>
+    <input type="range" id="u-slider" min="0" max="6" step="0.01" value="0">
+    <span class="slider-val" id="u-value">0 / 6</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="play">順に作図する</button>
+    <button class="btn" id="reset" disabled>最初にもどす</button>
+  </div>
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 440" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="grab-pad" id="grab-pad" aria-hidden="true"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function R(s){ return '\\mathrm{'+s+'}'; }
+// $...$ -> 数式, {{AB}} -> 立体の点名
+function md(s){ return s.replace(/\{\{([^}]+)\}\}/g,(m,p)=>T(R(p))).replace(/\$([^$]+)\$/g,(m,l)=>T(l)); }
+function $(id){ return document.getElementById(id); }
+
+const W=600,H=440,Y0=250,A=[60,Y0],B=[540,Y0],DEG=Math.PI/180,GRAB=42;
+const CASES=[{tag:'例',m:2,n:1},{tag:'(1)',m:1,n:3},{tag:'(2)',m:2,n:3}];
+const RAY='#9a9a9a', ARC='#a8a8a8', DOT='#777', HALO='paint-order="stroke" stroke="#fff" stroke-width="3.5"';
+let mode=1, G=null, uVal=0, animId=null, th=40*DEG, Lr=240, dragAt=null, lastLc='', lastLg='';
+
+function f2(v){ return v.toFixed(2); }
+function lerp(p,q,t){ return [p[0]+(q[0]-p[0])*t, p[1]+(q[1]-p[1])*t]; }
+function dist(p,q){ return Math.hypot(q[0]-p[0],q[1]-p[1]); }
+function ang(p,q){ return Math.atan2(q[1]-p[1],q[0]-p[0]); }
+function Lmax(t){ return Math.min(194/Math.sin(t),470/Math.cos(t)); }
+function makeG(){
+  const c=CASES[mode], N=c.m+c.n;
+  return {m:c.m,n:c.n,N:N,tag:c.tag,dur:[900,300+450*N,900,1600,1100,900],
+    names:['半直線 {{AX}} を引く','コンパスで同じ長さを '+N+' 回とる','直線 {{RB}} を引く','円弧をかいて点 {{S}} をとる','{{Q}} を通り {{RB}} に平行な直線を引く','交点を {{P}} とする']};
+}
+function geo(){
+  const c=Math.cos(th), s=Math.sin(th), d=Lr/G.N;
+  const pt=i=>[A[0]+i*d*c, A[1]-i*d*s];
+  const Q=pt(G.m), Rr=pt(G.N), S=[Q[0]+B[0]-Rr[0], Q[1]+B[1]-Rr[1]];
+  const P=[A[0]+(B[0]-A[0])*G.m/G.N, Y0];
+  const Lx=Math.min(Lr+70,(Y0-26)/s,(580-A[0])/c);
+  return {c,s,d,pt,Q,R:Rr,S,P,X:[A[0]+Lx*c,A[1]-Lx*s]};
+}
+function pv(i){ return Math.max(0,Math.min(1,uVal-i)); }
+function ln(p,q,col,w,extra){ return '<line x1="'+f2(p[0])+'" y1="'+f2(p[1])+'" x2="'+f2(q[0])+'" y2="'+f2(q[1])+'" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round"'+(extra||'')+'/>'; }
+function dot(p,r,col){ return '<circle cx="'+f2(p[0])+'" cy="'+f2(p[1])+'" r="'+r+'" fill="'+col+'" stroke="#fff" stroke-width="1.5"/>'; }
+function arcD(c,r,a0,a1){
+  let d=''; const n=Math.max(2,Math.ceil(Math.abs(a1-a0)*r/4));
+  for(let i=0;i<=n;i++){ const a=a0+(a1-a0)*i/n; d+=(i?'L':'M')+f2(c[0]+r*Math.cos(a))+' '+f2(c[1]+r*Math.sin(a))+' '; }
+  return d;
+}
+// コンパスで円弧をかく途中: 中心から先端へ脚（破線）を出し、先端に鉛筆の点を描く
+function compass(c,r,mid,half,fr){
+  const a0=mid-half, a1=a0+2*half*fr;
+  let s='<path d="'+arcD(c,r,a0,a1)+'" fill="none" stroke="'+ARC+'" stroke-width="1.8"/>';
+  if(fr<1){ const tip=[c[0]+r*Math.cos(a1),c[1]+r*Math.sin(a1)];
+    s+=ln(c,tip,'#c9c9c9',1.5,' stroke-dasharray="4 4"')+dot(c,3,'#bbb')+'<circle cx="'+f2(tip[0])+'" cy="'+f2(tip[1])+'" r="4" fill="#555"/>'; }
+  return s;
+}
+// 点 S を通る直線 QS・2 本の円弧の向きのうち、いちばん広いすき間の真ん中の向き
+function freeDir(a,b){
+  const H2=Math.PI/2, all=[a,a+Math.PI,a+H2,a-H2,b+H2,b-H2].map(v=>((v%(4*H2))+4*H2)%(4*H2)).sort((x,y)=>x-y);
+  let best=0,gap=-1;
+  for(let i=0;i<all.length;i++){ const d=(i+1<all.length?all[i+1]:all[0]+4*H2)-all[i]; if(d>gap){gap=d;best=all[i]+d/2;} }
+  return best;
+}
+function label(p,txt,col,dx,dy){ return '<text x="'+f2(p[0]+dx)+'" y="'+f2(p[1]+dy+6)+'" text-anchor="middle" font-size="17" font-weight="700" fill="'+col+'" '+HALO+'>'+txt+'</text>'; }
+
+function draw(){
+  const g=geo(), N=G.N, used=new Set();
+  const pR=pv(0), pM=pv(1), pB=pv(2), pA=pv(3), pP=pv(4), pK=pv(5);
+  const nx=-g.s, ny=-g.c;   // 半直線の左上側の法線
+  let s=ln(A,B,'#333',3), lab='';
+  used.add('AB');
+  if(pR>0){ s+=ln(A,lerp(A,g.X,pR),RAY,2); used.add('ray'); }
+  if(pM>=1){ s+=ln(A,g.Q,'var(--c-orange)',5)+ln(g.Q,g.R,'var(--c-green)',5); used.add('AQ'); used.add('QR'); }
+  if(pK>0){ s+=ln(A,g.P,'var(--c-orange)',5)+ln(g.P,B,'var(--c-green)',5); }
+  if(pM>0){ used.add('arc');
+    for(let h=0;h<N;h++){ const hp=pM*N-h; if(hp<=0) break; s+=compass(g.pt(h),g.d,-th,13/g.d,Math.min(1,hp)); }
+  }
+  if(pB>0){ s+=ln(g.R,lerp(g.R,B,pB),'var(--c-blue)',2.5); used.add('RB'); }
+  if(pA>0){ const rq=dist(g.Q,g.S), rb=dist(B,g.S);
+    s+=compass(g.Q,rq,ang(g.Q,g.S),20/rq,Math.min(1,pA*2));
+    if(pA>0.5) s+=compass(B,rb,ang(B,g.S),20/rb,Math.min(1,pA*2-1));
+  }
+  if(pP>0){ const qs=dist(g.Q,g.S); s+=ln(g.Q,lerp(g.Q,g.S,(1+16/qs)*pP),'var(--c-blue)',2.5); used.add('QS'); }
+  if(pM>0){
+    const f=Math.min(N,Math.floor(pM*N+0.5));
+    for(let j=1;j<=f;j++){
+      const p=g.pt(j), isQ=j===G.m, isR=j===N;
+      s+=dot(p,isQ||isR?5.5:3.5,isQ?'var(--c-orange)':isR?'var(--c-green)':DOT);
+      if(!isQ&&!isR) used.add('pt');
+      if(isQ) lab+=label(p,'Q','var(--c-orange)',20*nx-10*g.c,20*ny+10*g.s);
+      if(isR) lab+=label(p,'R','var(--c-green)',20*nx-10*g.c,20*ny+10*g.s);
+    }
+  }
+  if(pA>=1){ s+=dot(g.S,4.5,'#555'); used.add('S');
+    const a=freeDir(ang(g.Q,g.S),ang(B,g.S)); lab+=label(g.S,'S','#555',22*Math.cos(a),22*Math.sin(a)); }
+  s+=dot(A,4.5,'#333')+dot(B,4.5,'#333');
+  if(pK>0){ const r=(7*Math.min(1,pK*2.5)).toFixed(2);
+    s+='<circle cx="'+f2(g.P[0])+'" cy="'+Y0+'" r="'+r+'" fill="var(--c-purple)" stroke="#fff" stroke-width="2"/>';
+    if(pK>=1) s+='<circle cx="'+f2(g.P[0])+'" cy="'+Y0+'" r="8" fill="none" stroke="var(--c-purple)" stroke-width="2"><animate attributeName="r" values="8;15;8" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0;0.9" dur="1.4s" repeatCount="indefinite"/></circle>';
+    used.add('P');
+    if(pK>=0.4) lab+=label(g.P,'P','var(--c-purple)',-15,22);
+  }
+  lab+=label(A,'A','#333',-14,20)+label(B,'B','#333',14,20);
+  if(pR>=1) lab+=label(g.X,'X','#777',16*nx+4*g.c,16*ny-4*g.s);
+  if(dragAt){ s+='<circle cx="'+f2(g.R[0])+'" cy="'+f2(g.R[1])+'" r="13" fill="none" stroke="var(--c-green)" stroke-width="2" stroke-dasharray="4 3"/>'; used.add('drag'); }
+  $('graph').innerHTML=s+lab;
+  // R のまわりの円（掴む半径 GRAB）だけはスクロールせずにすぐ掴めるようにする
+  const pd=$('grab-pad'); pd.style.display=(pM>0&&Math.floor(pM*N+0.5)>=N)||dragAt?'':'none';
+  pd.style.left=(g.R[0]/W*100)+'%'; pd.style.top=(g.R[1]/H*100)+'%';
+  updateLegend(used,pK>0); updateLive(); syncUI();
+}
+
+function updateLegend(used,done){
+  const key=[...used].join(',')+'|'+done+'|'+mode;
+  if(key===lastLg) return; lastLg=key;
+  // 見本の後ろの文と式を 1 つの span にまとめ、inline-flex の gap が文と式の間に入らないようにする
+  const lg=(sw,h)=>'<span>'+sw+'<span>'+h+'</span></span>';
+  const it=[lg('<i style="background:#333;height:3px"></i>',md('線分 {{AB}}'))];
+  if(used.has('ray')) it.push(lg('<i style="background:'+RAY+';height:2px"></i>',md('半直線 {{AX}}')));
+  if(used.has('arc')) it.push(lg('<i style="background:'+ARC+';height:2px"></i>','コンパスでかいた円弧'));
+  if(used.has('pt')) it.push(lg('<b style="background:'+DOT+';width:9px;height:9px"></b>','コンパスでとった点'));
+  if(used.has('AQ')) it.push(lg('<i style="background:var(--c-orange);height:5px"></i>',md('{{AQ}}（同じ長さ '+G.m+' 個分）'+(done?'と、{{AQ}} に対応する {{AP}}':''))));
+  if(used.has('QR')) it.push(lg('<i style="background:var(--c-green);height:5px"></i>',md('{{QR}}（同じ長さ '+G.n+' 個分）'+(done?'と、{{QR}} に対応する {{PB}}':''))));
+  if(used.has('RB')) it.push(lg('<i style="background:var(--c-blue);height:2.5px"></i>',md(used.has('QS')?'平行な 2 直線 {{RB}}, {{QS}}':'直線 {{RB}}')));
+  if(used.has('S')) it.push(lg('<b style="background:#555"></b>',md('点 {{S}}（平行線を引くための点）')));
+  if(used.has('drag')) it.push(lg('<b style="background:none;border:2px dashed var(--c-green)"></b>',md('ドラッグしている位置（ここが {{R}} になる）')));
+  if(used.has('P')) it.push(lg('<b style="background:var(--c-purple)"></b>',md('点 {{P}}')));
+  $('legend').innerHTML=it.join('');
+}
+
+function curStage(){ return uVal<=0?-1:Math.min(5,Math.ceil(uVal-1e-9)-1); }
+function updateLive(){
+  const cur=curStage(), m=G.m, n=G.n, N=G.N;
+  const pM=pv(1), pA=pv(3), pK=pv(5), f=Math.min(N,Math.floor(pM*N+0.5));
+  const key=[mode,cur,f,pA>=1,pK>0].join('|');
+  if(key===lastLc) return; lastLc=key;
+  const L=[];
+  L.push(cur<0?'<b>まだ作図していません。「順に作図する」をタップしてください。</b>':'<b>手順 '+(cur+1)+' / 6：'+md(G.names[cur])+'</b>');
+  L.push(md('線分 {{AB}} を $'+m+':'+n+'$ に内分する点 {{P}} を作図します。'));
+  if(cur>=0) L.push(md('{{A}} から、直線 {{AB}} と重ならない向きに半直線 {{AX}} を引きます。'));
+  if(cur>=1){
+    L.push(md('コンパスの開きを変えずに、{{A}} から {{AX}} 上に同じ長さを $'+m+'+'+n+'='+N+'$ 回とります'+(f<N?'（いま '+f+' 回）。':'。')));
+    if(f>=m) L.push(md(m+' 番目の点を {{Q}}'+(f>=N?'、'+N+' 番目の点を {{R}} とします。':' とします。')));
+    if(pM>=1) L.push(T(R('AQ')+':'+R('QR')+'='+m+':'+n));
+  }
+  if(cur>=2) L.push(md('{{R}} と {{B}} を結びます。'));
+  if(cur>=3){
+    L.push(md('{{Q}} を中心に半径 {{RB}} の円弧を、{{B}} を中心に半径 {{RQ}} の円弧をかき、交点を {{S}} とします。'));
+    if(pA>=1) L.push(T(R('QS')+'='+R('RB')+',\\quad '+R('BS')+'='+R('RQ'))+'<br>'+md('2 組の対辺がそれぞれ等しいので、四角形 {{QRBS}} は平行四辺形です。'));
+  }
+  if(cur>=4) L.push(md('直線 {{QS}} を引きます。これが {{Q}} を通り {{RB}} に平行な直線です。'));
+  if(cur>=5&&pK>0){
+    L.push(md('直線 {{QS}} と線分 {{AB}} の交点が {{P}} です。{{QP}} と {{RB}} が平行なので'));
+    L.push(T(R('AP')+':'+R('PB')+'='+R('AQ')+':'+R('QR')));
+    L.push(T(R('AQ')+':'+R('QR')+'='+m+':'+n+'\\ \\text{だから}\\ '+R('AP')+':'+R('PB')+'='+m+':'+n));
+  }
+  $('live-calc').innerHTML=L.map(x=>'<div>'+x+'</div>').join('');
+}
+
+function syncUI(){
+  $('u-slider').value=String(Math.round(uVal*100)/100);
+  $('u-value').textContent=(uVal<=0?0:Math.min(6,Math.ceil(uVal-1e-9)))+' / 6';
+  $('reset').disabled=uVal<=0;
+}
+function setU(v){ uVal=Math.max(0,Math.min(6,v)); }
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function timeOf(u){ let t=0; for(let i=0;i<6;i++){ if(u>=i+1) t+=G.dur[i]; else { t+=Math.max(0,u-i)*G.dur[i]; break; } } return t; }
+function uOf(t){ for(let i=0;i<6;i++){ if(t>=G.dur[i]) t-=G.dur[i]; else return i+t/G.dur[i]; } return 6; }
+function play(){
+  stopAnim();
+  if(uVal>=6-1e-9) setU(0);
+  const t0=timeOf(uVal), start=performance.now();
+  function frame(){
+    setU(uOf(t0+performance.now()-start)); draw();
+    animId=uVal<6?requestAnimationFrame(frame):null;
+  }
+  draw();
+  animId=requestAnimationFrame(frame);
+}
+
+function applyMode(){
+  stopAnim(); G=makeG(); lastLg=''; lastLc='';
+  const c=CASES[mode];
+  document.querySelectorAll('#ptabs .tab').forEach(b=>b.classList.toggle('active',+b.dataset.i===mode));
+  $('mode-desc').innerHTML=md(c.tag+'：線分 {{AB}} を $'+c.m+':'+c.n+'$ に内分する点 {{P}} を作図します。半直線 {{AX}} 上に同じ長さを $'+c.m+'+'+c.n+'='+G.N+'$ 回とり、'+c.m+' 番目の点を {{Q}}、'+G.N+' 番目の点を {{R}} とします。「順に作図する」をタップするか、作図の手順のスライダーを動かしてください（タブを切りかえても手順の進み具合はそのままです）。');
+  draw();
+}
+
+function setupControls(){
+  document.querySelectorAll('#ptabs .tab').forEach(b=>b.addEventListener('click',()=>{ mode=+b.dataset.i; applyMode(); }));
+  $('u-slider').addEventListener('input',()=>{ stopAnim(); setU(parseFloat($('u-slider').value)); draw(); });
+  $('play').addEventListener('click',play);
+  $('reset').addEventListener('click',()=>{ stopAnim(); setU(0); draw(); });
+}
+
+function setupDrag(){
+  const svg=$('graph'), wrap=$('svg-wrap');
+  let dragging=false;
+  function toSvg(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  function setR(p){
+    const dx=Math.max(1,p[0]-A[0]), dy=Math.max(1,Y0-p[1]);
+    th=Math.max(22*DEG,Math.min(68*DEG,Math.atan2(dy,dx)));
+    Lr=Math.max(150,Math.min(Lmax(th),Math.hypot(dx,dy)));
+    dragAt=true; draw();
+  }
+  function startDrag(cx,cy){
+    const p=toSvg(cx,cy);
+    if(p[0]>A[0]+8&&p[0]<W&&p[1]>0&&p[1]<Y0-8){ dragging=true; setR(p); }
+  }
+  function moveDrag(cx,cy){ if(dragging) setR(toSvg(cx,cy)); }
+  function endDrag(){ if(dragging){ dragging=false; dragAt=null; draw(); } }
+  const pad=$('grab-pad'); pad.style.width=(2*GRAB/W*100)+'%'; pad.style.height=(2*GRAB/H*100)+'%';
+  let tp=null, lastTouch=0;
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  // R のまわりはすぐ掴む。ほかの所は最初の 6px が横ならドラッグ、縦なら画面のスクロール、動かさずに離せばその位置へ R を移す
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); tp=null; if(e.touches.length!==1){ endDrag(); return; } const t=e.touches[0];
+    if(e.target===pad){ startDrag(t.clientX,t.clientY); if(dragging&&e.cancelable) e.preventDefault(); } else tp={x:t.clientX,y:t.clientY,dir:''}; },{passive:false});
+  wrap.addEventListener('touchmove',e=>{ const t=e.touches[0];
+    if(tp&&!tp.dir){ const dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+function drawDef(){
+  const a=[110,170], b=[330,170], p=[180,50], q=[p[0]+b[0]-a[0],p[1]];
+  const rab=dist(a,b), rap=dist(a,p);
+  let s=ln([40,170],[560,170],'#333',2.5)+ln(a,p,'#bbb',1.5)+ln(b,q,'#bbb',1.5);
+  s+='<path d="'+arcD(p,rab,-0.13,0.13)+'" fill="none" stroke="'+ARC+'" stroke-width="1.8"/>';
+  s+='<path d="'+arcD(b,rap,ang(b,q)-0.17,ang(b,q)+0.17)+'" fill="none" stroke="'+ARC+'" stroke-width="1.8"/>';
+  s+=ln([60,50],[560,50],'var(--c-red)',2.5);
+  s+=dot(a,5,'var(--c-blue)')+dot(b,5,'var(--c-blue)')+dot(p,5,'#333')+dot(q,5,'#333');
+  s+=label(a,'A','#333',-2,22)+label(b,'B','#333',-2,22)+label(p,'P','#333',-14,-18)+label(q,'Q','#333',18,-18);
+  s+='<foreignObject x="18" y="152" width="26" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:16px;display:inline-block;text-shadow:0 0 3px #fff,0 0 3px #fff">'+T('l')+'</div></foreignObject>';
+  $('def-fig').innerHTML=s;
+}
+
+function initWalkthrough(){
+  const steps=[
+    {label:'Step 1: 方針。半直線の上で比 $m:n$ をつくり、平行線で線分 {{AB}} に写す',
+     formula:R('QP')+'\\parallel '+R('RB')+'\\ \\text{ならば}\\quad '+R('AP')+':'+R('PB')+'='+R('AQ')+':'+R('QR')},
+    {label:'Step 2: (1) $1:3$ なので、半直線 {{AX}} 上にコンパスで同じ長さを $1+3=4$ 回とる',
+     formula:'\\text{1 番目の点を Q, 4 番目の点を R とすると}\\quad '+R('AQ')+':'+R('QR')+'=1:3'},
+    {label:'Step 3: (1) 直線 {{RB}} を引き、{{Q}} を中心に半径 {{RB}}、{{B}} を中心に半径 {{RQ}} の円をかいて交点を {{S}} とする',
+     formula:R('QS')+'='+R('RB')+',\\ '+R('BS')+'='+R('RQ')+'\\ \\text{より平行四辺形 QRBS}\\qquad \\therefore\\ '+R('QS')+'\\parallel '+R('RB')},
+    {label:'Step 4: (1) 直線 {{QS}} と線分 {{AB}} の交点を {{P}} とすると、これが求める点',
+     formula:R('QP')+'\\parallel '+R('RB')+'\\ \\text{より}\\quad '+R('AP')+':'+R('PB')+'='+R('AQ')+':'+R('QR')+'=1:3'},
+    {label:'Step 5: (2) $2:3$ なので、同じ長さを $2+3=5$ 回とり、2 番目の点を {{Q}}、5 番目の点を {{R}} とする',
+     formula:R('AQ')+':'+R('QR')+'=2:3'},
+    {label:'Step 6: (2) あとは (1) と同じ。{{Q}} を通り {{RB}} に平行な直線を引き、{{AB}} との交点を {{P}} とする',
+     formula:R('QP')+'\\parallel '+R('RB')+'\\ \\text{より}\\quad '+R('AP')+':'+R('PB')+'='+R('AQ')+':'+R('QR')+'=2:3'},
+    {label:'Step 7: 「動かして確かめよう」の (1)・(2) のタブで、作図の手順を最後まで進めた図がこれにあたる',
+     formula:'(1)\\ '+R('AP')+'=\\dfrac{1}{4}'+R('AB')+',\\qquad (2)\\ '+R('AP')+'=\\dfrac{2}{5}'+R('AB')}
+  ];
+  let c=0;
+  const box=$('walkthrough'), cnt=$('counter'), pvB=$('prev'), nxB=$('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+'</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pvB.disabled=c===0; nxB.disabled=c===steps.length-1;
+  }
+  pvB.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nxB.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function init(){
+  $('p-def').innerHTML=md('定規とコンパスだけを使って図形をかくことを<b>作図</b>といいます。定規は「与えられた 2 点を通る直線を引く」ことに、コンパスは「与えられた点を中心として、与えられた半径の円をかく」ことにだけ使います（目もりは使いません）。');
+  $('p-par').innerHTML=md('直線 $l$ 上にない点 {{P}} を通り $l$ に平行な直線は、次の手順で作図できます。<br>手順 1：直線 $l$ 上に 2 点 {{A}}, {{B}} をとる。<br>手順 2：{{P}} を中心とする半径 {{AB}} の円と、{{B}} を中心とする半径 {{AP}} の円をかき、交点を {{Q}} とする。<br>手順 3：直線 {{PQ}} を引く。');
+  $('p-par2').innerHTML=md('四角形 {{ABQP}} は $'+R('PQ')+'='+R('AB')+'$, $'+R('AP')+'='+R('BQ')+'$ より 2 組の対辺がそれぞれ等しいので平行四辺形です。よって、直線 {{PQ}} は $l$ に平行です。');
+  $('p-div').innerHTML=md('この平行線の作図を使うと、線分 {{AB}} を $m:n$ に内分する点 {{P}} を作図できます。{{A}} から半直線 {{AX}} を引き、コンパスで同じ長さを $m+n$ 回とって、$m$ 番目の点を {{Q}}、$m+n$ 番目の点を {{R}} とします。すると $'+R('AQ')+':'+R('QR')+'=m:n$ です。{{Q}} を通り {{RB}} に平行な直線と {{AB}} の交点を {{P}} とすると、三角形 {{ARB}} で {{QP}} と {{RB}} が平行なので、次が成り立ちます。');
+  tex(R('QP')+'\\parallel '+R('RB')+'\\ \\text{ならば}\\quad '+R('AP')+':'+R('PB')+'='+R('AQ')+':'+R('QR')+'=m:n',$('f-rule'),true);
+  $('f-problem').innerHTML='<div class="prob-text">'+md('線分 {{AB}} を引き、次の点を作図せよ。<br>(1) 線分 {{AB}} を $1:3$ に内分する点<br>(2) 線分 {{AB}} を $2:3$ に内分する点')+'</div>';
+  $('result-box').innerHTML='<div class="prob-text">'+md('(1) 半直線 {{AX}} 上にコンパスで同じ長さを 4 回とり、1 番目の点を {{Q}}、4 番目の点を {{R}} とします。{{Q}} を通り直線 {{RB}} に平行な直線と線分 {{AB}} の交点 {{P}} が求める点です。<br>(2) 同じ長さを 5 回とり、2 番目の点を {{Q}}、5 番目の点を {{R}} とします。{{Q}} を通り直線 {{RB}} に平行な直線と線分 {{AB}} の交点 {{P}} が求める点です。')+'</div>'+
+    T('(1)\\ '+R('AP')+':'+R('PB')+'='+R('AQ')+':'+R('QR')+'=1:3,\\qquad (2)\\ '+R('AP')+':'+R('PB')+'='+R('AQ')+':'+R('QR')+'=2:3');
+  $('drag-hint').innerHTML=md('図の {{AB}} より上をタップ＆ドラッグすると、指の位置が {{R}} になるように、半直線 {{AX}} の向きとコンパスの開きが変わります。{{R}} のまわりはすぐに動かせます。ほかの所では、指を左右に動かし始めるとドラッグになり、')+'<span style="white-space:nowrap">上下に動かすと、画面がスクロールします。</span>';
+  $('note-box').innerHTML=md('半直線 {{AX}} の向きやコンパスの開きを変えても（図をドラッグ）、点 {{P}} の位置は変わりません。$'+R('AP')+':'+R('PB')+'$ は $'+R('AQ')+':'+R('QR')+'$ だけで決まるからです。また、手順 4 の 2 つの円は 2 点で交わりますが、四角形 {{QRBS}} が平行四辺形になる方（直線 {{QB}} について {{R}} と反対側の交点）を {{S}} とします。');
+  document.querySelectorAll('#ptabs .tab').forEach(b=>{ const c=CASES[+b.dataset.i]; b.innerHTML=c.tag+' '+T(c.m+':'+c.n); });
+  drawDef(); initWalkthrough(); setupControls(); setupDrag();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

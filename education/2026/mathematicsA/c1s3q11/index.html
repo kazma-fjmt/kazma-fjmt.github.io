@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>値段で絞りこむ条件付き確率</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fdecea; color: var(--c-red); font-weight: 700; }
+  .compare-table .cond { background: #eef8f0; }
+  .compare-table .den { background: #dcf1e2; color: var(--c-green); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.blank { background: #fff; border: 2px solid #9aa3b2; }
+  .legend > span > b.ring { width: 14px; height: 14px; border-radius: 50%; background: none; border: 3px solid var(--c-orange); }
+  .legend > span > b.frame { width: 18px; height: 14px; background: #e3f4e8; border: 3px solid var(--c-green); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>値段で絞りこむ条件付き確率</h1>
+  <p class="subtitle">150 円以上だと分かっている商品だけを全体と見なし、その中で飲食物がしめる割合を数えて確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>ある高校の売店の商品 45 点を、種類と値段で分けると次の表のようになりました。</p>
+  <div class="table-wrap"><table class="compare-table">
+    <tr><th class="rowhead"></th><th class="rowhead">飲食物</th><th class="rowhead">文房具</th><th class="rowhead">計</th></tr>
+    <tr><th class="rowhead">150 円以上</th><td>13</td><td>3</td><td>16</td></tr>
+    <tr><th class="rowhead">150 円未満</th><td>15</td><td>14</td><td>29</td></tr>
+    <tr><th class="rowhead">計</th><td>28</td><td>17</td><td>45</td></tr>
+  </table></div>
+  <p>この 45 点から商品を任意に 1 点選ぶ試行で、飲食物である事象を <span style="white-space:nowrap"><span id="f-A1"></span>、</span>150 円以上である事象を <span id="f-B1"></span> とします。</p>
+  <p>事象 <span id="f-A2"></span> が起こったときに事象 <span id="f-B2"></span> の起こる確率を、<span id="f-A3"></span> が起こったときの <span id="f-B3"></span> の起こる<b>条件付き確率</b>といい、<span id="f-PAB"></span> で表します。<span id="f-A4"></span> を全事象と見なしたときの積事象 <span id="f-AB"></span> の確率と考えられるので、次の式で求められます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>たとえば、選んだ商品が飲食物だと分かっているとき、それが 150 円以上である確率は、飲食物 28 点のうち 150 円以上が 13 点なので</p>
+  <div class="formula-box" id="f-ex"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>絞りこみの度合い</label>
+    <input type="range" id="u-slider" min="0" max="1" step="0.05" value="0">
+    <span class="slider-val" id="u-value">0</span>
+  </div>
+  <div class="slider-row">
+    <label>調べた商品の数</label>
+    <input type="range" id="i-slider" min="0" max="16" step="1" value="0">
+    <span class="slider-val" id="i-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-go">絞りこんで調べる</button>
+    <button class="btn" id="reset" disabled>はじめにもどす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 420" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="cnt-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function md(s){ return s.replace(/([（「]*)\$([^$]+)\$([、。，,）」：・]*)/g,(m,a,l,b)=>'<span style="white-space:nowrap">'+a+T(l)+b+'</span>'); }
+
+const COLX=[122,360], ROWY=[44,188], CW=232, CH=140;
+const COUNT={'0,0':13,'0,1':3,'1,0':15,'1,1':14};
+const BX=122, BW=470, BY=350, BH=30;
+const RED='var(--c-red)', GRAY='#b9bec8', EDGE='#9aa3b2';
+
+const CASES={
+  1:{ tab:'P_B(A)', cells:['0,0','0,1'], den:16, condTex:'B', condWord:'150 円以上',
+      tgtTex:'A', tgtWord:'飲食物', denTex:'n(B)=16',
+      ans:'P_B(A)=\\dfrac{n(A\\cap B)}{n(B)}=\\dfrac{13}{16}', denCell:[1,3] },
+  2:{ tab:'P_A(B)', cells:['0,0','1,0'], den:28, condTex:'A', condWord:'飲食物',
+      tgtTex:'B', tgtWord:'150 円以上', denTex:'n(A)=28',
+      ans:'P_A(B)=\\dfrac{n(A\\cap B)}{n(A)}=\\dfrac{13}{28}', denCell:[3,1] },
+  3:{ tab:'P(A\\cap B)', cells:['0,0','0,1','1,0','1,1'], den:45, condTex:'U', condWord:'',
+      tgtTex:'A\\cap B', tgtWord:'150 円以上の飲食物', denTex:'n(U)=45',
+      ans:'P(A\\cap B)=\\dfrac{n(A\\cap B)}{n(U)}=\\dfrac{13}{45}', denCell:[3,3] }
+};
+let mode=1, C=CASES[1], uVal=0, iVal=0, animId=null;
+
+const ITEMS=[];
+for(let r=0;r<2;r++) for(let c=0;c<2;c++){
+  const n=COUNT[r+','+c];
+  for(let k=0;k<n;k++) ITEMS.push({ r, c, key:r+','+c, food:c===0, hit:r===0&&c===0,
+    x:COLX[c]+32+(k%5)*42, y:ROWY[r]+30+Math.floor(k/5)*40 });
+}
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+
+function init(){
+  const spans={'f-A1':'A','f-B1':'B','f-A2':'A','f-B2':'B','f-A3':'A','f-B3':'B',
+               'f-PAB':'P_A(B)','f-A4':'A','f-AB':'A\\cap B'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('P_A(B)=\\dfrac{n(A\\cap B)}{n(A)}', document.getElementById('f-rule'), true);
+  tex('P_A(B)=\\dfrac{n(A\\cap B)}{n(A)}=\\dfrac{13}{28}', document.getElementById('f-ex'), true);
+  tex('\\begin{gathered}\\text{上の売店の商品で、条件付き確率 } P_B(A) \\text{ を求める}\\\\'+
+      '\\text{（選んだ商品が 150 円以上だと分かっているとき、それが飲食物である確率）}\\end{gathered}',
+      document.getElementById('f-problem'), true);
+  tex('P_B(A)=\\dfrac{13}{16}', document.getElementById('result-box'), true);
+  for(let m=1;m<=3;m++) document.getElementById('tab'+m).innerHTML=T(CASES[m].tab);
+  document.getElementById('note-box').innerHTML=
+    'どのタブでも、図のマス目で赤く塗られるのは「150 円以上」の段の飲食物（丸）の 13 点です。すぐ上の表では、赤い数が分子、緑の数が分母です。変わるのは全事象と見なす範囲、つまり分母です。'+
+    md('$P_B(A)=\\dfrac{13}{16}$、$P_A(B)=\\dfrac{13}{28}$、$P(A\\cap B)=\\dfrac{13}{45}$')+
+    ' は分子が同じでも分母が違うので、どれも別の値になります。条件付き確率では「何が分かっているか」で分母が決まります。';
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 記号の意味を読む',
+      formula:'P_B(A)\\ \\text{は、}B\\text{（150 円以上）が起こったときの }A\\text{（飲食物）の起こる確率}' },
+    { label:'Step 2: 150 円以上の商品を全事象と見なして数える',
+      formula:'\\text{150 円以上の商品は } 13+3=16 \\text{ 点} \\qquad n(B)=16' },
+    { label:'Step 3: その中で飲食物であるものを数える',
+      formula:'\\text{150 円以上の飲食物は } 13 \\text{ 点} \\qquad n(A\\cap B)=13' },
+    { label:'Step 4: 条件付き確率の式で、2 つの事象の役割を入れかえる',
+      formula:'P_B(A)=\\dfrac{n(B\\cap A)}{n(B)}=\\dfrac{n(A\\cap B)}{n(B)}' },
+    { label:'Step 5: 数を代入する',
+      formula:'P_B(A)=\\dfrac{13}{16}' },
+    { label:'Step 6: 飲食物だと分かっている場合と比べる',
+      formula:'P_A(B)=\\dfrac{13}{28} \\text{ と分子は同じだが、分母が } 16 \\text{ と } 28 \\text{ で違う}' },
+    { label:'Step 7: 図の上での意味（図のマス目の「150 円以上」の段だけを見たときの、飲食物の割合）',
+      formula:'\\dfrac{13}{16}=\\dfrac{13}{13+3}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function fo(x,y,w,h,html,st){
+  return '<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;text-align:center;font-size:14px;line-height:1.35;color:#555;'+(st||'')+'"><div>'+html+'</div></div></foreignObject>';
+}
+function shape(it,fill,stroke,op){
+  const o=op<1?' opacity="'+op.toFixed(2)+'"':'';
+  if(it.food) return '<circle cx="'+it.x+'" cy="'+it.y+'" r="13" fill="'+fill+'" stroke="'+stroke+'" stroke-width="2"'+o+'/>';
+  return '<rect x="'+(it.x-12)+'" y="'+(it.y-12)+'" width="24" height="24" rx="5" fill="'+fill+'" stroke="'+stroke+'" stroke-width="2"'+o+'/>';
+}
+
+function tally(){
+  let j=0;
+  for(let k=0;k<iVal;k++) if(C.scan[k].hit) j++;
+  return { j, m:iVal-j };
+}
+
+function draw(){
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  const inCond=it=>C.cells.indexOf(it.key)>=0;
+  let s='';
+  for(let r=0;r<2;r++) for(let c=0;c<2;c++){
+    s+='<rect x="'+COLX[c]+'" y="'+ROWY[r]+'" width="'+CW+'" height="'+CH+'" rx="8" fill="#f7f9fc" stroke="#e3e3e3"/>';
+    if(uVal>0 && C.cells.indexOf(r+','+c)>=0)
+      s+='<rect x="'+COLX[c]+'" y="'+ROWY[r]+'" width="'+CW+'" height="'+CH+'" rx="8" fill="#e3f4e8" opacity="'+uVal.toFixed(2)+'"/>';
+  }
+  s+=fo(COLX[0],6,CW,34,md('飲食物（$A$）'));
+  s+=fo(COLX[1],6,CW,34,'文房具');
+  s+=fo(2,ROWY[0],114,CH,md('150 円以上<br/>（$B$）'));
+  s+=fo(2,ROWY[1],114,CH,'150 円未満');
+
+  if(uVal>0){
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+    C.cells.forEach(k=>{ const r=+k[0], c=+k[2];
+      x0=Math.min(x0,COLX[c]); x1=Math.max(x1,COLX[c]+CW); y0=Math.min(y0,ROWY[r]); y1=Math.max(y1,ROWY[r]+CH); });
+    s+='<rect x="'+(x0-3)+'" y="'+(y0-3)+'" width="'+(x1-x0+6)+'" height="'+(y1-y0+6)+'" rx="10" fill="none" stroke="var(--c-green)" stroke-width="4" opacity="'+uVal.toFixed(2)+'"/>';
+  }
+
+  let hitNo=0;
+  const num={};
+  for(let k=0;k<iVal;k++) if(C.scan[k].hit){ hitNo++; num[C.scan[k].x+','+C.scan[k].y]=hitNo; }
+  ITEMS.forEach(it=>{
+    const k=C.scan.indexOf(it), scanned=k>=0 && k<iVal;
+    const op=inCond(it)?1:1-0.8*uVal;
+    if(scanned && it.hit){
+      s+=shape(it,RED,RED,1);
+      s+='<text x="'+it.x+'" y="'+(it.y+4.5)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">'+num[it.x+','+it.y]+'</text>';
+    } else if(scanned) s+=shape(it,GRAY,GRAY,1);
+    else s+=shape(it,'#fff',EDGE,op);
+  });
+  if(iVal>0 && iVal<C.den){
+    const it=C.scan[iVal-1];
+    s+='<circle cx="'+it.x+'" cy="'+it.y+'" r="19" fill="none" stroke="var(--c-orange)" stroke-width="3"/>';
+    s+='<circle cx="'+it.x+'" cy="'+it.y+'" r="19" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.5">'+
+       '<animate attributeName="r" values="19;24;19" dur="1.2s" repeatCount="indefinite"/>'+
+       '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.2s" repeatCount="indefinite"/></circle>';
+  }
+
+  const t=tally(), w=BW/C.den;
+  for(let q=0;q<C.den;q++){
+    const f=q<t.j?RED:(q>=C.den-t.m?GRAY:'#fff');
+    s+='<rect x="'+(BX+q*w).toFixed(2)+'" y="'+BY+'" width="'+w.toFixed(2)+'" height="'+BH+'" fill="'+f+'" stroke="#d0d5de" stroke-width="1"/>';
+  }
+  s+='<rect x="'+BX+'" y="'+BY+'" width="'+BW+'" height="'+BH+'" fill="none" stroke="'+EDGE+'" stroke-width="1.5"/>';
+  s+=fo(2,BY-8,114,46,T(C.condTex)+' の '+C.den+' 点');
+  if(t.j>0) s+='<text x="'+Math.max(BX+48,BX+t.j*w/2).toFixed(1)+'" y="'+(BY+BH+20)+'" text-anchor="middle" font-size="12" font-weight="600" fill="var(--c-red)"'+HALO+'>あてはまる '+t.j+' 点</text>';
+  if(t.m>0) s+='<text x="'+Math.min(BX+BW-60,BX+BW-t.m*w/2).toFixed(1)+'" y="'+(BY+BH+20)+'" text-anchor="middle" font-size="12" font-weight="600" fill="#777"'+HALO+'>あてはまらない '+t.m+' 点</text>';
+  document.getElementById('graph').innerHTML=s;
+
+  drawLegend(t);
+  drawCalc(t);
+  syncButtons();
+}
+
+function drawLegend(t){
+  let blankFood=false, blankStat=false, blankOut=false, grayFood=false, grayStat=false, fadeFood=false, fadeStat=false;
+  ITEMS.forEach(it=>{
+    const k=C.scan.indexOf(it), scanned=k>=0 && k<iVal, inside=C.cells.indexOf(it.key)>=0;
+    if(!scanned){
+      if(uVal>0 && !inside){ if(it.food) fadeFood=true; else fadeStat=true; }
+      else { if(it.food) blankFood=true; else blankStat=true; if(!inside) blankOut=true; }
+    }
+    else if(!it.hit){ if(it.food) grayFood=true; else grayStat=true; }
+  });
+  const fop=(1-0.8*uVal).toFixed(2);
+  let h='';
+  const bl=blankOut?'（色をつけていない）':'（まだ調べていない）';
+  if(blankFood) h+='<span><b class="dot blank"></b>飲食物'+bl+'</span>';
+  if(blankStat) h+='<span><b class="blank"></b>文房具'+bl+'</span>';
+  if(uVal>0) h+='<span><b class="frame"></b><span>全事象と見なす範囲'+md('（$'+C.condTex+'$）')+'</span></span>';
+  if(fadeFood||fadeStat) h+='<span>'+(fadeFood?'<b class="dot blank" style="opacity:'+fop+'"></b>':'')+(fadeStat?'<b class="blank" style="opacity:'+fop+'"></b>':'')+'うすい商品：'+C.condWord+'でないもの</span>';
+  if(t.j>0) h+='<span><b class="dot" style="background:var(--c-red)"></b><span>'+C.tgtWord+md('（$'+C.tgtTex+'$）')+'だった商品（数字は見つけた順）</span></span>';
+  if(t.m>0) h+='<span>'+(grayFood?'<b class="dot" style="background:'+GRAY+'"></b>':'')+(grayStat?'<b style="background:'+GRAY+'"></b>':'')+C.tgtWord+'ではなかった商品</span>';
+  if(iVal>0 && iVal<C.den) h+='<span><b class="ring"></b>いま調べた商品</span>';
+  document.getElementById('legend').innerHTML=h;
+}
+
+function drawCalc(t){
+  let l1;
+  if(mode===3) l1=T('U')+' の 45 点がそのまま全事象です'+md('（$'+C.denTex+'$）。')+'この確率には条件がないので、絞りこむ商品はありません。';
+  else if(uVal===0 && iVal===0) l1='まだ絞りこんでいません（いまは商品 45 点全体を見ています）。';
+  else if(uVal===0) l1='図ではまだうすくしていませんが、'+T(C.condTex)+' の '+C.den+' 点だけを全事象と見なして数えています'+md('（$'+C.denTex+'$）。');
+  else if(uVal<1) l1=C.condWord+'でない商品をうすくして、'+T(C.condTex)+' の商品だけを残しているところです。';
+  else l1=T(C.condTex)+' が起こったと分かっているので、'+T(C.condTex)+' の '+C.den+' 点を全事象と見なします'+md('（$'+C.denTex+'$）。');
+  const l2= iVal===0 ? (uVal===0 && mode!==3 ? 'これから '+T(C.condTex)+' の '+C.den+' 点だけを全事象と見なして、1 点ずつ調べます。'
+                                              : T(C.condTex)+' の '+C.den+' 点のうち、まだ 1 点も調べていません。')
+    : T(C.condTex)+' の '+C.den+' 点のうち '+iVal+' 点を調べて、'+C.tgtWord+md('（$'+C.tgtTex+'$）')+'だったのは '+t.j+' 点です。';
+  const l3= iVal===C.den ? '<div style="color:var(--c-red)">'+T(C.ans)+'</div>'
+    : '<div style="color:var(--muted)">'+C.den+' 点をすべて調べると確率が決まります。</div>';
+  document.getElementById('live-calc').innerHTML=
+    '<div style="color:var(--c-green)">'+l1+'</div><div>'+l2+'</div>'+l3;
+}
+
+function buildTable(){
+  const V=[['','飲食物','文房具','計'],['150 円以上',13,3,16],['150 円未満',15,14,29],['計',28,17,45]];
+  const cond=(r,c)=> mode===3 ? true : mode===1 ? r===1 : c===1;
+  let h='';
+  for(let r=0;r<4;r++){
+    h+='<tr>';
+    for(let c=0;c<4;c++){
+      if(r===0||c===0){ h+='<th class="rowhead">'+V[r][c]+'</th>'; continue; }
+      let cl='';
+      if(r===C.denCell[0] && c===C.denCell[1]) cl='den';
+      else if(r===1 && c===1) cl='mark';
+      else if(cond(r,c) && r<3 && c<3) cl='cond';
+      h+='<td'+(cl?' class="'+cl+'"':'')+'>'+V[r][c]+'</td>';
+    }
+    h+='</tr>';
+  }
+  document.getElementById('cnt-table').innerHTML=h;
+}
+
+function setU(v){
+  uVal=Math.max(0,Math.min(1,v));
+  const d=Math.floor(uVal*20+1e-9)/20;
+  document.getElementById('u-slider').value=d;
+  document.getElementById('u-value').textContent=fmt(d);
+}
+function setI(v){
+  iVal=Math.max(0,Math.min(C.den,Math.round(v)));
+  document.getElementById('i-slider').value=iVal;
+  document.getElementById('i-value').textContent=String(iVal);
+}
+function syncButtons(){
+  const done=uVal>=1 && iVal>=C.den;
+  document.getElementById('anim-go').textContent=done?'もう一度見る':'絞りこんで調べる';
+  document.getElementById('reset').disabled=(uVal===0 && iVal===0);
+}
+
+function applyMode(){
+  C=CASES[mode];
+  C.scan=ITEMS.filter(it=>C.cells.indexOf(it.key)>=0).sort((a,b)=>a.y-b.y||a.x-b.x);
+  for(let m=1;m<=3;m++) document.getElementById('tab'+m).className='tab'+(mode===m?' active':'');
+  const desc={
+    1:md('選んだ商品が 150 円以上（$B$）だと分かっている場合です。「絞りこんで調べる」をタップすると、まず 150 円以上でない商品がうすくなり、緑のわくの 16 点が新しい全事象になります。次にその 16 点を上の段から順に左から右へ 1 点ずつ調べ、飲食物（$A$）なら赤く塗って番号をつけます。'),
+    2:md('選んだ商品が飲食物（$A$）だと分かっている場合です。「絞りこんで調べる」をタップすると、飲食物でない商品がうすくなり、緑のわくの 28 点が新しい全事象になります。次にその 28 点を 1 点ずつ調べ、150 円以上（$B$）なら赤く塗って番号をつけます。'),
+    3:md('条件をつけない場合です。商品 45 点全体を全事象 $U$ とし、45 点を 1 点ずつ調べて、150 円以上の飲食物（$A\\cap B$）なら赤く塗って番号をつけます。絞りこむものがないので、緑のわくは全体を囲みます。')
+  };
+  document.getElementById('mode-desc').innerHTML=desc[mode]+
+    '下の帯は全事象と見なす商品を 1 マスずつ並べたもので、あてはまる商品を左から赤、あてはまらない商品を右から灰色で塗ります。';
+  document.getElementById('i-slider').max=C.den;
+  buildTable();
+  setU(0); setI(0);
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function play(){
+  stopAnim();
+  if(uVal>=1 && iVal>=C.den){ setU(0); setI(0); draw(); }
+  const u0=uVal, du=(1-u0)*1200, STEP=Math.max(160,Math.round(3600/C.den));
+  let t0=null, last=null;
+  function frame(){
+    const now=performance.now();
+    if(t0===null) t0=now;
+    const el=now-t0;
+    if(el<du){
+      const pr=el/du, e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+      setU(u0+(1-u0)*e); draw();
+      animId=requestAnimationFrame(frame); return;
+    }
+    if(uVal<1){ setU(1); draw(); last=now; }
+    if(last===null) last=now;
+    if(iVal<C.den && now-last>=STEP){ setI(iVal+1); last=now; draw(); }
+    animId = iVal<C.den ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const us=document.getElementById('u-slider'), is=document.getElementById('i-slider');
+  us.addEventListener('input',()=>{ stopAnim(); setU(parseFloat(us.value)); draw(); });
+  is.addEventListener('input',()=>{ stopAnim(); setI(parseFloat(is.value)); draw(); });
+  for(let m=1;m<=3;m++) document.getElementById('tab'+m).addEventListener('click',()=>{ stopAnim(); mode=m; applyMode(); });
+  document.getElementById('anim-go').addEventListener('click',play);
+  document.getElementById('reset').addEventListener('click',()=>{ stopAnim(); setU(0); setI(0); draw(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

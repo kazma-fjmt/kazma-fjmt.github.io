@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>陰性と判定された検体に菌がいる確率</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .text { font-size: .95rem; margin-bottom: .3rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .nw { white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .compare-table .pick { background: #f3f0ff; color: var(--c-purple); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.boxA { width: 18px; background: #fde3e2; border: 1.5px solid var(--c-red); }
+  .legend > span > b.boxN { width: 18px; background: #e1eafd; border: 1.5px solid var(--c-blue); }
+  .legend > span > b.boxR { width: 18px; background: #f2f2f2; border: 1.5px solid #999; }
+  .legend > span > b.sel { width: 18px; background: #fff; border: 3px solid var(--c-orange); }
+  .legend > span > b.pick { width: 18px; background: #fff; border: 2.5px solid var(--c-purple); }
+  .legend > span > b.tri { width: 0; height: 10px; border-radius: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 10px solid var(--c-purple); }
+  .legend > span > b.dot { width: 10px; height: 10px; border-radius: 50%; }
+  .legend > span > i.dash { width: 26px; height: 2.5px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--c-orange) 0 6px, transparent 6px 10px); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>陰性と判定された検体に菌がいる確率</h1>
+  <p class="subtitle">検査の結果を知ったあとで、その原因（病原菌がいるかどうか）の確率を求めます。10000 個の検体を枝に沿って振り分け、陰性と判定されたものだけを集めて確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>事象 <span id="f-A1"></span> が起こったときに事象 <span id="f-B1"></span> が起こる条件付き確率を <span id="f-PAB"></span> と書きます。2 つの事象がともに起こる確率は乗法定理で求め、条件付き確率はその確率を、条件にした事象の確率で割って求めます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>ある病原菌を検出する検査法が、病原菌がいるときに陰性と誤って判定してしまう確率は 1%、病原菌がいないときに陽性と誤って判定してしまう確率は 2% であるとします。全体の 1% にこの病原菌がいるとされる検体の中から 1 個を取り出して検査します。取り出した検体に病原菌がいる事象を <span class="nw"><span id="f-A2"></span>、</span>陽性と判定される事象を <span id="f-B2"></span> とすると、次のようになります。</p>
+  <div class="formula-box" id="f-given"></div>
+  <p>陽性と判定されるのは、病原菌がいて陽性 <span id="f-AB"></span> と、病原菌がいないのに陽性 <span id="f-nAB"></span> の 2 つの場合で、これらは互いに排反です。よって、陽性と判定される確率と、陽性と判定されたときに実際には病原菌がいない確率は、次のように求められます。</p>
+  <div class="formula-box" id="f-ex"></div>
+  <p>検査の結果を知ったあとで、その原因の確率を考えているので、このような確率を<b>事後確率</b>ということがあります。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">陰性と判定されたとき（解く問題）</button>
+    <button class="tab" id="tab2">陽性と判定されたとき（上の例）</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>振り分けの進み具合</label>
+    <input type="range" id="u-slider" min="0" max="4" step="0.05" value="0">
+    <span class="slider-val" id="u-value">0</span>
+  </div>
+  <div class="slider-row">
+    <label>菌がいる検体の割合（%）</label>
+    <input type="range" id="p-slider" min="1" max="50" step="1" value="1">
+    <span class="slider-val" id="p-value">1</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-all">順に振り分ける</button>
+    <button class="btn" id="anim-one">1 段だけ進める</button>
+    <button class="btn" id="reset-u" disabled>はじめに戻す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 540" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="count-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=540,BW=120,BH=52,N0=10000;
+const BX=60,BWD=480,BY=478,BHT=22;
+const NODE={
+  root:{x:300,y:40,sym:'',word:'全体',k:'R'},
+  A:{x:140,y:160,sym:'A',word:'菌がいる',k:'A'},
+  nA:{x:460,y:160,sym:'\\overline{A}',word:'菌がいない',k:'N'},
+  AB:{x:70,y:310,sym:'A\\cap B',word:'陽性',k:'A'},
+  AnB:{x:210,y:310,sym:'A\\cap\\overline{B}',word:'陰性',k:'A'},
+  nAB:{x:390,y:310,sym:'\\overline{A}\\cap B',word:'陽性',k:'N'},
+  nAnB:{x:530,y:310,sym:'\\overline{A}\\cap\\overline{B}',word:'陰性',k:'N'}
+};
+const EDGES=[
+  {st:1,from:'root',to:'A',side:-1,lab:p=>'\\dfrac{'+p+'}{100}'},
+  {st:1,from:'root',to:'nA',side:1,lab:p=>'\\dfrac{'+(100-p)+'}{100}'},
+  {st:2,from:'A',to:'AB',side:-1,lab:()=>'\\dfrac{99}{100}'},
+  {st:2,from:'A',to:'AnB',side:1,lab:()=>'\\dfrac{1}{100}'},
+  {st:2,from:'nA',to:'nAB',side:-1,lab:()=>'\\dfrac{2}{100}'},
+  {st:2,from:'nA',to:'nAnB',side:1,lab:()=>'\\dfrac{98}{100}'}
+];
+const MODES={
+  1:{ sel:['AnB','nAnB'], pick:'AnB', pickA:true, gSym:'\\overline{B}', gWord:'陰性',
+      aTex:'A\\cap\\overline{B}', nTex:'\\overline{A}\\cap\\overline{B}',
+      condA:'P_A(\\overline{B})', condN:'P_{\\overline{A}}(\\overline{B})', pa:'\\dfrac{1}{100}', pn:'\\dfrac{98}{100}',
+      tgt:'P_{\\overline{B}}(A)', pickWord:'陰性なのに菌がいる' },
+  2:{ sel:['AB','nAB'], pick:'nAB', pickA:false, gSym:'B', gWord:'陽性',
+      aTex:'A\\cap B', nTex:'\\overline{A}\\cap B',
+      condA:'P_A(B)', condN:'P_{\\overline{A}}(B)', pa:'\\dfrac{99}{100}', pn:'\\dfrac{2}{100}',
+      tgt:'P_B(\\overline{A})', pickWord:'陽性なのに菌がいない' }
+};
+let mode=1, uVal=0, pVal=1, animId=null, timer=null, infoKey='', legDots='';
+
+const TC=new Map();
+function TX(l){ let v=TC.get(l); if(v===undefined){ v=T(l); TC.set(l,v); } return v; }
+function clamp01(v){ return Math.max(0,Math.min(1,v)); }
+function at(th){ return uVal>=th-1e-9; }
+function gcd(a,b){ while(b){ const t=a%b; a=b; b=t; } return a; }
+function frac(a,b){ const g=gcd(a,b); a/=g; b/=g; return b===1?String(a):'\\dfrac{'+a+'}{'+b+'}'; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// n/d (non-negative integers): '=' with every digit when it is a terminating decimal, otherwise '\fallingdotseq' with apx
+function dec3(n,d){
+  const g=gcd(n,d); let q=d/g, k2=0, k5=0;
+  while(q%2===0){ q/=2; k2++; }
+  while(q%5===0){ q/=5; k5++; }
+  if(q!==1) return { s:apx(n/d), eq:'\\fallingdotseq' };
+  const k=Math.max(k2,k5), N=BigInt(n)*(10n**BigInt(k))/BigInt(d);
+  let t=N.toString();
+  if(k>0){ t=t.padStart(k+1,'0'); t=t.slice(0,t.length-k)+'.'+t.slice(t.length-k); t=t.replace(/0+$/,'').replace(/\.$/,''); }
+  return { s:t, eq:'=' };
+}
+function cnt(p){ return {root:N0, A:100*p, nA:100*(100-p), AB:99*p, AnB:p, nAB:2*(100-p), nAnB:98*(100-p)}; }
+function parts(){ const M=MODES[mode], c=cnt(pVal), a=c[M.sel[0]], b=c[M.sel[1]]; return {M,c,a,b,S:a+b,num:M.pickA?a:b}; }
+
+function init(){
+  const spans={'f-A1':'A','f-B1':'B','f-PAB':'P_A(B)','f-A2':'A','f-B2':'B','f-AB':'A\\cap B','f-nAB':'\\overline{A}\\cap B'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('P(A\\cap B)=P(A)\\,P_A(B), \\qquad P_A(B)=\\dfrac{P(A\\cap B)}{P(A)}', document.getElementById('f-rule'), true);
+  tex('P(A)=\\dfrac{1}{100},\\quad P(\\overline{A})=\\dfrac{99}{100},\\quad P_A(B)=\\dfrac{99}{100},\\quad P_{\\overline{A}}(B)=\\dfrac{2}{100}', document.getElementById('f-given'), true);
+  tex('\\begin{gathered} P(B)=P(A)\\times P_A(B)+P(\\overline{A})\\times P_{\\overline{A}}(B)=\\dfrac{1}{100}\\times\\dfrac{99}{100}+\\dfrac{99}{100}\\times\\dfrac{2}{100}=\\dfrac{297}{10000} \\\\[10pt] P_B(\\overline{A})=\\dfrac{P(\\overline{A}\\cap B)}{P(B)}=\\dfrac{198}{10000}\\div\\dfrac{297}{10000}=\\dfrac{2}{3} \\end{gathered}', document.getElementById('f-ex'), true);
+  document.getElementById('f-problem').innerHTML='上の検査法で 1 個の検体を検査したところ、<b>陰性</b>と判定されました。<br>このとき、実際には病原菌がいる確率を求めましょう。';
+  tex('P_{\\overline{B}}(A)=\\dfrac{1}{9703}', document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 事象を決め、求める確率を式で表す',
+      text:'病原菌がいる事象を <span class="nw">'+T('A')+'、</span>陽性と判定される事象を '+T('B')+' とします。陰性と判定される事象は '+T('\\overline{B}')+' なので、求めるのは次の条件付き確率です。',
+      formula:'P_{\\overline{B}}(A)' },
+    { label:'Step 2: 与えられた確率を書き出す',
+      formula:'P(A)=\\dfrac{1}{100},\\quad P(\\overline{A})=\\dfrac{99}{100},\\quad P_A(\\overline{B})=\\dfrac{1}{100},\\quad P_{\\overline{A}}(B)=\\dfrac{2}{100}' },
+    { label:'Step 3: 病原菌がいないときに陰性と判定される確率を、余事象の確率で求める',
+      formula:'P_{\\overline{A}}(\\overline{B})=1-P_{\\overline{A}}(B)=1-\\dfrac{2}{100}=\\dfrac{98}{100}' },
+    { label:'Step 4: 陰性と判定される場合を 2 つに分ける',
+      text:'陰性と判定されるのは、(i) 病原菌がいて陰性と判定される場合と、(ii) 病原菌がいなくて陰性と判定される場合の 2 つで、(i) と (ii) は互いに排反です。',
+      formula:'\\text{(i)}\\ A\\cap\\overline{B}, \\qquad \\text{(ii)}\\ \\overline{A}\\cap\\overline{B}' },
+    { label:'Step 5: 乗法定理でそれぞれの確率を求める',
+      formula:'\\begin{aligned} P(A\\cap\\overline{B})&=P(A)\\times P_A(\\overline{B})=\\dfrac{1}{100}\\times\\dfrac{1}{100}=\\dfrac{1}{10000} \\\\[10pt] P(\\overline{A}\\cap\\overline{B})&=P(\\overline{A})\\times P_{\\overline{A}}(\\overline{B})=\\dfrac{99}{100}\\times\\dfrac{98}{100}=\\dfrac{9702}{10000} \\end{aligned}' },
+    { label:'Step 6: 足し合わせて、陰性と判定される確率を求める',
+      formula:'P(\\overline{B})=P(A\\cap\\overline{B})+P(\\overline{A}\\cap\\overline{B})=\\dfrac{1}{10000}+\\dfrac{9702}{10000}=\\dfrac{9703}{10000}' },
+    { label:'Step 7: 条件付き確率の式にあてはめる',
+      formula:'P_{\\overline{B}}(A)=\\dfrac{P(A\\cap\\overline{B})}{P(\\overline{B})}=\\dfrac{1}{10000}\\div\\dfrac{9703}{10000}=\\dfrac{1}{9703}' },
+    { label:'Step 8: 図の上での意味',
+      text:'下の図のタブ「陰性と判定されたとき」で、割合を 1% にして最後まで振り分けたとき（全体 10000 個）、陰性と判定された 9703 個のうち、病原菌がいるのは 1 個です。',
+      formula:'\\dfrac{1}{9703}\\fallingdotseq 0.000103' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+'</div>'+
+            (steps[i].text?'<div class="text">'+steps[i].text+'</div>':'')+
+            '<div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function foDiv(x,y,w,h,inner,extra){
+  return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'">'+
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;line-height:1.35;white-space:nowrap;color:#333'+(extra||'')+'">'+inner+'</div></foreignObject>';
+}
+function boxSvg(id,op,c){
+  const n=NODE[id], x=n.x-BW/2, y=n.y-BH/2;
+  const fill=n.k==='A'?'#fde3e2':n.k==='N'?'#e1eafd':'#f2f2f2';
+  const st=n.k==='A'?'var(--c-red)':n.k==='N'?'var(--c-blue)':'#999';
+  return '<g opacity="'+op.toFixed(3)+'"><rect x="'+x+'" y="'+y+'" width="'+BW+'" height="'+BH+'" rx="8" fill="'+fill+'" stroke="'+st+'" stroke-width="1.5"/>'+
+    foDiv(x,y,BW,BH,'<div>'+(n.sym?TX(n.sym)+' ':'')+n.word+'</div><div><b>'+c[id]+'</b> 個</div>')+'</g>';
+}
+function trail(x1,y1,x2,y2,f,col){
+  let s='';
+  for(let j=0;j<3;j++){
+    const q=f/0.7-j*0.18;
+    if(q<=0||q>=1) continue;
+    s+='<circle cx="'+(x1+(x2-x1)*q).toFixed(1)+'" cy="'+(y1+(y2-y1)*q).toFixed(1)+'" r="5" fill="'+col+'" stroke="#fff" stroke-width="1.5"/>';
+  }
+  return s;
+}
+function gxOf(x){ return 300+(x-300)*0.45; }
+
+function draw(){
+  const {M,c,a,b,S}=parts(), u=uVal;
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  let s='', dots='', rb=false, od=false;
+  EDGES.forEach(e=>{
+    const f=u-(e.st-1); if(f<=0) return;
+    const g=clamp01(f/0.7), P=NODE[e.from], Q=NODE[e.to];
+    const x1=P.x, y1=P.y+BH/2, x2=Q.x, y2=Q.y-BH/2;
+    s+='<line x1="'+x1+'" y1="'+y1+'" x2="'+(x1+(x2-x1)*g).toFixed(1)+'" y2="'+(y1+(y2-y1)*g).toFixed(1)+'" stroke="#b8b8b8" stroke-width="2"/>';
+    const L=Math.hypot(x2-x1,y2-y1), dx=(x2-x1)/L, dy=(y2-y1)/L;
+    const nx=e.side<0?-dy:dy, ny=e.side<0?dx:-dx, d=17*Math.abs(nx)+18*Math.abs(ny)+4;
+    const cx=(x1+x2)/2+nx*d, cy=(y1+y2)/2+ny*d;
+    s+='<g opacity="'+g.toFixed(3)+'">'+foDiv(cx-22,cy-23,44,46,TX(e.lab(pVal)),';color:#666')+'</g>';
+    if(f<1){ const t=trail(x1,y1,x2,y2,f,Q.k==='A'?'var(--c-red)':'var(--c-blue)'); if(t) rb=true; dots+=t; }
+  });
+  const op1=clamp01((u-0.6)/0.4), op2=clamp01((u-1.6)/0.4), dim=1-0.6*clamp01((u-2)/0.6);
+  const selOp=clamp01((u-2)/0.4), op3=clamp01((u-2.6)/0.4);
+  s+=boxSvg('root',1,c);
+  if(op1>0){ s+=boxSvg('A',op1,c); s+=boxSvg('nA',op1,c); }
+  if(op2>0) ['AB','AnB','nAB','nAnB'].forEach(id=>{ s+=boxSvg(id,op2*(M.sel.includes(id)?1:dim),c); });
+  if(u>2){
+    const g3=clamp01((u-2)/0.7);
+    M.sel.forEach(id=>{
+      const n=NODE[id], x1=n.x, y1=n.y+BH/2, x2=gxOf(n.x), y2=404;
+      s+='<rect x="'+(n.x-BW/2)+'" y="'+(n.y-BH/2)+'" width="'+BW+'" height="'+BH+'" rx="8" fill="none" stroke="var(--c-orange)" stroke-width="3" opacity="'+selOp.toFixed(3)+'"/>';
+      s+='<line x1="'+x1+'" y1="'+y1+'" x2="'+(x1+(x2-x1)*g3).toFixed(1)+'" y2="'+(y1+(y2-y1)*g3).toFixed(1)+'" stroke="var(--c-orange)" stroke-width="2" stroke-dasharray="6 4"/>';
+      if(u<3){ const t=trail(x1,y1,x2,y2,u-2,'var(--c-orange)'); if(t) od=true; dots+=t; }
+    });
+  }
+  if(op3>0){
+    s+='<g opacity="'+op3.toFixed(3)+'"><rect x="150" y="404" width="300" height="52" rx="8" fill="#fff4e6" stroke="var(--c-orange)" stroke-width="2.5"/>'+
+       foDiv(150,404,300,52,'<div>'+TX(M.gSym)+' '+M.gWord+'と判定された検体</div><div>'+TX(a+'+'+b+'='+S)+' 個</div>')+'</g>';
+  }
+  if(u>3){
+    const g4=clamp01((u-3)/0.6), tot=BWD*g4, wA=BWD*a/S;
+    s+='<rect x="'+BX+'" y="'+BY+'" width="'+Math.min(wA,tot).toFixed(2)+'" height="'+BHT+'" fill="#fde3e2" stroke="var(--c-red)" stroke-width="1.5"/>';
+    if(tot>wA) s+='<rect x="'+(BX+wA).toFixed(2)+'" y="'+BY+'" width="'+(tot-wA).toFixed(2)+'" height="'+BHT+'" fill="#e1eafd" stroke="var(--c-blue)" stroke-width="1.5"/>';
+    const opL=clamp01((u-3.6)/0.4);
+    s+='<g opacity="'+opL.toFixed(3)+'" font-size="13" font-weight="700">'+
+       '<text x="'+BX+'" y="'+(BY+BHT+22)+'" fill="var(--c-red)"'+HALO+'>菌がいる '+a+' 個</text>'+
+       '<text x="'+(BX+BWD)+'" y="'+(BY+BHT+22)+'" text-anchor="end" fill="var(--c-blue)"'+HALO+'>菌がいない '+b+' 個</text></g>';
+    if(at(3.65)){
+      const l=M.pickA?BX:BX+wA, r=M.pickA?BX+wA:BX+BWD, tx=(l+r)/2;
+      s+='<rect x="'+(l-2).toFixed(2)+'" y="'+(BY-4)+'" width="'+(r-l+4).toFixed(2)+'" height="'+(BHT+8)+'" fill="none" stroke="var(--c-purple)" stroke-width="2.5"/>';
+      s+='<polygon points="'+(tx-6).toFixed(1)+','+(BY-16)+' '+(tx+6).toFixed(1)+','+(BY-16)+' '+tx.toFixed(1)+','+(BY-6)+'" fill="var(--c-purple)"/>';
+      const n=NODE[M.pick];
+      s+='<rect x="'+(n.x-BW/2-6)+'" y="'+(n.y-BH/2-6)+'" width="'+(BW+12)+'" height="'+(BH+12)+'" rx="11" fill="none" stroke="var(--c-purple)" stroke-width="2.5">'+
+         '<animate attributeName="stroke-opacity" values="1;0.25;1" dur="1.6s" repeatCount="indefinite"/></rect>';
+    }
+  }
+  document.getElementById('graph').innerHTML=s+dots;
+  legDots=(rb?'r':'')+(od?'o':'')+(op1>0?'b':'');
+  updateInfo();
+}
+
+function updateInfo(){
+  const {M,c,a,b,S,num}=parts(), p=pVal;
+  const lv=at(3.65)?4:at(2.65)?3:at(1.65)?2:at(0.65)?1:0, selOn=uVal>2+1e-9, moving=uVal>1e-9;
+  const key=mode+'|'+p+'|'+lv+'|'+selOn+'|'+moving+'|'+legDots;
+  if(key===infoKey) return;
+  infoKey=key;
+  const LI=(sw,t)=>'<span>'+sw+'<span>'+t+'</span></span>';
+  let lg=LI('<b class="boxR"></b>','振り分ける前の検体（全体）');
+  if(legDots.indexOf('b')>=0) lg+=LI('<b class="boxA"></b>','菌がいる検体 '+TX('A'))+LI('<b class="boxN"></b>','菌がいない検体 '+TX('\\overline{A}'));
+  if(legDots.indexOf('r')>=0) lg+=LI('<b class="dot" style="background:var(--c-red)"></b><b class="dot" style="background:var(--c-blue)"></b>','振り分けられていく検体（赤: 菌がいる、青: いない）');
+  if(selOn) lg+=LI('<b class="sel"></b><i class="dash"></i>'+(legDots.indexOf('o')>=0?'<b class="dot" style="background:var(--c-orange)"></b>':''),'集める検体<span class="nw">（'+M.gWord+'と判定 '+TX(M.gSym)+'）</span>とその流れ');
+  if(lv>=4) lg+=LI('<b class="pick"></b><b class="tri"></b>','求める確率の分子<span class="nw">（'+M.pickWord+' '+TX(M.pickA?M.aTex:M.nTex)+'）</span>');
+  document.getElementById('legend').innerHTML=lg;
+  let h='<div>菌がいる検体の割合は '+TX(p+'\\%')+(p===1?'（解く問題・上の例と同じ設定）':'（解く問題・上の例は '+TX('1\\%')+' の場合です）')+'</div>';
+  if(lv===0) h+='<div style="color:var(--muted)">'+(moving?'振り分けている途中です。まだどちらの箱にも届いていません。':'まだ振り分けていません。全体は '+TX(String(N0))+' 個です。')+'</div>';
+  if(lv>=1) h+='<div>'+TX('P(A)=\\dfrac{'+p+'}{100},\\quad P(\\overline{A})=\\dfrac{'+(100-p)+'}{100}')+'　菌がいる '+TX(String(c.A))+' 個、いない '+TX(String(c.nA))+' 個</div>';
+  if(lv>=2){
+    h+='<div style="color:var(--c-red)">'+TX('P('+M.aTex+')=P(A)\\times '+M.condA+'=\\dfrac{'+p+'}{100}\\times '+M.pa+'=\\dfrac{'+a+'}{10000}')+'</div>';
+    h+='<div style="color:var(--c-blue)">'+TX('P('+M.nTex+')=P(\\overline{A})\\times '+M.condN+'=\\dfrac{'+(100-p)+'}{100}\\times '+M.pn+'=\\dfrac{'+b+'}{10000}')+'</div>';
+  }
+  if(lv>=3) h+='<div style="color:var(--c-orange)">'+TX('P('+M.gSym+')=P('+M.aTex+')+P('+M.nTex+')=\\dfrac{'+a+'}{10000}+\\dfrac{'+b+'}{10000}=\\dfrac{'+S+'}{10000}')+'</div>';
+  if(lv>=4){
+    const d=dec3(num,S), pc=dec3(100*num,S);
+    h+='<div style="color:var(--c-purple)">'+TX(M.tgt+'=\\dfrac{P('+(M.pickA?M.aTex:M.nTex)+')}{P('+M.gSym+')}=\\dfrac{'+num+'}{10000}\\div\\dfrac{'+S+'}{10000}='+frac(num,S))+'</div>';
+    h+='<div style="color:var(--c-purple)">小数で表すと '+TX(M.tgt+' '+d.eq+' '+d.s)+'<span class="nw">（百分率で '+TX(pc.eq+' '+pc.s+'\\%')+'）</span></div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+  const cl=i=>(M.sel.indexOf(i)>=0?(i===M.pick?'pick':'mark'):'');
+  const td=(id)=>'<td class="'+cl(id)+'">'+c[id]+'</td>';
+  const colB=M.gSym==='B', totB=c.AB+c.nAB, totN=c.AnB+c.nAnB;
+  document.getElementById('count-table').innerHTML=
+    '<tr><th class="rowhead">検体の個数</th><th class="rowhead">陽性 '+TX('B')+'</th><th class="rowhead">陰性 '+TX('\\overline{B}')+'</th><th class="rowhead">計</th></tr>'+
+    '<tr><th class="rowhead">菌がいる '+TX('A')+'</th>'+td('AB')+td('AnB')+'<td>'+c.A+'</td></tr>'+
+    '<tr><th class="rowhead">菌がいない '+TX('\\overline{A}')+'</th>'+td('nAB')+td('nAnB')+'<td>'+c.nA+'</td></tr>'+
+    '<tr><th class="rowhead">計</th><td class="'+(colB?'mark':'')+'">'+totB+'</td><td class="'+(colB?'':'mark')+'">'+totN+'</td><td>'+N0+'</td></tr>';
+}
+
+function applyMode(){
+  const M=MODES[mode];
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  document.getElementById('mode-desc').innerHTML=
+    '「順に振り分ける」をタップすると、'+T(String(N0))+' 個の検体が枝に沿って振り分けられます。進み具合 0 から 1 で菌の有無に、1 から 2 で検査の判定に分かれ、'+
+    '2 から 3 で<b>'+M.gWord+'と判定された検体</b><span class="nw">（'+T(M.gSym)+'）</span>だけを集め、3 から 4 で集めた検体の中の内訳を帯で表します。'+
+    '枝に添えた分数はその枝に進む確率、動く点は振り分けられていく検体です。集めない検体はうすく表示します。表はいまの割合での個数をまとめたもので、オレンジの欄が集める検体、紫の欄が求める確率の分子です。';
+  const nb=document.getElementById('note-box');
+  if(mode===1){
+    nb.innerHTML='割合が 1% のとき、陰性と判定された検体のうち、菌がいるのは '+T('\\dfrac{1}{9703}')+' とごくわずかです。菌がいる検体がもともと 1% と少ないうえに、そのうち陰性と誤って判定されるのも 1% だけだからです。'+
+      '割合のスライダーを大きくしても、この確率は小さいままです（50% でも <span class="nw">'+T('\\dfrac{1}{99}')+'）。</span>なお、陰性は陽性の余事象なので、上の例の結果を使って '+
+      T('P(\\overline{B})=1-\\dfrac{297}{10000}=\\dfrac{9703}{10000}')+' と求めても同じです。';
+  } else {
+    nb.innerHTML='割合が 1% のとき、陽性と判定されても、実際には菌がいない確率が '+T('\\dfrac{2}{3}')+' もあります。菌がいない検体が 9900 個と多いので、2% の誤判定でも 198 個になり、菌がいて陽性の 99 個より多くなるからです。'+
+      '割合のスライダーを大きくすると、この確率は小さくなっていきます（10% で <span class="nw">'+T('\\dfrac{2}{13}')+'、</span>50% で <span class="nw">'+T('\\dfrac{2}{101}')+'）。</span>';
+  }
+  infoKey='';
+  draw();
+}
+
+function setU(v,cont){
+  v=Math.max(0,Math.min(4,v));
+  uVal=cont?v:Math.round(v*20)/20;
+  const d=Math.floor(uVal*20+1e-9)/20;
+  document.getElementById('u-slider').value=d;
+  document.getElementById('u-value').textContent=fmt(d);
+  document.getElementById('anim-one').disabled=uVal>=4-1e-9;
+  document.getElementById('reset-u').disabled=uVal<=1e-9;
+}
+function setP(v){
+  pVal=Math.round(Math.max(1,Math.min(50,v)));
+  document.getElementById('p-slider').value=pVal;
+  document.getElementById('p-value').textContent=String(pVal);
+}
+
+function stopAnim(){
+  if(animId){ cancelAnimationFrame(animId); animId=null; }
+  if(timer){ clearTimeout(timer); timer=null; }
+}
+function ease(x){ return x<0.5?2*x*x:1-Math.pow(-2*x+2,2)/2; }
+function glide(to,done){
+  const from=uVal, dur=Math.max(500,1500*Math.abs(to-from));
+  let t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    setU(from+(to-from)*ease(pr),pr<1);
+    draw();
+    if(pr<1) animId=requestAnimationFrame(frame);
+    else { animId=null; if(done) done(); }
+  }
+  animId=requestAnimationFrame(frame);
+}
+function playAll(){
+  stopAnim();
+  if(uVal>=4-1e-9){ setU(0); draw(); }
+  function next(){
+    const k=Math.floor(uVal+1e-9)+1;
+    if(k>4) return;
+    glide(k,()=>{ if(k<4) timer=setTimeout(()=>{ timer=null; next(); },350); });
+  }
+  next();
+}
+
+function setupControls(){
+  const us=document.getElementById('u-slider'), ps=document.getElementById('p-slider');
+  us.addEventListener('input',()=>{ stopAnim(); setU(parseFloat(us.value)); draw(); });
+  ps.addEventListener('input',()=>{ setP(parseFloat(ps.value)); draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+  document.getElementById('anim-all').addEventListener('click',playAll);
+  document.getElementById('anim-one').addEventListener('click',()=>{
+    stopAnim(); const k=Math.floor(uVal+1e-9)+1; if(k<=4) glide(k);
+  });
+  document.getElementById('reset-u').addEventListener('click',()=>{ stopAnim(); setU(0); draw(); });
+  setU(0); setP(1);
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

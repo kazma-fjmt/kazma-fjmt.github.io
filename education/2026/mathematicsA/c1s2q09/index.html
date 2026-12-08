@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>偶奇がそろうカードの確率</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  .svg-container#svg-wrap { touch-action: pan-y; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.cell { width: 18px; height: 14px; border: 1px solid #d0d0d0; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>偶奇がそろうカードの確率</h1>
+  <p class="subtitle">9 枚のカードから 3 枚を引く組を 1 組ずつ調べ、「すべて奇数」と「すべて偶数」の 2 つの場合を加法定理で合わせる流れを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>すべての根元事象が同様に確からしい試行で、全事象を <span style="white-space:nowrap"><span id="f-U"></span>、</span>事象を <span id="f-A1"></span> とします。根元事象の個数について <span id="f-nA"></span> が成り立つので、各辺を <span id="f-nU"></span> で割ると、確率は 0 以上 1 以下になります。これと次の性質をまとめて<b>確率の基本性質</b>といいます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>事象 <span id="f-AB"></span> が互いに排反なら、和事象 <span id="f-AuB"></span> の根元事象の個数は <span id="f-nAuB"></span> と足し算で求められます。両辺を <span id="f-nU2"></span> で割ったものが、確率の<b>加法定理</b>です。</p>
+  <div class="formula-box" id="f-add"></div>
+  <p>3 つ以上の事象でも、その中のどの 2 つも排反であるとき、それらの事象は互いに排反であるといいます。「〜であるか、または…である」という事象は、排反な事象に分けてから確率を足せば求められます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>調べた組</label>
+    <input type="range" id="k-slider" min="0" max="84" step="1" value="84">
+    <span class="slider-val" id="k-value">84</span>
+  </div>
+  <div class="slider-row">
+    <label>並べかえ</label>
+    <input type="range" id="u-slider" min="0" max="1" step="0.05" value="0">
+    <span class="slider-val" id="u-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-scan">はじめから順に調べる</button>
+    <button class="btn" id="step-one">1 組進める</button>
+    <button class="btn" id="anim-group">色ごとに集める</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 404" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">並べかえる前の表のマスをタップするか横になぞると、指のマスの組まで順に調べた状態になります。縦に動かすと画面がスクロールします。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function md(s){ return s.replace(/\$([^$]+)\$/g,(m,x)=>T(x)); }
+function nw(h){ return '<span style="white-space:nowrap">'+h+'</span>'; }
+
+const W=600,H=404,GX=16,GY=124,CW=40,CH=32,COLS=12,GAP=10,N=84;
+const CARD_W=46,CARD_H=58,CARD_Y=26,CARD_X0=(W-(9*CARD_W+8*10))/2;
+const FILL={A:'#ffd9b0',B:'#cfe0ff',N:'#ffffff',WAIT:'#f3f3f3'};
+const INK={A:'#b35900',B:'#1d4fb8',N:'#777',WAIT:'#aaa'};
+
+const COMBOS=[];
+for(let a=1;a<=9;a++) for(let b=a+1;b<=9;b++) for(let c=b+1;c<=9;c++){
+  const odd=[a,b,c].filter(v=>v%2===1).length;
+  COMBOS.push({v:[a,b,c], cls: odd===3?'A':odd===0?'B':'N'});
+}
+(function(){ const cnt={A:0,B:0,N:0};
+  COMBOS.forEach(o=>{ const j=cnt[o.cls]++;
+    if(o.cls==='A') o.g=[j,0,0]; else if(o.cls==='B') o.g=[j,1,0];
+    else o.g=[j%COLS, 2+Math.floor(j/COLS), GAP];
+  });
+})();
+
+let kVal=84, uVal=0, animId=null, lastCalc='';
+
+function setTex(v){ return '\\{'+v.join(',\\,')+'\\}'; }
+function lexXY(i){ return [GX+(i%COLS)*CW, GY+Math.floor(i/COLS)*CH]; }
+function grpXY(o){ return [GX+o.g[0]*CW, GY+o.g[1]*CH+o.g[2]]; }
+function fo(x,y,w,h,html,st){
+  return '<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;'+st+'">'+html+'</div></foreignObject>';
+}
+function counts(k){ const c={A:0,B:0,N:0}; for(let i=0;i<k;i++) c[COMBOS[i].cls]++; return c; }
+
+function init(){
+  const spans={'f-U':'U','f-A1':'A','f-nA':'0 \\leqq n(A) \\leqq n(U)','f-nU':'n(U)','f-nU2':'n(U)',
+    'f-AB':'A,\\ B','f-AuB':'A \\cup B','f-nAuB':'n(A \\cup B)=n(A)+n(B)'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\begin{aligned} &0 \\leqq P(A) \\leqq 1 \\\\ &P(U)=1, \\qquad P(\\emptyset)=0 \\\\ &A \\text{ と } B \\text{ が排反のとき} \\quad P(A \\cup B)=P(A)+P(B) \\end{aligned}', document.getElementById('f-rule'), true);
+  tex('A \\cap B=\\emptyset \\text{ のとき} \\qquad P(A \\cup B)=P(A)+P(B)', document.getElementById('f-add'), true);
+  document.getElementById('f-problem').innerHTML='1 から 9 までの数を 1 つずつ書いた 9 枚のカードの中から、同時に 3 枚引くとき、'+
+    '3 枚のカードの数がすべて偶数であるか、またはすべて奇数である確率を求めよ。';
+  document.getElementById('result-box').innerHTML='3 枚がすべて奇数である事象を '+nw(T('A')+'、')+'すべて偶数である事象を '+T('B')+' とすると'+
+    katex.renderToString('P(A \\cup B)=\\dfrac{{}_{5}\\mathrm{C}_{3}}{{}_{9}\\mathrm{C}_{3}}+\\dfrac{{}_{4}\\mathrm{C}_{3}}{{}_{9}\\mathrm{C}_{3}}=\\dfrac{10}{84}+\\dfrac{4}{84}=\\dfrac{14}{84}=\\dfrac{1}{6}',{throwOnError:false,displayMode:true})+
+    '求める確率は '+T('\\dfrac{1}{6}')+' です。';
+  document.getElementById('mode-desc').innerHTML='上の段は 9 枚のカードで、奇数をオレンジ、偶数を青の数字で書いてあります。下の表の 84 マスは 3 枚の組 1 つずつで、左上から右へ小さい数の順に並んでいます。'+
+    '「調べた組」を動かすと、そのマスまでの組を調べて、すべて奇数'+nw('（'+T('A')+'）')+'ならオレンジ、すべて偶数'+nw('（'+T('B')+'）')+'なら青に塗ります。いま調べた組のカードは上の段で持ち上がります。'+
+    '「並べかえ」を 0 より大きくすると 84 組すべてを調べた状態になり、1 に近づけるにつれて同じ色のマスを段ごとに集めます。「調べた組」を動かすと、もとの順の並びにもどります。';
+  document.getElementById('note-box').innerHTML='3 枚が「すべて奇数」であり、同時に「すべて偶数」でもある組はありません。だから '+T('A \\cap B=\\emptyset')+
+    ' で、表の中にオレンジと青の両方にあたるマスはなく、色のついたマスは '+T('10+4=14')+' 個とそのまま足せます。'+
+    '引いた順番を区別して数えても、全体は '+T('9 \\times 8 \\times 7=504')+' 通り、すべて奇数は '+T('5 \\times 4 \\times 3=60')+' 通りで、'+
+    T('\\dfrac{60}{504}=\\dfrac{10}{84}')+' と同じ確率になります。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  setK(84); setU(0);
+  draw();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 全事象 $U$ の根元事象の個数を数える',
+      formula:'n(U)={}_{9}\\mathrm{C}_{3}=\\dfrac{9 \\times 8 \\times 7}{3 \\times 2 \\times 1}=84' },
+    { label:'Step 2: 3 枚ともすべて奇数である事象を $A$ とする（奇数は 1, 3, 5, 7, 9 の 5 枚）',
+      formula:'n(A)={}_{5}\\mathrm{C}_{3}=\\dfrac{5 \\times 4 \\times 3}{3 \\times 2 \\times 1}=10 \\qquad P(A)=\\dfrac{10}{84}' },
+    { label:'Step 3: 3 枚ともすべて偶数である事象を $B$ とする（偶数は 2, 4, 6, 8 の 4 枚）',
+      formula:'n(B)={}_{4}\\mathrm{C}_{3}=4 \\qquad P(B)=\\dfrac{4}{84}' },
+    { label:'Step 4: 求める事象を $A,\\ B$ で表す',
+      formula:'\\text{「すべて偶数であるか、またはすべて奇数である」} = A \\cup B' },
+    { label:'Step 5: $A$ と $B$ が排反であることを確かめる',
+      formula:'\\text{すべて奇数かつすべて偶数という組はない} \\qquad A \\cap B=\\emptyset' },
+    { label:'Step 6: 加法定理で確率を足す',
+      formula:'P(A \\cup B)=P(A)+P(B)=\\dfrac{10}{84}+\\dfrac{4}{84}=\\dfrac{14}{84}=\\dfrac{1}{6}' },
+    { label:'Step 7: 図の上での意味',
+      formula:'\\dfrac{14}{84}=\\dfrac{\\text{色のついたマス（オレンジ 10 個と青 4 個）}}{\\text{すべてのマス（84 個）}}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function draw(){
+  const u=uVal, moving=u>0&&u<1, showCur=u===0&&kVal>0;
+  const cur=showCur?COMBOS[kVal-1].v:[];
+  const e=u<0.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
+  let s='', used={};
+
+  for(let n=1;n<=9;n++){
+    const x=CARD_X0+(n-1)*(CARD_W+10), sel=cur.indexOf(n)>=0, y=sel?CARD_Y-12:CARD_Y;
+    s+='<rect x="'+x+'" y="'+y+'" width="'+CARD_W+'" height="'+CARD_H+'" rx="7" fill="#fff" stroke="'+(sel?'var(--c-green)':'#d4dbeb')+'" stroke-width="'+(sel?3:1.5)+'"/>';
+    s+='<text x="'+(x+CARD_W/2)+'" y="'+(y+CARD_H/2+9)+'" text-anchor="middle" font-size="25" font-weight="700" fill="'+(n%2?INK.A:INK.B)+'">'+n+'</text>';
+  }
+  s+='<text x="'+GX+'" y="'+(GY-12)+'" font-size="13" fill="#555">3 枚の組（全部で 84 組）</text>';
+  s+='<text x="550" y="'+(GY-12)+'" text-anchor="middle" font-size="12" fill="#777">見つかった数</text>';
+
+  for(let i=0;i<N;i++){
+    const o=COMBOS[i], p=lexXY(i), q=grpXY(o);
+    const x=p[0]+(q[0]-p[0])*e, y=p[1]+(q[1]-p[1])*e;
+    const done=i<kVal, key=done?o.cls:'WAIT';
+    used[key]=true;
+    s+='<rect x="'+(x+1).toFixed(2)+'" y="'+(y+1).toFixed(2)+'" width="'+(CW-2)+'" height="'+(CH-2)+'" rx="5" fill="'+FILL[key]+'" stroke="#e3e3e3"/>';
+    if(!moving)
+      s+='<text x="'+(x+CW/2).toFixed(2)+'" y="'+(y+CH/2+4).toFixed(2)+'" text-anchor="middle" font-size="11.5" font-weight="'+(done&&o.cls!=='N'?700:400)+'" fill="'+INK[key]+'">'+o.v.join(' ')+'</text>';
+  }
+  if(showCur){
+    const p=lexXY(kVal-1);
+    s+='<rect x="'+(p[0]+1)+'" y="'+(p[1]+1)+'" width="'+(CW-2)+'" height="'+(CH-2)+'" rx="5" fill="none" stroke="var(--c-green)" stroke-width="3">'+
+       '<animate attributeName="stroke-opacity" values="1;0.35;1" dur="1.2s" repeatCount="indefinite"/></rect>';
+  }
+  if(u===1){
+    s+='<rect x="'+(GX-2)+'" y="'+(GY-1)+'" width="'+(COLS*CW+4)+'" height="'+(2*CH+2)+'" rx="6" fill="none" stroke="var(--c-purple)" stroke-width="2" stroke-dasharray="6 4"/>';
+  }
+  const c=counts(kVal), RX=GX+COLS*CW+6, RW=W-RX-4;
+  s+=fo(RX,GY,RW,CH,T('A')+'：'+c.A+' 組','font-size:14px;font-weight:600;color:'+INK.A);
+  s+=fo(RX,GY+CH,RW,CH,T('B')+'：'+c.B+' 組','font-size:14px;font-weight:600;color:'+INK.B);
+  s+='<text x="'+(RX+RW/2)+'" y="'+(GY+GAP+5*CH-6)+'" text-anchor="middle" font-size="12" fill="#777">どちらでもない</text>';
+  s+='<text x="'+(RX+RW/2)+'" y="'+(GY+GAP+5*CH+14)+'" text-anchor="middle" font-size="14" font-weight="600" fill="#777">'+c.N+' 組</text>';
+  document.getElementById('graph').innerHTML=s;
+
+  const sw=(f,cl)=>'<b class="cell" style="background:'+f+(cl?';border:'+cl:'')+'"></b>';
+  let lg='';
+  if(used.A) lg+='<span>'+sw(FILL.A)+nw('すべて奇数（'+T('A')+'）')+'</span>';
+  if(used.B) lg+='<span>'+sw(FILL.B)+nw('すべて偶数（'+T('B')+'）')+'</span>';
+  if(used.N) lg+='<span>'+sw(FILL.N)+'奇数と偶数がまじる</span>';
+  if(used.WAIT) lg+='<span>'+sw(FILL.WAIT)+'まだ調べていない</span>';
+  if(showCur) lg+='<span>'+sw('transparent','2.5px solid var(--c-green)')+'いま調べた組</span>';
+  if(u===1) lg+='<span>'+sw('transparent','2px dashed var(--c-purple)')+nw(T('A \\cup B')+'（上の 2 段）')+'</span>';
+  document.getElementById('legend').innerHTML=lg;
+
+  const ck='k'+kVal+'u'+(u===0?0:u===1?2:1);
+  if(ck!==lastCalc){ lastCalc=ck; liveCalc(c); }
+}
+
+function liveCalc(c){
+  let lc='';
+  if(kVal===0) lc='<div>まだ 1 組も調べていません。「1 組進める」か「はじめから順に調べる」をタップしましょう。</div>';
+  else if(kVal<N){
+    const o=COMBOS[kVal-1];
+    const word=o.cls==='A'?'3 枚ともすべて奇数なので '+T('A')+' に入ります':o.cls==='B'?'3 枚ともすべて偶数なので '+T('B')+' に入ります':'奇数と偶数がまじるので、'+T('A')+' にも '+T('B')+' にも入りません';
+    lc+='<div>いま調べた組 '+T(setTex(o.v))+'　<span style="color:'+INK[o.cls]+';font-weight:600">'+word+'</span></div>';
+    lc+='<div>ここまでに調べた '+T(String(kVal))+' 組のうち、'+T('A')+' に入る組 '+T(String(c.A))+' 個、'+T('B')+' に入る組 '+T(String(c.B))+' 個（残り '+T(String(N-kVal))+' 組）</div>';
+  } else {
+    lc+='<div>84 組すべてを調べ終えました。'+T('n(U)=84,\\quad n(A)=10,\\quad n(B)=4,\\quad A \\cap B=\\emptyset')+'</div>';
+    lc+='<div style="color:var(--c-purple);font-weight:700">'+T('P(A \\cup B)=\\dfrac{n(A)+n(B)}{n(U)}=\\dfrac{10+4}{84}=\\dfrac{14}{84}=\\dfrac{1}{6}')+'</div>';
+    if(uVal===1) lc+='<div>色ごとに集めると、上の 2 段に並んだ '+T('14')+' マスが '+T('A \\cup B')+' です。84 マス全体の '+T('\\dfrac{1}{6}')+' にあたります。</div>';
+  }
+  document.getElementById('live-calc').innerHTML=lc;
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function setK(v,keepU){
+  const nk=Math.max(0,Math.min(N,Math.round(v)));
+  const moved=nk!==kVal; kVal=nk;
+  document.getElementById('k-slider').value=kVal;
+  document.getElementById('k-value').textContent=kVal;
+  if(!keepU && uVal!==0) setU(0);
+  return moved;
+}
+function setU(v,cont){
+  v=Math.max(0,Math.min(1,v));
+  uVal=cont?v:Math.round(v*20)/20;
+  const disp=cont?Math.floor(uVal*20+1e-9)/20:uVal;
+  document.getElementById('u-slider').value=disp;
+  document.getElementById('u-value').textContent=String(disp);
+  document.getElementById('anim-group').textContent=uVal<0.5?'色ごとに集める':'もとの順にもどす';
+  if(uVal>0 && kVal!==N) setK(N,true);
+}
+
+function scan(){
+  stopAnim();
+  const STEP=160; let tLast=performance.now();
+  setK(0); draw();
+  function frame(){
+    const now=performance.now();
+    if(now-tLast>=STEP){ tLast=now; setK(kVal+1); draw(); }
+    animId = kVal<N ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+function sweepU(){
+  stopAnim();
+  const from=uVal, to=uVal<0.5?1:0, dur=Math.max(600,2400*Math.abs(to-from));
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    setU(from+(to-from)*pr, pr<1);
+    draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ks=document.getElementById('k-slider'), us=document.getElementById('u-slider');
+  ks.addEventListener('input',()=>{ stopAnim(); setK(parseInt(ks.value,10)); draw(); });
+  us.addEventListener('input',()=>{ stopAnim(); setU(parseFloat(us.value)); draw(); });
+  document.getElementById('anim-scan').addEventListener('click',scan);
+  document.getElementById('step-one').addEventListener('click',()=>{ stopAnim(); setK(kVal>=N?1:kVal+1); draw(); });
+  document.getElementById('anim-group').addEventListener('click',sweepU);
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toCell(cx,cy,clamp){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
+    let col=Math.floor((sx-GX)/CW), row=Math.floor((sy-GY)/CH);
+    if(!clamp && (col<0||col>=COLS||row<0||row>=N/COLS)) return -1;
+    col=Math.max(0,Math.min(COLS-1,col)); row=Math.max(0,Math.min(N/COLS-1,row));
+    return row*COLS+col;
+  }
+  function startDrag(cx,cy){
+    if(uVal!==0) return;
+    const i=toCell(cx,cy,false);
+    if(i>=0){ stopAnim(); dragging=true; setK(i+1); draw(); }
+  }
+  function moveDrag(cx,cy){ if(dragging){ if(setK(toCell(cx,cy,true)+1)) draw(); } }
+  function endDrag(){ dragging=false; }
+
+  /* a tap also fires a compatibility mousedown after touchend; skip it */
+  let lastTouch=0;
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  /* the first finger movement decides: horizontal drags across the table, vertical is left
+     to scrolling; a touch released without moving selects the tapped cell */
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return;
+    const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(e.cancelable&&dragging) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

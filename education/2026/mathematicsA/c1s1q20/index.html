@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>円順列で数える石の並べ方</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* only the ring keeps the page from scrolling; elsewhere a vertical swipe scrolls,
+     and on the list a horizontal first movement traces the circles */
+  .svg-container#svg-wrap { touch-action: pan-y; }
+  .ring-hit { position: absolute; left: 1.6667%; top: 3.5714%; width: 43.3333%; height: 46.4286%; border-radius: 50%; touch-action: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>円順列で数える石の並べ方</h1>
+  <p class="subtitle">1 つの石を固定して残りを並べる考え方と、1 列の並べ方を 5 通りずつまとめる考え方の両方で、円周上に石を並べる並べ方を数えましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>いくつかのものを円形に並べたものを<b>円順列</b>といいます。円順列では、回転させて重なる並べ方は同じ並べ方と考えます。</p>
+  <p>たとえば <span id="f-abcd"></span> の 4 人が手をつないで輪をつくるとき、<span id="f-a"></span> の位置を固定すれば、残りの 3 人を 3 つの場所に並べるだけで異なる輪がすべて得られます。したがって輪のつくり方は <span id="f-ex"></span> 通りです。一般に、次のことが成り立ちます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>別の見方もできます。<span id="f-n1"></span> 個を 1 列に並べる <span id="f-nf"></span> 通りの並べ方から円をつくると、読み始めの位置だけが違う <span id="f-n2"></span> 通りずつが同じ円になります。</p>
+  <div class="formula-box" id="f-alt"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">回しても同じ円</button>
+    <button class="tab" id="tab2">1 を固定して数える</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>円の番号</label>
+    <input type="range" id="n-slider" min="1" max="24" step="1" value="1">
+    <span class="slider-val" id="n-value">1</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-btn"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 560" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="ring-hit" id="ring-hit"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=560;
+const CX=140,CY=150,R=85,SR=20;          // big circle: centre, orbit radius, stone radius
+const GX=70,GR=590,GY=292,RH=66,CW=(GR-GX)/6;   // grid of the 24 circles
+const PLACES=['ア','イ','ウ','エ'];
+const STONE_FILL='#f5efe2', STONE_LINE='#bfae8a';
+const CUR_FILL='#fff4e6', DONE_FILL='#e8f0fe', DONE_LINE='#b9cdf5';
+
+// the 24 circles, each read clockwise from stone 1 at the top: [1, a, b, c, d]
+const PERMS=[];
+(function gen(pre,rest){
+  if(!rest.length){ PERMS.push([1].concat(pre)); return; }
+  rest.forEach((v,i)=>gen(pre.concat([v]), rest.filter((_,j)=>j!==i)));
+})([],[2,3,4,5]);
+
+let mode=1, idx=0, rot=0, animId=null;
+let drawn={};   // what the current draw() put on the figure; the legend is built from it
+
+function seqTex(a){ return a.join('\\;'); }
+function angOf(k,r){ return (-90+72*(k+r))*Math.PI/180; }
+function snapped(){ return Math.abs(rot-Math.round(rot))<1e-6; }
+function turns(){ return ((Math.round(rot)%5)+5)%5; }
+
+function init(){
+  const spans={'f-abcd':'\\mathrm{A},\\ \\mathrm{B},\\ \\mathrm{C},\\ \\mathrm{D}','f-a':'\\mathrm{A}',
+    'f-ex':'(4-1)!=3!=6','f-n1':'n','f-n2':'n','f-nf':'n!'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\text{異なる } n \\text{ 個のものの円順列の総数は } (n-1)!', document.getElementById('f-rule'), true);
+  tex('\\dfrac{n!}{n}=(n-1)!', document.getElementById('f-alt'), true);
+  tex('\\begin{gathered}\\text{1, 2, 3, 4, 5 の数字を 1 つずつ書いた合計 5 個の石を、}\\\\ \\text{円周上に並べる並べ方は何通りあるか。}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('(5-1)!=4!=4\\times 3\\times 2\\times 1=24 \\qquad \\text{答え　24 通り}', document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 回して重なる並べ方は同じなので、石 1 を真上に固定する',
+      formula:'\\text{石 } 1 \\text{ の位置を真上に決める}' },
+    { label:'Step 2: 石 1 から時計回りに、残りの場所をア、イ、ウ、エとする',
+      formula:'\\text{残りの石 } 2,\\ 3,\\ 4,\\ 5 \\text{ を 4 つの場所に並べる}' },
+    { label:'Step 3: 場所ごとに選べる石の数を数える',
+      formula:'\\text{ア}: 4 \\text{ 通り},\\quad \\text{イ}: 3 \\text{ 通り},\\quad \\text{ウ}: 2 \\text{ 通り},\\quad \\text{エ}: 1 \\text{ 通り}' },
+    { label:'Step 4: 積の法則でかけ合わせる',
+      formula:'4\\times 3\\times 2\\times 1=4!=24' },
+    { label:'Step 5: 円順列の公式に当てはめて確かめる',
+      formula:'(5-1)!=4!=24' },
+    { label:'Step 6: 別の見方（1 列に並べてから 5 通りずつまとめる）',
+      formula:'\\dfrac{5!}{5}=\\dfrac{120}{5}=24' },
+    { label:'Step 7: 図の上での意味',
+      formula:'\\text{下の一覧に並ぶ異なる円は全部で } 24 \\text{ 個}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+function stone(x,y,r,num,fs){
+  const one=num===1;
+  return '<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="'+r+'" fill="'+(one?'var(--c-purple)':STONE_FILL)+
+         '" stroke="'+(one?'var(--c-purple)':STONE_LINE)+'" stroke-width="1.5"/>'+
+         '<text x="'+x.toFixed(2)+'" y="'+(y+fs*0.36).toFixed(2)+'" text-anchor="middle" font-size="'+fs+
+         '" font-weight="700" fill="'+(one?'#fff':'#5a4a2a')+'">'+num+'</text>';
+}
+function candidate(x,y,num,chosen){
+  return '<circle cx="'+x+'" cy="'+y+'" r="11" fill="'+(chosen?CUR_FILL:'#fff')+'" stroke="'+(chosen?'var(--c-orange)':'#ccc')+
+         '" stroke-width="'+(chosen?2.5:1.5)+'"/>'+
+         '<text x="'+x+'" y="'+(y+4.5)+'" text-anchor="middle" font-size="13" font-weight="700" fill="'+(chosen?'#b35c00':'#aaa')+'">'+num+'</text>';
+}
+
+function drawBig(){
+  const arr=PERMS[idx], r=mode===1?rot:0;
+  let s='<circle cx="'+CX+'" cy="'+CY+'" r="'+R+'" fill="none" stroke="#ddd" stroke-width="2" stroke-dasharray="4 5"/>';
+  if(mode===2){
+    s+='<circle cx="'+CX+'" cy="'+(CY-R)+'" r="'+(SR+6)+'" fill="none" stroke="var(--c-purple)" stroke-width="2" stroke-dasharray="4 3"/>';
+    s+='<text x="'+CX+'" y="'+(CY-R-SR-12)+'" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-purple)"'+HALO+'>固定</text>';
+    for(let k=1;k<5;k++){
+      const a=angOf(k,0), x=CX+(R+37)*Math.cos(a), y=CY+(R+37)*Math.sin(a);
+      s+='<text x="'+x.toFixed(2)+'" y="'+(y+5).toFixed(2)+'" text-anchor="middle" font-size="15" font-weight="700" fill="#b35c00"'+HALO+'>'+PLACES[k-1]+'</text>';
+    }
+  }else{
+    const ty=CY-R-SR-6;
+    s+='<polygon points="'+(CX-9)+','+(ty-13)+' '+(CX+9)+','+(ty-13)+' '+CX+','+ty+'" fill="var(--c-orange)">'+
+       '<animate attributeName="opacity" values="1;0.35;1" dur="1.6s" repeatCount="indefinite"/></polygon>';
+    s+='<text x="'+(CX+16)+'" y="'+(ty-2)+'" font-size="12" font-weight="700" fill="var(--c-orange)"'+HALO+'>読み始め</text>';
+    const RA=R+37, a0=10*Math.PI/180, a1=80*Math.PI/180;
+    const x0=CX+RA*Math.cos(a0), y0=CY+RA*Math.sin(a0), x1=CX+RA*Math.cos(a1), y1=CY+RA*Math.sin(a1);
+    s+='<path d="M '+x0.toFixed(2)+' '+y0.toFixed(2)+' A '+RA+' '+RA+' 0 0 1 '+x1.toFixed(2)+' '+y1.toFixed(2)+'" fill="none" stroke="#bbb" stroke-width="2.5"/>';
+    const tx=-Math.sin(a1), ty2=Math.cos(a1), nxv=Math.cos(a1), nyv=Math.sin(a1);
+    s+='<polygon points="'+(x1+tx*10).toFixed(2)+','+(y1+ty2*10).toFixed(2)+' '+(x1+nxv*6).toFixed(2)+','+(y1+nyv*6).toFixed(2)+' '+
+       (x1-nxv*6).toFixed(2)+','+(y1-nyv*6).toFixed(2)+'" fill="#bbb"/>';
+    s+='<text x="'+(CX+100)+'" y="'+(CY+116)+'" font-size="12" fill="#999"'+HALO+'>時計回り</text>';
+  }
+  if(mode!==2) drawn.start=true;
+  for(let k=0;k<5;k++){
+    const a=angOf(k,r);
+    s+=stone(CX+R*Math.cos(a), CY+R*Math.sin(a), SR, arr[k], 18);
+  }
+  drawn.stones=true;
+  return s;
+}
+
+function drawReadings(){
+  const arr=PERMS[idx], hr=snapped()?turns():-1;
+  let s='<text x="300" y="28" font-size="13" font-weight="700" fill="#555">上の位置から時計回りに読んだ 1 列の並べ方</text>';
+  s+='<text x="540" y="45" text-anchor="middle" font-size="11" fill="#999">回した角</text>';
+  for(let q=0;q<5;q++){
+    const y=72+44*q, st=(5-q)%5;
+    if(q===hr){ drawn.readRow=true; s+='<rect x="298" y="'+(y-20)+'" width="286" height="40" rx="8" fill="'+CUR_FILL+'" stroke="var(--c-orange)" stroke-width="2.5"/>'; }
+    for(let j=0;j<5;j++) s+=stone(322+34*j, y, 14, arr[(st+j)%5], 14);
+    s+='<text x="540" y="'+(y+5)+'" text-anchor="middle" font-size="13" fill="'+(q===hr?'#b35c00':'#888')+'" font-weight="700">'+(72*q)+'°</text>';
+  }
+  return s;
+}
+
+function drawFixed(){
+  const arr=PERMS[idx];
+  let s='<text x="300" y="28" font-size="13" font-weight="700" fill="#555">1 を固定して、残りの場所に 2〜5 を並べる</text>';
+  let used=[];
+  for(let c=0;c<4;c++){
+    const x=340+68*c, cands=[2,3,4,5].filter(v=>used.indexOf(v)<0);
+    s+='<text x="'+x+'" y="56" text-anchor="middle" font-size="15" font-weight="700" fill="#b35c00">'+PLACES[c]+'</text>';
+    cands.forEach((v,i)=>{ const ch=v===arr[c+1]; if(ch) drawn.chosen=true; else drawn.unchosen=true; s+=candidate(x, 80+28*i, v, ch); });
+    s+='<text x="'+x+'" y="206" text-anchor="middle" font-size="12" fill="#666">'+cands.length+' 通り</text>';
+    used.push(arr[c+1]);
+  }
+  s+='<foreignObject x="320" y="216" width="250" height="44"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:17px;white-space:nowrap;color:#333">'+
+     T('4\\times 3\\times 2\\times 1=24')+'</div></foreignObject>';
+  return s;
+}
+
+function cellCenter(i){ return [GX+CW*(i%6+0.5), GY+RH*(Math.floor(i/6)+0.5)]; }
+function drawGrid(){
+  let s='<line x1="12" y1="'+(GY-8)+'" x2="588" y2="'+(GY-8)+'" stroke="#eee" stroke-width="1.5"/>';
+  for(let row=0;row<4;row++){
+    const cy=GY+RH*(row+0.5);
+    s+='<text x="36" y="'+(cy-6)+'" text-anchor="middle" font-size="10" fill="#999">1 の次</text>';
+    s+='<text x="36" y="'+(cy+15)+'" text-anchor="middle" font-size="16" font-weight="700" fill="#5a4a2a">'+(row+2)+'</text>';
+  }
+  PERMS.forEach((p,i)=>{
+    const [cx,cy]=cellCenter(i), cur=i===idx, done=mode===2&&i<idx;
+    if(cur) drawn.cur=true; if(done) drawn.done=true;
+    s+='<rect x="'+(cx-CW/2+4).toFixed(2)+'" y="'+(cy-RH/2+2)+'" width="'+(CW-8).toFixed(2)+'" height="'+(RH-4)+'" rx="8" fill="'+
+       (cur?CUR_FILL:done?DONE_FILL:'#fff')+'" stroke="'+(cur?'var(--c-orange)':done?DONE_LINE:'#eee')+'" stroke-width="'+(cur?3:1.5)+'"/>';
+    s+='<circle cx="'+cx.toFixed(2)+'" cy="'+cy+'" r="18" fill="none" stroke="#ddd" stroke-width="1.2"/>';
+    for(let k=0;k<5;k++){ const a=angOf(k,0); s+=stone(cx+18*Math.cos(a), cy+18*Math.sin(a), 8, p[k], 10); }
+  });
+  return s;
+}
+
+function legendHtml(){
+  const sw=(st,txt)=>'<span><b style="'+st+'"></b>'+txt+'</span>';
+  let h='';
+  if(drawn.stones){
+    h+=sw('background:var(--c-purple);border-radius:50%', mode===2?'石 1（固定）':'石 1');
+    h+=sw('background:'+STONE_FILL+';border:1px solid '+STONE_LINE+';border-radius:50%','石 2〜5');
+  }
+  if(drawn.start) h+=sw('background:var(--c-orange);border-radius:0;clip-path:polygon(0 0,100% 0,50% 100%)','読み始めの位置（真上）');
+  if(drawn.chosen) h+=sw('background:'+CUR_FILL+';border:2px solid var(--c-orange);border-radius:50%','その場所に選んだ石');
+  if(drawn.unchosen) h+=sw('background:#fff;border:1px solid #ccc;border-radius:50%','選べたが選ばなかった石');
+  if(drawn.cur||drawn.readRow)
+    h+=sw('background:'+CUR_FILL+';border:2px solid var(--c-orange)',
+          drawn.cur&&drawn.readRow?'いまの円／いま読んだ並べ方':drawn.cur?'いまの円':'いま読んだ並べ方');
+  if(drawn.done) h+=sw('background:'+DONE_FILL+';border:1px solid '+DONE_LINE,'数え終わった円');
+  return h;
+}
+
+function draw(){
+  drawn={};
+  let s=drawBig()+(mode===1?drawReadings():drawFixed())+drawGrid();
+  document.getElementById('graph').innerHTML=s;
+  const lg=document.getElementById('legend'), lh=legendHtml();
+  if(lg.innerHTML!==lh) lg.innerHTML=lh;
+  const arr=PERMS[idx], k=idx+1, lc=document.getElementById('live-calc');
+  if(mode===1){
+    const st=(5-turns())%5, read=arr.map((_,j)=>arr[(st+j)%5]);
+    lc.innerHTML=
+      '<div>いまの円: 番号 '+T(String(k))+'　'+(snapped()
+        ? '回した角 '+T((72*turns())+'^\\circ')+'　上の位置から時計回りに読むと '+T(seqTex(read))
+        : '回している途中です<span style="white-space:nowrap">（'+T('72^\\circ')+' ごとの</span>位置で止まったときに読みます）')+'</div>'+
+      '<div>1 つの円から、読み始めの位置を変えて 5 通りの 1 列の並べ方が読めます</div>'+
+      '<div style="color:var(--c-purple)">'+T('\\dfrac{5!}{5}=\\dfrac{120}{5}=24')+'</div>';
+  }else{
+    lc.innerHTML=
+      '<div>いまの円: 番号 '+T(String(k))+'　ア〜エ の石 '+T(seqTex(arr.slice(1)))+'</div>'+
+      '<div>'+(k===1?'番号 '+T('1')+' の円を数えました':'番号 '+T('1')+' から '+T(String(k))+' までの '+T(String(k))+' 個の円を数えました')+'（全部で 24 個）</div>'+
+      '<div style="color:var(--c-purple)">'+T('4\\times 3\\times 2\\times 1=4!=24')+'</div>';
+  }
+}
+
+function setIdx(v){
+  idx=Math.max(0,Math.min(23,Math.round(v)));
+  document.getElementById('n-slider').value=idx+1;
+  document.getElementById('n-value').textContent=idx+1;
+}
+
+function applyMode(){
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  document.getElementById('ring-hit').style.display=mode===1?'':'none';
+  if(mode===1){
+    document.getElementById('anim-btn').textContent='円を 1 周回す';
+    document.getElementById('mode-desc').innerHTML=
+      '左上の大きい円を回すと、真上から時計回りに読んだ 1 列の並べ方が '+T('72^\\circ')+' ごとに入れかわり、右の 5 行を順にたどります。'+
+      'それでも石どうしの並び順は変わらないので、下の一覧ではずっと同じ円に枠が付いたままです。';
+    document.getElementById('drag-hint').textContent='大きい円のまわりをドラッグすると円が回ります。下の一覧はタップするか横になぞると円を選べます（縦に動かすと画面がスクロールします）。';
+    document.getElementById('note-box').innerHTML=
+      '5 個の石を 1 列に並べる並べ方は '+T('5!=120')+' 通りありますが、1 つの円からは 5 通りの 1 列の並べ方が読めるので、'+
+      '120 通りは 5 通りずつ同じ円にまとまります。だから異なる円は '+T('120\\div 5=24')+' 個です。';
+  }else{
+    document.getElementById('anim-btn').textContent='順に 24 個数える';
+    document.getElementById('mode-desc').innerHTML=
+      '石 1 を真上に固定し、そこから時計回りの場所をア、イ、ウ、エとします。右の図のように、ア には 4 個、イ には残りの 3 個、ウ には 2 個、エ には 1 個から選べます。'+
+      '下の一覧は、1 の次（ア）の石で行を分けてあります。';
+    document.getElementById('drag-hint').textContent='下の一覧をタップするか横になぞると、その円の石がア〜エに入ります（縦に動かすと画面がスクロールします）。';
+    document.getElementById('note-box').innerHTML=
+      '石 1 を固定しないで 5 個を 5 つの場所に並べると、同じ円を回転のちがいで 5 回ずつ数えてしまいます。'+
+      '石 1 を置いた場所を基準にすると、残りの 4 つの場所が区別できるので、ふつうの順列 '+T('4!')+' で数えられます。';
+  }
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function ease(u){ return u<0.5?2*u*u:1-Math.pow(-2*u+2,2)/2; }
+
+function spin(){
+  stopAnim();
+  const base=Math.round(rot), SEG=1250, MOVE=900;
+  rot=base; draw();
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const el=ts-t0, seg=Math.floor(el/SEG);
+    if(seg>=5){ rot=((base%5)+5)%5; draw(); animId=null; return; }
+    rot=base+seg+ease(Math.min((el-seg*SEG)/MOVE,1));
+    draw();
+    animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+function countAll(){
+  stopAnim();
+  setIdx(0); draw();
+  let t0=null, k=0;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    if(ts-t0>=260){ t0=ts; k++; setIdx(k); draw(); }   // each circle stays at least 260 ms
+    animId=k<23?requestAnimationFrame(frame):null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ns=document.getElementById('n-slider');
+  ns.addEventListener('input',()=>{ stopAnim(); setIdx(parseInt(ns.value,10)-1); rot=0; draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ stopAnim(); mode=1; rot=0; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ stopAnim(); mode=2; rot=0; applyMode(); });
+  document.getElementById('anim-btn').addEventListener('click',()=>{ if(mode===1) spin(); else countAll(); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let zone=null, lastA=0;
+  function pt(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    return [(cx-rect.left)/rect.width*W, (cy-rect.top)/rect.height*H];
+  }
+  function gridIdx(x,y){
+    const col=Math.max(0,Math.min(5,Math.floor((x-GX)/CW))), row=Math.max(0,Math.min(3,Math.floor((y-GY)/RH)));
+    return row*6+col;
+  }
+  // the ring zone is the whole disc covered by #ring-hit, so every touch that blocks scrolling turns the circle
+  function zoneAt(x,y){
+    if(x>=GX && x<=GR && y>=GY && y<=GY+4*RH) return 'grid';
+    if(mode===1 && Math.hypot(x-CX,y-CY)<=R+45 && y<GY-8) return 'ring';
+    return null;
+  }
+  function startDrag(cx,cy){
+    const [x,y]=pt(cx,cy), z=zoneAt(x,y);
+    if(z==='grid'){
+      stopAnim(); zone='grid'; setIdx(gridIdx(x,y)); rot=0; draw();
+    }else if(z==='ring'){
+      stopAnim(); zone='ring'; lastA=Math.hypot(x-CX,y-CY)<20?null:Math.atan2(y-CY,x-CX);
+    }
+  }
+  function moveDrag(cx,cy){
+    if(!zone) return;
+    const [x,y]=pt(cx,cy);
+    if(zone==='grid'){ const n=gridIdx(x,y); if(n!==idx){ setIdx(n); draw(); } return; }
+    if(Math.hypot(x-CX,y-CY)<20) return;   // the angle is unreliable right at the centre
+    const a=Math.atan2(y-CY,x-CX);
+    if(lastA===null){ lastA=a; return; }
+    let da=a-lastA;
+    if(da>Math.PI) da-=2*Math.PI; else if(da<-Math.PI) da+=2*Math.PI;
+    lastA=a; rot+=da/(2*Math.PI/5); draw();
+  }
+  function endDrag(){ if(zone==='ring'){ rot=((Math.round(rot)%5)+5)%5; draw(); } zone=null; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(zone){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  /* the ring turns at once (touch-action: none there); on the list the first finger movement
+     decides: horizontal traces the circles, vertical is left to scrolling, and a touch
+     released without moving selects the tapped circle */
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{
+    tp=null;
+    if(e.touches.length!==1) return;
+    const t=e.touches[0], [x,y]=pt(t.clientX,t.clientY), z=zoneAt(x,y);
+    if(z==='ring') startDrag(t.clientX,t.clientY);
+    else if(z==='grid') tp={x:t.clientX, y:t.clientY, dir:''};
+  }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    const t=e.touches[0];
+    if(zone==='ring'){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); return; }
+    if(!tp) return;
+    const dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&zone){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{
+    if(tp&&!tp.dir) startDrag(tp.x,tp.y);
+    if(zone&&e.cancelable) e.preventDefault();
+    tp=null; endDrag();
+  }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

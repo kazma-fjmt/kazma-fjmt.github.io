@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>点の移動と反復試行</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .compare-table .goal { color: var(--c-green); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.chipb { width: 18px; height: 14px; background: #dbe7ff; border: 2px solid var(--c-blue); }
+  .legend > span > b.chipg { width: 18px; height: 14px; background: #f1f1f1; border: 2px solid #999; }
+  .legend > span > b.chipq { width: 18px; height: 14px; background: #fff; border: 1.5px dashed #ccc; }
+  .legend > span > b.pdot { border-radius: 50%; background: var(--c-orange); }
+  .legend > span > b.gring { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2.5px solid var(--c-green); }
+  .legend > span > b.oring { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px dashed var(--c-orange); }
+  .legend > span > b.gdot { width: 7px; height: 7px; border-radius: 50%; background: #c4c4c4; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>点の移動と反復試行</h1>
+  <p class="subtitle">さいころの目で数直線上を動く点 <span class="pn"></span> が、6 回投げた後にちょうど座標 3 にくる確率を、動いた道を 1 本ずつかきながら求めましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>点 <span class="pn"></span> は数直線上の原点 <span class="on"></span> から出発し、さいころの出る目が 5 以上ならば <span id="f-p2"></span> だけ、4 以下ならば <span id="f-m1"></span> だけ動きます。さいころを 6 回投げるとき、5 以上の目が <span id="f-r1"></span> 回出ると 4 以下の目は <span id="f-r2"></span> 回出るので、<span class="pn"></span> の座標は次のようになります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>この座標は 5 以上の目が出た回数 <span id="f-r3"></span> だけで決まり、目の出る順序には関係しません。そこで、<span class="pn"></span> がある座標にくる確率は「5 以上の目がちょうど <span id="f-r4"></span> 回出る」反復試行の確率として求められます。たとえば、6 回投げて <span class="pn"></span> がちょうど原点にくるのは <span id="f-r0"></span> のときで、その確率は次のとおりです。</p>
+  <div class="formula-box" id="f-ex"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">座標 3 にくる（解く問題）</button>
+    <button class="tab" id="tab2">原点にくる（上の例）</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>5 以上の目が出る回数 <span id="lbl-r"></span></label>
+    <input type="range" id="r-slider" min="0" max="6" step="1" value="3">
+    <span class="slider-val" id="r-value">3</span>
+  </div>
+  <div class="slider-row">
+    <label>かいた道の本数</label>
+    <input type="range" id="k-slider" min="0" max="20" step="1" value="0">
+    <span class="slider-val" id="k-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="hop"><span class="pn"></span> を動かす</button>
+    <button class="btn" id="all">残りの道をすべてかく</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 452" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="prob-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// keep a formula together with the punctuation right after it
+function TP(l,p){return '<span style="white-space:nowrap">'+T(l)+p+'</span>';}
+
+const W=600,H=452,NLY=110,ROW0=178,RS=37,HOP=440,STEP=260;
+const CASES={
+  1:{ target:3, tR:3, name:'座標 3' },
+  2:{ target:0, tR:2, name:'原点' }
+};
+let mode=1, C=CASES[1], rVal=3, kVal=0, hVal=0, LIST=[], animId=null;
+let PN='', ON='', LG=null, lastLeg=null;
+const HALOFO='text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff';
+
+function X(c){ return 70+(c+6)*27.4; }
+function rowY(k){ return ROW0+k*RS; }
+function gcd(a,b){ while(b){ const t=a%b; a=b; b=t; } return a; }
+function fr(a,b){ const g=gcd(a,b); a/=g; b/=g; return b===1?String(a):'\\dfrac{'+a+'}{'+b+'}'; }
+function comb(n,r){ let v=1; for(let i=1;i<=r;i++) v=v*(n-r+i)/i; return Math.round(v); }
+function combos(n,r){
+  // every order of +2 (r times) and -1 (n-r times), as arrays of moves
+  const out=[];
+  (function rec(start,chosen){
+    if(chosen.length===r){ const a=new Array(n).fill(-1); chosen.forEach(i=>a[i]=2); out.push(a); return; }
+    for(let i=start;i<n;i++) rec(i+1,chosen.concat(i));
+  })(0,[]);
+  return out;
+}
+function pw(b,e){ return e===1 ? b : b+'^{'+e+'}'; }
+function nCr(r){ return '{}_{6}\\mathrm{C}_{'+r+'}'; }
+function endC(r){ return 3*r-6; }
+function patNum(r){ return Math.pow(2,6-r); }          // (1/3)^r (2/3)^(6-r) = 2^(6-r)/729
+function probTex(r){
+  let f=nCr(r);
+  if(r>0) f+=pw('\\left(\\dfrac{1}{3}\\right)',r);
+  if(r<6) f+=pw('\\left(\\dfrac{2}{3}\\right)',6-r);
+  const cf=comb(6,r), num=cf*patNum(r);
+  f+='='+(cf>1?cf+'\\cdot '+fr(patNum(r),729)+'=':'')+'\\dfrac{'+num+'}{729}';
+  if(gcd(num,729)>1) f+='='+fr(num,729);
+  return f;
+}
+// position after h hops (h may be fractional while animating)
+function posAt(pat,h){
+  let p=0; const d=Math.floor(h);
+  for(let i=0;i<d && i<6;i++) p+=pat[i];
+  if(d<6) p+=pat[d]*(h-d);
+  return p;
+}
+
+function init(){
+  PN=T('\\mathrm{P}'); ON=T('\\mathrm{O}');
+  document.querySelectorAll('.pn').forEach(e=>e.innerHTML=PN);
+  document.querySelectorAll('.on').forEach(e=>e.innerHTML=ON);
+  const spans={'f-p2':'+2','f-m1':'-1','f-r1':'r','f-r2':'6-r','f-r3':'r','f-r4':'r','f-r0':'3r-6=0 \\text{ すなわち } r=2','lbl-r':'r'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('(+2)\\cdot r+(-1)\\cdot(6-r)=3r-6', document.getElementById('f-rule'), true);
+  tex('{}_{6}\\mathrm{C}_{2}\\left(\\dfrac{2}{6}\\right)^{2}\\left(\\dfrac{4}{6}\\right)^{4}=15\\cdot\\left(\\dfrac{1}{3}\\right)^{2}\\left(\\dfrac{2}{3}\\right)^{4}=\\dfrac{80}{243}', document.getElementById('f-ex'), true);
+  document.getElementById('f-problem').innerHTML=
+    '点 '+PN+' は、数直線上の原点 '+ON+' から出発し、さいころの出る目が 5 以上ならば '+T('+2')+' だけ、4 以下ならば '+T('-1')+' だけ動く。'+
+    'さいころを 6 回投げて、'+PN+' の座標がちょうど 3 になる確率を求める。';
+  tex('{}_{6}\\mathrm{C}_{3}\\left(\\dfrac{2}{6}\\right)^{3}\\left(\\dfrac{4}{6}\\right)^{3}=20\\cdot\\left(\\dfrac{1}{3}\\right)^{3}\\left(\\dfrac{2}{3}\\right)^{3}=\\dfrac{160}{729}', document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 1 回投げたときの、5 以上の目と 4 以下の目の確率',
+      formula:'5 \\text{ 以上の目：}\\dfrac{2}{6}=\\dfrac{1}{3}, \\qquad 4 \\text{ 以下の目：}\\dfrac{4}{6}=\\dfrac{2}{3}' },
+    { label:'Step 2: 6 回のうち 5 以上の目が '+T('r')+' 回出ると、4 以下の目は '+T('6-r')+' 回。このときの '+PN+' の座標',
+      formula:'(+2)\\cdot r+(-1)\\cdot(6-r)=3r-6' },
+    { label:'Step 3: 座標はちょうど 3 だから、'+T('r')+' を求める',
+      formula:'3r-6=3 \\quad \\text{すなわち} \\quad r=3' },
+    { label:'Step 4: 6 回のうちちょうど 3 回 5 以上の目が出る確率なので、反復試行の確率の式を使う',
+      formula:'{}_{6}\\mathrm{C}_{3}\\left(\\dfrac{2}{6}\\right)^{3}\\left(\\dfrac{4}{6}\\right)^{3}' },
+    { label:'Step 5: 5 以上の目が出る 3 回の選び方を数える',
+      formula:'{}_{6}\\mathrm{C}_{3}=\\dfrac{6\\cdot 5\\cdot 4}{3\\cdot 2\\cdot 1}=20' },
+    { label:'Step 6: 計算する',
+      formula:'20\\cdot\\left(\\dfrac{1}{3}\\right)^{3}\\left(\\dfrac{2}{3}\\right)^{3}=20\\cdot\\dfrac{1}{27}\\cdot\\dfrac{8}{27}=\\dfrac{160}{729}' },
+    { label:'Step 7: 図の上での意味（座標 3 に着く道が 20 本あり、どの道も確率は同じ）',
+      formula:'\\left(\\dfrac{1}{3}\\right)^{3}\\left(\\dfrac{2}{3}\\right)^{3}=\\dfrac{8}{729} \\text{ の道が 20 本で } \\dfrac{160}{729}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function pathPts(pat,h){
+  const pts=[[X(0),rowY(0)]], d=Math.floor(h);
+  let p=0;
+  for(let i=0;i<d && i<6;i++){ p+=pat[i]; pts.push([X(p),rowY(i+1)]); }
+  if(d<6 && h>d) pts.push([X(p+pat[d]*(h-d)),rowY(h)]);
+  return pts.map(q=>q[0].toFixed(2)+','+q[1].toFixed(2)).join(' ');
+}
+
+function draw(){
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  const cur=kVal>0?LIST[kVal-1]:null, tg=C.target, ec=endC(rVal);
+  const F={up:false,down:false,blank:false,lattice:false,dots:false,cur:false,old:false};
+  let s='';
+  // chips: the result of each throw
+  for(let i=0;i<6;i++){
+    const cx=300+(i-2.5)*72, shown=cur && hVal>i, up=shown && cur[i]>0;
+    if(shown){ if(up) F.up=true; else F.down=true; } else F.blank=true;
+    s+='<text x="'+cx+'" y="11" text-anchor="middle" font-size="10" fill="#999">'+(i+1)+' 回目</text>';
+    if(shown){
+      s+='<rect x="'+(cx-30)+'" y="15" width="60" height="38" rx="7" fill="'+(up?'#dbe7ff':'#f1f1f1')+'" stroke="'+(up?'var(--c-blue)':'#999')+'" stroke-width="2"/>';
+      s+='<text x="'+cx+'" y="30" text-anchor="middle" font-size="11" fill="'+(up?'var(--c-blue)':'#666')+'">'+(up?'5 以上':'4 以下')+'</text>';
+      s+='<text x="'+cx+'" y="47" text-anchor="middle" font-size="15" font-weight="700" fill="'+(up?'var(--c-blue)':'#666')+'">'+(up?'+2':'−1')+'</text>';
+    }else{
+      s+='<rect x="'+(cx-30)+'" y="15" width="60" height="38" rx="7" fill="#fff" stroke="#ccc" stroke-dasharray="5 4"/>';
+      s+='<text x="'+cx+'" y="40" text-anchor="middle" font-size="15" fill="#bbb">?</text>';
+    }
+  }
+  // guides from the number line down to the possible end points
+  for(let c=-6;c<=12;c+=3) s+='<line x1="'+X(c).toFixed(2)+'" y1="'+(NLY+26)+'" x2="'+X(c).toFixed(2)+'" y2="'+rowY(6)+'" stroke="#f0f0f0" stroke-width="1.5"/>';
+  // number line
+  s+='<line x1="'+(X(-6)-14)+'" y1="'+NLY+'" x2="'+(X(12)+22)+'" y2="'+NLY+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<path d="M'+(X(12)+26)+','+NLY+' l-9,-5 v10 z" fill="#999"/>';
+  let nl='';
+  for(let c=-6;c<=12;c++){
+    const x=X(c).toFixed(2), big=c%3===0, isT=c===tg;
+    s+='<line x1="'+x+'" y1="'+(NLY-(big?6:4))+'" x2="'+x+'" y2="'+(NLY+(big?6:4))+'" stroke="#999" stroke-width="1.2"/>';
+    if(c===0) nl+='<foreignObject x="'+(X(0)-12).toFixed(2)+'" y="'+(NLY+(isT?14:8))+'" width="24" height="20"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:1;color:'+(isT?'var(--c-green)':'#666')+';font-weight:'+(isT?700:400)+';'+HALOFO+'">'+ON+'</div></foreignObject>';
+    else nl+='<text x="'+x+'" y="'+(NLY+(isT?24:21))+'" text-anchor="middle" font-size="'+(big?12:10)+'" fill="'+(isT?'var(--c-green)':(big?'#666':'#aaa'))+'" font-weight="'+(isT?700:400)+'"'+HALO+'>'+(c<0?'−'+(-c):c)+'</text>';
+  }
+  s+=nl;
+  s+='<circle cx="'+X(tg).toFixed(2)+'" cy="'+NLY+'" r="12" fill="none" stroke="var(--c-green)" stroke-width="2.5"/>';
+  // lattice: every position P can be in after k throws, and every single move
+  s+='<text x="36" y="'+(ROW0-18)+'" text-anchor="middle" font-size="11" fill="#999">投げた回数</text>';
+  for(let k=0;k<=6;k++){
+    s+='<text x="36" y="'+(rowY(k)+4)+'" text-anchor="middle" font-size="12" fill="#888">'+k+'</text>';
+    for(let j=0;j<=k && k<6;j++){
+      const c=3*j-k;
+      F.lattice=true;
+      s+='<line x1="'+X(c).toFixed(2)+'" y1="'+rowY(k)+'" x2="'+X(c+2).toFixed(2)+'" y2="'+rowY(k+1)+'" stroke="#e2e2e2" stroke-width="1.5"/>';
+      s+='<line x1="'+X(c).toFixed(2)+'" y1="'+rowY(k)+'" x2="'+X(c-1).toFixed(2)+'" y2="'+rowY(k+1)+'" stroke="#e2e2e2" stroke-width="1.5"/>';
+    }
+  }
+  // P: head of the path (drawn last); skip the lattice dot it would cover completely
+  const hp=cur?posAt(cur,hVal):0, hx=X(hp), hy=rowY(cur?hVal:0);
+  for(let k=0;k<=6;k++) for(let j=0;j<=k;j++){
+    const dx=X(3*j-k), dy=rowY(k);
+    if(Math.hypot(dx-hx,dy-hy)<3) continue;
+    F.dots=true;
+    s+='<circle cx="'+dx.toFixed(2)+'" cy="'+dy+'" r="3.2" fill="#c4c4c4"/>';
+  }
+  // paths already drawn, then the current one
+  if(kVal>1) F.old=true;
+  for(let i=0;i<kVal-1;i++) s+='<polyline points="'+pathPts(LIST[i],6)+'" fill="none" stroke="#f7c08a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity=".85"/>';
+  if(cur && hVal>0) F.cur=true;
+  if(cur) s+='<polyline points="'+pathPts(cur,hVal)+'" fill="none" stroke="var(--c-orange)" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>';
+  // end points: target (green ring) and the end for the current r (dashed orange ring)
+  s+='<circle cx="'+X(tg).toFixed(2)+'" cy="'+rowY(6)+'" r="13" fill="none" stroke="var(--c-green)" stroke-width="2.5"/>';
+  s+='<circle cx="'+X(ec).toFixed(2)+'" cy="'+rowY(6)+'" r="8.5" fill="none" stroke="var(--c-orange)" stroke-width="2" stroke-dasharray="4 3"/>';
+  let lab='';
+  for(let r=0;r<=6;r++){
+    const cx=X(endC(r)), sel=r===rVal, isT=r===C.tR;
+    const col=sel?'var(--c-orange)':(isT?'var(--c-green)':'#999');
+    lab+='<foreignObject x="'+(cx-30).toFixed(2)+'" y="'+(rowY(6)+14)+'" width="60" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:13px;white-space:nowrap;color:'+col+';font-weight:'+(sel||isT?700:400)+'">'+T('r='+r)+'</div></foreignObject>';
+  }
+  s+=lab;
+  // P: head of the path and the point on the number line (hops along an arc)
+  const fr0=cur&&hVal<6?hVal-Math.floor(hVal):0;
+  s+='<circle cx="'+hx.toFixed(2)+'" cy="'+hy.toFixed(2)+'" r="6" fill="var(--c-orange)" stroke="#fff" stroke-width="1.5"/>';
+  const py=NLY-30*Math.sin(Math.PI*fr0);
+  s+='<circle cx="'+X(hp).toFixed(2)+'" cy="'+py.toFixed(2)+'" r="7" fill="var(--c-orange)"/>';
+  s+='<foreignObject x="'+(X(hp)-15).toFixed(2)+'" y="'+(py-33).toFixed(2)+'" width="30" height="27"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;color:var(--c-orange);'+HALOFO+'">'+PN+'</div></foreignObject>';
+  document.getElementById('graph').innerHTML=s;
+  LG=F;
+  drawLegend();
+  drawText();
+}
+
+// legend: built only from what draw() actually put in the figure
+function drawLegend(){
+  const F=LG, key=JSON.stringify(F);
+  if(key===lastLeg) return;
+  lastLeg=key;
+  let lg=''; const L=(sw,t)=>'<span>'+sw+'<span>'+t+'</span></span>', NW=t=>'<span style="white-space:nowrap">'+t+'</span>', p2=T('+2'), m1=T('-1');
+  if(F.up) lg+=L('<b class="chipb"></b>','5 以上の目'+NW('（'+p2+'）'));
+  if(F.down) lg+=L('<b class="chipg"></b>','4 以下の目'+NW('（'+m1+'）'));
+  if(F.blank) lg+=L('<b class="chipq"></b>','まだ投げていない回');
+  lg+=L('<b class="pdot"></b>','点 '+PN)+L('<b class="gring"></b>','目標の座標');
+  lg+=L('<b class="oring"></b>','5 以上の目が '+T('r')+' 回のときの 6 回後の座標');
+  if(F.dots) lg+=L('<b class="gdot"></b>',PN+' が来ることのある位置');
+  if(F.lattice) lg+=L('<i style="background:#e2e2e2;height:2px"></i>','1 回の移動');
+  if(F.cur) lg+=L('<i style="background:var(--c-orange)"></i>','いま動かしている出方の道');
+  if(F.old) lg+=L('<i style="background:#f7c08a;opacity:.85"></i>','かき終えた出方の道');
+  document.getElementById('legend').innerHTML=lg;
+}
+
+let lastKey='';
+function drawText(){
+  const done=kVal>0?Math.floor(hVal):0, rev=kVal>0?Math.min(6,Math.ceil(hVal)):0;
+  const key=mode+'/'+rVal+'/'+kVal+'/'+done+'/'+rev;
+  if(key===lastKey) return;
+  lastKey=key;
+  const tot=LIST.length, ec=endC(rVal), tg=C.target, cur=kVal>0?LIST[kVal-1]:null;
+
+  const nm=C.name+(mode===1?' ':'');
+  let h='<div>5 以上の目が '+T('r='+rVal)+' 回、4 以下の目が '+T('6-r='+(6-rVal))+' 回出ると、6 回後の座標は</div>';
+  h+='<div>'+T('(+2)\\cdot '+rVal+'+(-1)\\cdot '+(6-rVal)+'='+ec+(ec===tg?'':'\\neq '+tg))+'</div>';
+  if(ec===tg) h+='<div style="color:var(--c-green)">これは目標の'+nm+'です。</div>';
+  else h+='<div>これは目標の'+nm+'ではありません。目標の'+nm+'にくるのは '+T('3r-6='+tg)+' より '+T('r='+C.tR)+' のときです。</div>';
+  if(cur){
+    if(done===0) h+='<div style="color:var(--c-orange)">'+kVal+' 本目の出方で、これから 1 回目を投げます。</div>';
+    else{
+      let e='0'; for(let i=0;i<done;i++) e+=(cur[i]>0?'+2':'-1');
+      let p=0; for(let i=0;i<done;i++) p+=cur[i];
+      h+='<div style="color:var(--c-orange)">'+kVal+' 本目の出方で '+done+' 回動いた後の座標　'+T(e+'='+p)+'</div>';
+    }
+  }
+  h+='<div>かいた道は '+T(nCr(rVal)+'='+tot)+' 本のうち '+kVal+' 本です。'+(kVal>0?'どの道も終点は座標 '+T(String(ec))+' で、順序が違っても同じ所に着きます。':'')+'</div>';
+  h+='<div style="color:var(--c-orange)">5 以上の目がちょうど '+T('r='+rVal)+' 回出る確率　'+T(probTex(rVal))+'</div>';
+  document.getElementById('live-calc').innerHTML=h;
+
+  let r1='<tr><th class="rowhead">5 以上の目の回数 '+T('r')+'</th>', r2='<tr><th class="rowhead">6 回後の座標 '+T('3r-6')+'</th>',
+      r3='<tr><th class="rowhead">道の本数 '+T(nCr('r'))+'</th>', r4='<tr><th class="rowhead">確率</th>', r5='<tr><th class="rowhead">目標</th>';
+  for(let r=0;r<=6;r++){
+    const mk=r===rVal?' class="mark"':'';
+    r1+='<td'+mk+'>'+T(String(r))+'</td>';
+    r2+='<td'+mk+'>'+T(String(endC(r)))+'</td>';
+    r3+='<td'+mk+'>'+T(String(comb(6,r)))+'</td>';
+    r4+='<td'+mk+'>'+T(fr(comb(6,r)*patNum(r),729))+'</td>';
+    r5+='<td class="goal">'+(r===C.tR?C.name:'')+'</td>';
+  }
+  document.getElementById('prob-table').innerHTML=r1+'</tr>'+r2+'</tr>'+r3+'</tr>'+r4+'</tr>'+r5+'</tr>';
+  document.getElementById('hop').innerHTML=kVal===0?PN+' を動かす':(kVal===tot?'はじめから動かす':'次の出方で動かす');
+  document.getElementById('all').disabled=kVal===tot;
+}
+
+function setR(v){
+  rVal=Math.max(0,Math.min(6,Math.round(v)));
+  document.getElementById('r-slider').value=rVal;
+  document.getElementById('r-value').textContent=rVal;
+  LIST=combos(6,rVal);
+  document.getElementById('k-slider').max=LIST.length;
+  setK(0);
+}
+function setK(v){
+  kVal=Math.max(0,Math.min(LIST.length,Math.round(v)));
+  hVal=kVal>0?6:0;
+  document.getElementById('k-slider').value=kVal;
+  document.getElementById('k-value').textContent=kVal;
+}
+
+function applyMode(){
+  C=CASES[mode];
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  const md=document.getElementById('mode-desc'), nb=document.getElementById('note-box');
+  const how='「'+PN+' を動かす」をタップすると、選んだ回数だけ 5 以上の目が出る出方を 1 つ選び、1 回ずつ '+PN+' を動かします。'+
+    '2 回目からはボタンの名前が「次の出方で動かす」になり、タップするたびに次の出方で動かします（すべてかき終えると「はじめから動かす」で 1 本目にもどります）。'+
+    '上の数直線で '+PN+' が跳び、下の図には 1 回投げるごとに 1 段下がる道がかかれます（右下へ '+TP('+2','、')+'左下へ '+TP('-1','）。')+'下の図の横の位置は数直線の座標と同じです。'+
+    '回数 '+T('r')+' を変えたりタブを切りかえたりすると、かいた道は 0 本にもどります。';
+  if(mode===1){
+    md.innerHTML='目標は座標 3（緑の輪）です。'+how;
+    nb.innerHTML='6 回後の座標は '+T('3r-6')+' なので、'+T('-6,\\,-3,\\,0,\\,3,\\,6,\\,9,\\,12')+' のどれかです。座標 3 にくるのは '+T('r=3')+' のときだけで、'+
+      'その道は '+T('{}_{6}\\mathrm{C}_{3}=20')+' 本あり、どれも確率 '+T('\\left(\\dfrac{1}{3}\\right)^{3}\\left(\\dfrac{2}{3}\\right)^{3}=\\dfrac{8}{729}')+' です。'+
+      '表の確率を 7 つすべて足すと '+T('\\dfrac{729}{729}=1')+' になります。';
+  }else{
+    md.innerHTML='目標は原点 '+ON+'（緑の輪）です。'+how;
+    nb.innerHTML='原点にくるのは '+T('3r-6=0')+' より '+T('r=2')+' のときで、その道は '+T('{}_{6}\\mathrm{C}_{2}=15')+' 本、どれも確率 '+
+      T('\\left(\\dfrac{1}{3}\\right)^{2}\\left(\\dfrac{2}{3}\\right)^{4}=\\dfrac{16}{729}')+' です。15 本を合わせて '+T('\\dfrac{240}{729}=\\dfrac{80}{243}')+' になります。';
+  }
+  lastKey=null; lastLeg=null;
+  setR(C.tR);
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } if(kVal>0) hVal=6; }
+
+function runHop(){
+  stopAnim();
+  if(kVal===LIST.length) setK(0);
+  setK(kVal+1); hVal=0;
+  let t0=null;
+  function frame(){
+    const now=performance.now();
+    if(t0===null) t0=now;
+    hVal=Math.min((now-t0)/HOP,6);
+    draw();
+    animId=hVal<6?requestAnimationFrame(frame):null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+function runAll(){
+  stopAnim();
+  let tLast=null;
+  function frame(){
+    const now=performance.now();
+    if(tLast===null || now-tLast>=STEP){ setK(kVal+1); tLast=now; draw(); }
+    animId=kVal<LIST.length?requestAnimationFrame(frame):null;
+  }
+  if(kVal<LIST.length) animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const rs=document.getElementById('r-slider'), ks=document.getElementById('k-slider');
+  rs.addEventListener('input',()=>{ stopAnim(); setR(parseFloat(rs.value)); draw(); });
+  ks.addEventListener('input',()=>{ stopAnim(); setK(parseFloat(ks.value)); draw(); });
+  document.getElementById('hop').addEventListener('click',runHop);
+  document.getElementById('all').addEventListener('click',runAll);
+  [1,2].forEach(m=>document.getElementById('tab'+m).addEventListener('click',()=>{ stopAnim(); mode=m; applyMode(); }));
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

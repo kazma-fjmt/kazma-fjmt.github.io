@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>取り除いて作る補集合</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .live-calc > .verdict { font-size: .95rem; color: var(--muted); }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>取り除いて作る補集合</h1>
+  <p class="subtitle">全体集合のわくから要素を取り除き、残ったものとして補集合を求める手順を、要素の動きで確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>集合を考えるときは、はじめに 1 つの集合 <span id="f-U"></span> を決めて、その部分集合だけを考えることが多くあります。この <span id="f-U2"></span> を全体集合といいます。</p>
+  <p>全体集合 <span id="f-U3"></span> の部分集合 <span id="f-A"></span> に対して、<span id="f-U4"></span> の要素で <span id="f-A2"></span> に属さないもの全体の集合を <span id="f-A3"></span> の補集合といい、<span id="f-Abar"></span> で表します。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>補集合は「全体集合から <span id="f-A4"></span> の要素を取り除いて、残ったもの」です。取り除いたものと残ったものには共通の要素がなく、2 つを合わせるともとの全体集合にもどります。このことから、次の性質が成り立ちます。</p>
+  <div class="formula-box" id="f-props"></div>
+  <p>たとえば <span id="f-Uex"></span> を全体集合とするとき、次のようになります。</p>
+  <div class="formula-box" id="f-ex"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+    <button class="tab" id="tab4"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>取り除く手順の進み具合</label>
+    <input type="range" id="p-slider" min="0" max="1" step="0.05" value="0">
+    <span class="slider-val" id="p-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-go">取り除く</button>
+    <button class="btn" id="anim-back">もとにもどす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="venn" viewBox="0 0 600 425" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <p>下の表の ○ は、その集合に属する要素を表します。いま選んでいるタブの集合の行に色がついています。</p>
+  <div class="table-wrap"><table class="compare-table" id="member-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=425,R=100;
+const UX=30,UY=30,UW=540,UH=270;
+const AC={x:230,y:165}, BC={x:370,y:165};
+const TRAY={x:30,y:328,w:540,h:86,cy:371};
+const SETA=[2,4,6], SETB=[1,3,4,7];
+// 全体集合の要素と、ベン図の中で置く位置（どの領域に入るかも決めておく）
+const ITEMS=[
+  {v:1,x:410,y:115},{v:2,x:180,y:130},{v:3,x:432,y:180},
+  {v:4,x:300,y:165},{v:5,x:80,y:95},{v:6,x:180,y:205},
+  {v:7,x:398,y:230},{v:8,x:520,y:165},{v:9,x:80,y:240}
+];
+function inA(v){return SETA.indexOf(v)>=0;}
+function inB(v){return SETB.indexOf(v)>=0;}
+function regionOf(v){ return inA(v)?(inB(v)?'both':'aOnly'):(inB(v)?'bOnly':'out'); }
+
+// 各タブの「取り除く操作」。p0〜pm で印をつけ、pm〜p1 でわくの外へ運ぶ
+const MODES=[
+  { tex:'\\overline{A}', S:1,
+    ops:[{regions:['aOnly','both'],p0:0,pm:0.3,p1:1,remT:'A',leftT:'\\overline{A}',
+          markMsg:'$A$ の円の中にある要素に、取り除く印をつけています。',
+          moveMsg:'印をつけた $A$ の要素を、わくの外へ運んでいます。'}],
+    desc:'全体集合のわくから、$A$ の円の中にある要素をすべて取り除きます。わくの中に残ったものが $A$ の補集合です。' },
+  { tex:'\\overline{B}', S:1,
+    ops:[{regions:['bOnly','both'],p0:0,pm:0.3,p1:1,remT:'B',leftT:'\\overline{B}',
+          markMsg:'$B$ の円の中にある要素に、取り除く印をつけています。',
+          moveMsg:'印をつけた $B$ の要素を、わくの外へ運んでいます。'}],
+    desc:'全体集合のわくから、$B$ の円の中にある要素をすべて取り除きます。2 つの円の重なりにある 4 も $B$ の要素なので取り除きます。' },
+  { tex:'\\overline{A} \\cap \\overline{B}', S:2,
+    ops:[{regions:['aOnly','both'],p0:0,pm:0.3,p1:1,remT:'A',leftT:'\\overline{A}',
+          markMsg:'1 回目: $A$ の円の中にある要素に、取り除く印をつけています。',
+          moveMsg:'1 回目: 印をつけた $A$ の要素を、わくの外へ運んでいます。'},
+         {regions:['bOnly'],p0:1,pm:1.3,p1:2,remT:'A \\cup B',leftT:'\\overline{A} \\cap \\overline{B}',
+          markMsg:'2 回目: 残っている要素のうち $B$ の円の中にあるものに印をつけています。4 はもう取り除いてあります。',
+          moveMsg:'2 回目: 印をつけた要素を、わくの外へ運んでいます。'}],
+    desc:'まず $A$ の要素を取り除いて $A$ の補集合を作り、その残りの中から $B$ の要素を取り除きます。最後に残るのは、$A$ の補集合にも $B$ の補集合にも属する要素です。' },
+  { tex:'\\overline{A \\cup B}', S:2,
+    ops:[{regions:['aOnly','both','bOnly'],p0:0,pm:1,p1:2,gather:true,remT:'A \\cup B',leftT:'\\overline{A \\cup B}',
+          markMsg:'$A$ の円と $B$ の円の少なくとも一方に入る要素をまとめて、和集合を作っています。',
+          moveMsg:'まとめた和集合の要素を、1 回でわくの外へ運んでいます。'}],
+    desc:'先に $A$ と $B$ の和集合をまとめて作り、それを 1 回でわくの外へ取り除きます。残ったものが和集合の補集合です。' }
+];
+const REGIONS=['out','aOnly','both','bOnly'];
+
+let mode=0, M=MODES[0], pVal=0, animId=null;
+
+function listTex(a){ return a.length ? '\\{'+a.join(',\\ ')+'\\}' : '\\emptyset'; }
+function md(s){ return s.replace(/\$([^$]+)\$/g,(m,x)=>T(x)); }
+// 式と前後の括弧・読点を 1 つにまとめ、行頭に「）」「、」が来ないようにする
+function NW(h){ return '<span style="white-space:nowrap">'+h+'</span>'; }
+function plain(a){ return a.join(',\\ '); }
+function paren(t){ return t.indexOf('\\cup')>=0||t.indexOf('\\cap')>=0 ? '('+t+')' : t; }
+function clamp01(v){ return Math.max(0,Math.min(1,v)); }
+function ease(e){ return e<0.5?2*e*e:1-Math.pow(-2*e+2,2)/2; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function pick(rule){ return ITEMS.map(it=>it.v).filter(v=>rule(inA(v),inB(v))); }
+
+// タブごとに、どの要素をどの操作で・トレイのどの位置へ運ぶかを決める
+let PLAN=[];
+function buildPlan(){
+  PLAN=[]; let slot=0;
+  M.ops.forEach((op,k)=>{
+    const toks=ITEMS.filter(it=>op.regions.indexOf(regionOf(it.v))>=0 && !PLAN.some(q=>q.item===it));
+    toks.sort((a,b)=>a.v-b.v);                           // トレイには小さい数から並べる
+    const order=toks.slice().sort((a,b)=>b.y-a.y);       // 下にある要素から先に運ぶ
+    toks.forEach(it=>PLAN.push({item:it,op:k,slot:slot++,j:order.indexOf(it),n:toks.length}));
+  });
+}
+function slotX(i){ const n=PLAN.length; return 300+(i-(n-1)/2)*62; }
+
+function tokState(it){
+  const q=PLAN.find(z=>z.item===it);
+  if(!q) return {mf:0,mv:0,x:it.x,y:it.y};
+  const op=M.ops[q.op];
+  const mf=clamp01((pVal-op.p0)/(op.pm-op.p0));
+  const u=clamp01((pVal-op.pm)/(op.p1-op.pm)), st=0.1, span=1-(q.n-1)*st;
+  const lu=clamp01((u-q.j*st)/span), mv=lu>=1?1:ease(lu);
+  return {mf, mv, x:it.x+(slotX(q.slot)-it.x)*mv, y:it.y+(TRAY.cy-it.y)*mv};
+}
+function phase(op){
+  const e=1e-9;
+  if(pVal<=op.p0+e) return 'before';
+  if(pVal<op.pm-e) return 'mark';
+  if(pVal<=op.pm+e) return 'marked';
+  if(pVal<op.p1-e) return 'move';
+  return 'done';
+}
+
+function init(){
+  const spans={'f-U':'U','f-U2':'U','f-U3':'U','f-U4':'U','f-A':'A','f-A2':'A','f-A3':'A','f-A4':'A',
+               'f-Abar':'\\overline{A}','f-Uex':'U=\\{1,\\ 2,\\ 3,\\ 4,\\ 5,\\ 6,\\ 7,\\ 8,\\ 9\\}'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\overline{A}=\\{x \\mid x \\in U \\ \\text{かつ}\\ x \\notin A\\}',document.getElementById('f-rule'),true);
+  tex('\\begin{gathered} A \\cap \\overline{A}=\\emptyset,\\qquad A \\cup \\overline{A}=U,\\qquad \\overline{(\\overline{A})}=A \\\\'+
+      ' \\overline{U}=\\emptyset,\\qquad \\overline{\\emptyset}=U \\end{gathered}',document.getElementById('f-props'),true);
+  tex('A=\\{2,\\ 4,\\ 6,\\ 8\\} \\ \\text{ならば}\\ \\ \\overline{A}=\\{1,\\ 3,\\ 5,\\ 7,\\ 9\\}',document.getElementById('f-ex'),true);
+  tex('\\begin{gathered} U='+listTex([1,2,3,4,5,6,7,8,9])+' \\text{ を全体集合とする。} \\\\'+
+      ' A='+listTex(SETA)+',\\quad B='+listTex(SETB)+' \\text{ について、次の集合を求める。} \\\\'+
+      ' (1)\\ \\overline{A} \\qquad (2)\\ \\overline{B} \\qquad (3)\\ \\overline{A} \\cap \\overline{B} \\qquad (4)\\ \\overline{A \\cup B} \\end{gathered}',
+      document.getElementById('f-problem'),true);
+  tex('\\begin{aligned} (1)\\ \\ & \\overline{A}='+listTex(pick(a=>!a))+' \\\\'+
+      ' (2)\\ \\ & \\overline{B}='+listTex(pick((a,b)=>!b))+' \\\\'+
+      ' (3)\\ \\ & \\overline{A} \\cap \\overline{B}='+listTex(pick((a,b)=>!a&&!b))+' \\\\'+
+      ' (4)\\ \\ & \\overline{A \\cup B}='+listTex(pick((a,b)=>!(a||b)))+' \\end{aligned}',
+      document.getElementById('result-box'),true);
+  for(let i=0;i<4;i++) document.getElementById('tab'+(i+1)).innerHTML=T(MODES[i].tex);
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 全体集合と 2 つの集合を確かめる',
+      formula:'U='+listTex([1,2,3,4,5,6,7,8,9])+',\\quad A='+listTex(SETA)+',\\quad B='+listTex(SETB) },
+    { label:'Step 2: (1) 全体集合から $A$ の要素を取り除く',
+      formula:'U \\text{ から } 2,\\ 4,\\ 6 \\text{ を除いて }\\ \\overline{A}='+listTex(pick(a=>!a)) },
+    { label:'Step 3: (2) 全体集合から $B$ の要素を取り除く',
+      formula:'U \\text{ から } 1,\\ 3,\\ 4,\\ 7 \\text{ を除いて }\\ \\overline{B}='+listTex(pick((a,b)=>!b)) },
+    { label:'Step 4: (3) 2 つの補集合の両方に属する要素を選ぶ',
+      formula:'\\overline{A} \\cap \\overline{B}='+listTex(pick(a=>!a))+' \\cap '+listTex(pick((a,b)=>!b))+'='+listTex(pick((a,b)=>!a&&!b)) },
+    { label:'Step 5: (4) まず和集合を作る',
+      formula:'A \\cup B='+listTex(SETA)+' \\cup '+listTex(SETB)+'='+listTex(pick((a,b)=>a||b)) },
+    { label:'Step 6: (4) 和集合の要素を全体集合から取り除く',
+      formula:'U \\text{ から } 1,\\ 2,\\ 3,\\ 4,\\ 6,\\ 7 \\text{ を除いて }\\ \\overline{A \\cup B}='+listTex(pick((a,b)=>!(a||b))) },
+    { label:'Step 7: 補集合の性質で (1) を確かめる',
+      formula:'A \\cap \\overline{A}='+listTex(SETA)+' \\cap '+listTex(pick(a=>!a))+'=\\emptyset,\\qquad A \\cup \\overline{A}=U' },
+    { label:'Step 8: (3) と (4) の答えを図で比べる',
+      formula:'\\overline{A} \\cap \\overline{B}='+listTex(pick((a,b)=>!a&&!b))+',\\quad \\overline{A \\cup B}='+listTex(pick((a,b)=>!(a||b)))+' \\quad \\text{どちらも 2 つの円の外側にある要素}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+// cont=true のときはアニメ中。内部値は丸めず、表示だけ刻みに切り捨てる
+function setP(v,cont){
+  const c=Math.max(0,Math.min(M.S,v));
+  pVal=cont?c:Math.round(c*20)/20;
+  const shown=cont?Math.floor(pVal*20+1e-9)/20:pVal;
+  document.getElementById('p-slider').value=shown;
+  document.getElementById('p-value').textContent=fmt(shown);
+}
+
+function sweep(to){
+  stopAnim();
+  const from = Math.abs(pVal-to)<1e-9 ? (to>0?0:M.S) : pVal;
+  const duration=Math.max(900,2600*Math.abs(to-from));
+  let t0=null;
+  setP(from,true); draw();
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    setP(from+(to-from)*pr, pr<1);
+    draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ps=document.getElementById('p-slider');
+  ps.addEventListener('input',()=>{ stopAnim(); setP(parseFloat(ps.value),false); draw(); });
+  document.getElementById('anim-go').addEventListener('click',()=>sweep(M.S));
+  document.getElementById('anim-back').addEventListener('click',()=>sweep(0));
+  for(let i=0;i<4;i++){
+    document.getElementById('tab'+(i+1)).addEventListener('click',()=>{ stopAnim(); mode=i; applyMode(); });
+  }
+}
+
+function applyMode(){
+  M=MODES[mode];
+  for(let i=0;i<4;i++) document.getElementById('tab'+(i+1)).classList.toggle('active',mode===i);
+  document.getElementById('p-slider').max=M.S;
+  document.getElementById('mode-desc').innerHTML=
+    md(M.desc)+' 「取り除く」をタップするか、進み具合を動かしましょう。';
+  const notes=[
+    'わくの外へ取り除いた要素'+NW('（'+T('A')+'）と、')+'わくの中に残った要素'+NW('（'+T('\\overline{A}')+'）')+'には共通の要素がなく、合わせると '+T('U')+' にもどります。これが '+
+      T('A \\cap \\overline{A}=\\emptyset,\\ A \\cup \\overline{A}=U')+' の意味です。残った '+T('\\overline{A}')+' から見ると、その外にあるのは取り除いた '+T('A')+' なので '+T('\\overline{(\\overline{A})}=A')+' です。',
+    '4 は '+T('A')+' にも '+T('B')+' にも属しますが、'+T('B')+' の要素なので '+T('\\overline{B}')+' には入りません。わくの外の要素とわくの中の要素を合わせると '+T('U')+' にもどり、'+
+      T('B \\cap \\overline{B}=\\emptyset,\\ B \\cup \\overline{B}=U')+' が成り立っています。',
+    '1 回目で残るのは '+T('\\overline{A}')+' です。2 回目はその中から '+T('B')+' の要素を取り除くので、残るのは '+T('\\overline{A}')+' の要素のうち '+T('\\overline{B}')+' にも属するもの、つまり '+
+      T('\\overline{A} \\cap \\overline{B}')+' です。4 は 1 回目で取り除いてあるので、2 回目に運ぶのは 1, 3, 7 だけです。',
+    '和集合をまとめて 1 回で取り除いても、残る要素は 5, 8, 9 で、'+T('\\overline{A} \\cap \\overline{B}')+' のタブと同じになります。この例では、'+
+      T('\\overline{A \\cup B}')+' も '+T('\\overline{A} \\cap \\overline{B}')+' も、2 つの円の外側にある要素 5, 8, 9 だけの集合になっています。'
+  ];
+  document.getElementById('note-box').innerHTML=notes[mode];
+  buildPlan();
+  buildTable();
+  setP(0,false);
+  draw();
+}
+
+function maskDef(id,cs){
+  let s='<mask id="'+id+'" maskUnits="userSpaceOnUse" x="0" y="0" width="'+W+'" height="'+H+'">'+
+        '<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="#fff"/>';
+  cs.forEach(c=>{ s+='<circle cx="'+c.x+'" cy="'+c.y+'" r="'+R+'" fill="#000"/>'; });
+  return s+'</mask>';
+}
+function regionShade(key,color,op){
+  const rc=(x,y,w,h)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+color+'" opacity="'+op.toFixed(3)+'"/>';
+  if(key==='out') return '<g mask="url(#mNoAB)">'+rc(UX,UY,UW,UH)+'</g>';
+  if(key==='aOnly') return '<g clip-path="url(#cA)" mask="url(#mNoB)">'+rc(0,0,W,H)+'</g>';
+  if(key==='bOnly') return '<g clip-path="url(#cB)" mask="url(#mNoA)">'+rc(0,0,W,H)+'</g>';
+  return '<g clip-path="url(#cA)"><g clip-path="url(#cB)">'+rc(0,0,W,H)+'</g></g>';
+}
+
+function draw(){
+  const final=pVal>=M.S-1e-9;
+  let s='<defs>'+
+    '<clipPath id="cA"><circle cx="'+AC.x+'" cy="'+AC.y+'" r="'+R+'"/></clipPath>'+
+    '<clipPath id="cB"><circle cx="'+BC.x+'" cy="'+BC.y+'" r="'+R+'"/></clipPath>'+
+    maskDef('mNoA',[AC])+maskDef('mNoB',[BC])+maskDef('mNoAB',[AC,BC])+'</defs>';
+  s+='<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="#fff"/>';
+  s+='<rect x="'+UX+'" y="'+UY+'" width="'+UW+'" height="'+UH+'" fill="#f7f8fa" stroke="#999" stroke-width="2" rx="6"/>';
+  // 領域の塗り: 取り除いている途中は橙、取り除き終えたら灰、最後に残った範囲は緑
+  let shOr=false, shGr=false;
+  REGIONS.forEach(key=>{
+    const k=M.ops.findIndex(op=>op.regions.indexOf(key)>=0 && !M.ops.slice(0,M.ops.indexOf(op)).some(o=>o.regions.indexOf(key)>=0));
+    if(k<0){ if(final) s+=regionShade(key,'var(--c-green)',0.22); return; }
+    const op=M.ops[k], ph=phase(op);
+    if(ph==='done'){ s+=regionShade(key,'#9a9a9a',0.3); shGr=true; }
+    else if(ph!=='before'){ s+=regionShade(key,'var(--c-orange)',0.28*clamp01((pVal-op.p0)/(op.pm-op.p0))); shOr=true; }
+  });
+  s+='<circle cx="'+AC.x+'" cy="'+AC.y+'" r="'+R+'" fill="none" stroke="var(--c-blue)" stroke-width="2.5"/>';
+  s+='<circle cx="'+BC.x+'" cy="'+BC.y+'" r="'+R+'" fill="none" stroke="var(--c-purple)" stroke-width="2.5"/>';
+  // トレイ（わくの外）と、運ばれる先の枠
+  s+='<rect x="'+TRAY.x+'" y="'+TRAY.y+'" width="'+TRAY.w+'" height="'+TRAY.h+'" fill="#fcfcfc" stroke="#ccc" stroke-width="1.5" stroke-dasharray="6 4" rx="8"/>';
+  s+='<text x="40" y="'+(TRAY.cy-5)+'" font-size="13" fill="#888">取り除いた</text>';
+  s+='<text x="40" y="'+(TRAY.cy+13)+'" font-size="13" fill="#888">要素</text>';
+  PLAN.forEach(q=>{ s+='<circle cx="'+slotX(q.slot)+'" cy="'+TRAY.cy+'" r="17" fill="none" stroke="#ddd" stroke-width="1.5" stroke-dasharray="3 3"/>'; });
+  // 要素のコマ。止まっているものを先に、動いているものを後に描く
+  const st=ITEMS.map(it=>({it,s:tokState(it)}));
+  st.sort((a,b)=>((a.s.mv>0&&a.s.mv<1)?1:0)-((b.s.mv>0&&b.s.mv<1)?1:0));
+  st.forEach(o=>{
+    const it=o.it, z=o.s, x=z.x.toFixed(2), y=z.y.toFixed(2);
+    const out=z.mv>=1, keep=final && !PLAN.some(q=>q.item===it);
+    if(z.mf>0 && !out){
+      s+='<circle cx="'+x+'" cy="'+y+'" r="22" fill="none" stroke="var(--c-orange)" stroke-width="3" opacity="'+z.mf.toFixed(3)+'">'+
+         (z.mf>=1&&z.mv===0?'<animate attributeName="r" values="21;24;21" dur="1.4s" repeatCount="indefinite"/>':'')+'</circle>';
+    }
+    const fill=out?'#fdebd8':keep?'#e3f4e7':'#fff', stroke=out?'var(--c-orange)':keep?'var(--c-green)':'#aaa';
+    s+='<circle cx="'+x+'" cy="'+y+'" r="17" fill="'+fill+'" fill-opacity="'+(out||keep?1:0.9)+'" stroke="'+stroke+'" stroke-width="2"/>';
+    s+='<text x="'+x+'" y="'+y+'" text-anchor="middle" dominant-baseline="central" font-size="17" font-weight="700" fill="'+
+       (keep?'var(--c-green)':'#333')+'">'+it.v+'</text>';
+  });
+  const FOS='font-size:19px;display:inline-block;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 4px #fff;';
+  [{t:'U',x:38,y:32,c:'#777'},{t:'A',x:128,y:40,c:'var(--c-blue)'},{t:'B',x:442,y:40,c:'var(--c-purple)'}].forEach(l=>{
+    s+='<foreignObject x="'+l.x+'" y="'+l.y+'" width="30" height="32">'+
+       '<div xmlns="http://www.w3.org/1999/xhtml" style="'+FOS+'color:'+l.c+'">'+T(l.t)+'</div></foreignObject>';
+  });
+  document.getElementById('venn').innerHTML=s;
+  const kept=o=>final && !PLAN.some(q=>q.item===o.it);
+  updateLegend({todo:st.some(o=>o.s.mv<1&&!kept(o)), ring:st.some(o=>o.s.mf>0&&o.s.mv<1),
+                or:shOr, gr:shGr, out:st.some(o=>o.s.mv>=1), fin:final});
+  updateLive(st);
+}
+
+// 凡例: いまの図に出ている印だけを並べる（変わったときだけ作り直す）
+let lastLeg='';
+function updateLegend(f){
+  const key=[f.todo,f.ring,f.or,f.gr,f.out,f.fin].join('|');
+  if(key===lastLeg) return;
+  lastLeg=key;
+  let L='<span><i style="background:#999;height:2px"></i><span>全体集合 '+T('U')+' のわく</span></span>'+
+        '<span><i style="background:var(--c-blue);height:2.5px"></i><span>'+T('A')+' の円</span></span>'+
+        '<span><i style="background:var(--c-purple);height:2.5px"></i><span>'+T('B')+' の円</span></span>';
+  if(f.todo) L+='<span><b style="background:#fff;border:2px solid #aaa;border-radius:50%"></b>まだ取り除き終えていない要素</span>';
+  if(f.ring) L+='<span><b style="width:16px;height:16px;background:radial-gradient(circle,#fff 0 5.5px,#aaa 5.5px 7px,#fff 7px);border:2px solid var(--c-orange);border-radius:50%"></b>取り除く印をつけた要素</span>';
+  if(f.or) L+='<span><b style="background:var(--c-orange);opacity:.28"></b>いま取り除いている範囲</span>';
+  if(f.gr) L+='<span><b style="background:#9a9a9a;opacity:.3"></b>取り除き終えた範囲</span>';
+  if(f.out) L+='<span><b style="background:#fdebd8;border:2px solid var(--c-orange);border-radius:50%"></b>わくの外へ取り除いた要素</span>';
+  if(f.fin) L+='<span><b style="background:var(--c-green);opacity:.22"></b>最後に残った範囲（求める集合）</span>'+
+               '<span><b style="background:#e3f4e7;border:2px solid var(--c-green);border-radius:50%"></b>最後に残った要素</span>';
+  document.getElementById('legend').innerHTML=L;
+}
+
+function updateLive(st){
+  const inside=[], moving=[], outside=[], marked=[];
+  st.forEach(o=>{
+    const v=o.it.v, z=o.s;
+    if(z.mv>=1) outside.push(v); else if(z.mv>0) moving.push(v); else { inside.push(v); if(z.mf>0) marked.push(v); }
+  });
+  [inside,moving,outside,marked].forEach(a=>a.sort((p,q)=>p-q));
+  let k=M.ops.findIndex(op=>phase(op)!=='done');
+  let msg, named=null;
+  if(pVal<=1e-9) msg='まだ何も取り除いていません。わくの中には全体集合の要素がすべてあります。';
+  else if(k<0){ const op=M.ops[M.ops.length-1]; msg='取り除き終えました。わくの中に残った要素の集合が求める集合です。'; named=op; }
+  else {
+    const op=M.ops[k], ph=phase(op);
+    if(ph==='before'){ const pr=M.ops[k-1]; msg='1 回目を取り除き終えました。わくの中に残っているのは $A$ の補集合です。'; named=pr; }
+    else if(ph==='marked') msg=op.gather ? '和集合の要素 1, 2, 3, 4, 6, 7 に印をつけ終えました。' : '印をつけ終えました。';
+    else msg=ph==='mark'?op.markMsg:op.moveMsg;
+  }
+  let h='<div class="verdict">'+md(msg)+'</div>';
+  h+='<div>わくの中に残っている要素 '+(inside.length?T(plain(inside)):'なし')+'</div>';
+  if(marked.length) h+='<div style="color:var(--c-orange)">そのうち取り除く印がついた要素 '+T(plain(marked))+'</div>';
+  if(moving.length) h+='<div style="color:var(--c-orange)">運んでいる途中の要素 '+T(plain(moving))+'</div>';
+  h+='<div>わくの外へ取り除いた要素 '+(outside.length?T(plain(outside)):'まだありません')+'</div>';
+  if(named){
+    h+='<div>'+T(listTex(outside)+'='+named.remT+',\\qquad '+listTex(inside)+'='+named.leftT)+'</div>';
+    h+='<div style="color:var(--c-green)">'+T(paren(named.remT)+' \\cap '+paren(named.leftT)+'=\\emptyset,\\qquad '+paren(named.remT)+' \\cup '+paren(named.leftT)+'=U')+'</div>';
+  } else if(k>=0 && phase(M.ops[k])==='marked' && M.ops[k].gather){
+    h+='<div style="color:var(--c-orange)">'+T('\\text{印をつけた要素の集合 }'+listTex(marked)+'=A \\cup B')+'</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function buildTable(){
+  const rows=[['A',(a)=>a],['B',(a,b)=>b],['\\overline{A}',(a)=>!a],['\\overline{B}',(a,b)=>!b],
+              ['\\overline{A} \\cap \\overline{B}',(a,b)=>!a&&!b],['\\overline{A \\cup B}',(a,b)=>!(a||b)]];
+  const target=[2,3,4,5][mode];
+  let h='<tr><th class="rowhead">集合＼要素</th>';
+  ITEMS.forEach(it=>{ h+='<th class="rowhead">'+T(String(it.v))+'</th>'; });
+  h+='</tr>';
+  rows.forEach((r,i)=>{
+    const cls=i===target?' class="mark"':'';
+    h+='<tr><th class="rowhead">'+T(r[0])+'</th>';
+    ITEMS.forEach(it=>{ h+='<td'+cls+'>'+(r[1](inA(it.v),inB(it.v))?'○':'')+'</td>'; });
+    h+='</tr>';
+  });
+  document.getElementById('member-table').innerHTML=h;
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

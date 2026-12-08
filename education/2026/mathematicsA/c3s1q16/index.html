@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>ヒエログリフとローマ数字で数を書く</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents; keep hit-testing on the wrapper */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+  .step > .glyph-line { margin-top: .35rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table td > svg { display: block; margin: 0 auto; }
+  .roman-cell { font-family: "Times New Roman", serif; font-size: 1.15rem; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>ヒエログリフとローマ数字で数を書く</h1>
+  <p class="subtitle">数を位ごとに分けて、古代エジプトのヒエログリフと古代ローマのローマ数字で書き表す手順を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>古代エジプトのヒエログリフでは、1, 10, 100, 1000, … を表す記号がそれぞれ決まっていて、各位の数だけその記号をくり返し並べて数を表します。</p>
+  <div class="table-wrap"><table class="compare-table" id="hiero-table"></table></div>
+  <p>例えば、蓮の花 1 個、巻いた縄 2 個、かかと 3 個、縦棒 4 個を並べたものは「1234」を表します。</p>
+  <div class="formula-box" id="f-example"></div>
+  <p id="roman-intro"></p>
+  <div class="table-wrap"><table class="compare-table" id="roman-table"></table></div>
+  <p>どちらも、数を <span id="f-split"></span> のように位ごとに分けて、大きい位から順に記号を書いていきます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem">ヒエログリフ、ローマ数字を用いて「136」をそれぞれ表せ。</div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc">4 つの位の数字をスライダーで決めると、その数をヒエログリフとローマ数字で書いたものが、下の図に位ごとに並びます。「組み立てる」をタップすると、いまの数を大きい位から順に、記号を 1 つずつ置いて組み立てます。</p>
+  <div class="slider-row"><label>千の位</label><input type="range" id="s3" min="0" max="3" step="1" value="0"><span class="slider-val" id="v3">0</span></div>
+  <div class="slider-row"><label>百の位</label><input type="range" id="s2" min="0" max="9" step="1" value="1"><span class="slider-val" id="v2">1</span></div>
+  <div class="slider-row"><label>十の位</label><input type="range" id="s1" min="0" max="9" step="1" value="3"><span class="slider-val" id="v1">3</span></div>
+  <div class="slider-row"><label>一の位</label><input type="range" id="s0" min="0" max="9" step="1" value="6"><span class="slider-val" id="v0">6</span></div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="build">組み立てる</button>
+    <button class="btn" id="p136">136</button>
+    <button class="btn" id="p1234">1234</button>
+    <button class="btn" id="p2019">2019</button>
+    <button class="btn" id="p3888">3888</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 324" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NW(h){return '<span style="white-space:nowrap">'+h+'</span>';}
+function RM(a){return T(a.map(s=>'\\mathrm{'+s+'}').join(',\\,'));}   // Roman numerals in upright KaTeX
+
+const W=600,H=324,mL=70,CW=130;
+const PLACE=['一の位','十の位','百の位','千の位'];
+const PCOL=['#28a745','#2a6df4','#d9534f','#7b61ff'];      // 一, 十, 百, 千
+const GKEY=['g1','g10','g100','g1000'];
+const ROMAN=[
+  ['','I','II','III','IV','V','VI','VII','VIII','IX'],
+  ['','X','XX','XXX','XL','L','LX','LXX','LXXX','XC'],
+  ['','C','CC','CCC','CD','D','DC','DCC','DCCC','CM'],
+  ['','M','MM','MMM']
+];
+const RVAL={I:1,V:5,X:10,L:50,C:100,D:500,M:1000};
+// glyph outlines, origin at the bottom centre, about 44 units tall
+const GLYPH={
+  g1:'M0 0 V-36',
+  g10:'M-9 0 V-22 A9 9 0 0 1 9 -22 V0',
+  g100:'M-3 0 C-9 -10 -9 -22 -3 -28 C2 -34 10 -33 9 -26 C8 -21 2 -21 1 -25 C0 -28 4 -30 5 -27',
+  g1000:'M0 -3 V-32 M-8 0 L0 -8 L8 0 Z M0 -32 C-7 -34 -8 -40 -3 -43 C-1 -40 1 -40 3 -43 C8 -40 7 -34 0 -32',
+  g10000:'M-4 0 C-6 -14 -6 -28 -3 -38 C-1 -42 4 -41 4 -36 C4 -26 5 -12 5 0 M-2 -37 C0 -33 3 -33 4 -35',
+  g100000:'M0 -40 C-7 -40 -8 -28 -2 -24 C4 -20 8 -28 6 -34 C5 -38 3 -40 0 -40 M-2 -24 C-7 -15 3 -9 -2 0',
+  g1000000:'M-3.5 -38 A3.5 3.5 0 1 0 3.5 -38 A3.5 3.5 0 1 0 -3.5 -38 M0 -34 V-18 M-11 -44 V-30 H11 V-44 M0 -18 L-8 -8 L4 -3 M-11 0 H11'
+};
+let dig=[6,3,1,0], anim=null, animId=null;
+const STEP=260, FADE=220, PRESETS=[136,1234,2019,3888];
+
+function shiftPath(d,x,y){   // bake the offset into absolute M/L/C/V/H/A commands
+  const tk=d.match(/[A-Za-z]|-?[\d.]+/g); let out=[], cmd='', idx=0;
+  const NARG={M:2,L:2,C:6,V:1,H:1,A:7,Z:0};
+  for(const t of tk){
+    if(/[A-Za-z]/.test(t)){ cmd=t; idx=0; out.push(t); continue; }
+    const n=NARG[cmd], i=idx%n; let v=parseFloat(t);
+    if(cmd==='V') v+=y; else if(cmd==='H') v+=x;
+    else if(cmd==='A'){ if(i===5) v+=x; if(i===6) v+=y; }
+    else v+=(i%2===0?x:y);
+    out.push(+v.toFixed(2)); idx++;
+  }
+  return out.join(' ');
+}
+function glyph(key,x,y,col,op,sw){
+  return '<path d="'+shiftPath(GLYPH[key],x,y)+'" fill="none" stroke="'+col+'" stroke-width="'+(sw||2.4)+
+    '" stroke-linecap="round" stroke-linejoin="round"'+(op<1?' opacity="'+op.toFixed(2)+'"':'')+'/>';
+}
+function glyphSvg(keys,col){
+  const w=keys.length*24+8;
+  let s='<svg viewBox="0 -48 '+w+' 52" width="'+w+'" height="52" xmlns="http://www.w3.org/2000/svg" style="display:inline-block;vertical-align:middle">';
+  keys.forEach((k,i)=>{ s+=glyph(k,16+i*24,-2,col||'#333',1,2.2); });
+  return s+'</svg>';
+}
+function glyphsOf(d3){  // digits [ones,tens,hundreds,thousands] -> keys, big place first
+  const out=[];
+  for(let p=3;p>=0;p--) for(let k=0;k<d3[p];k++) out.push(GKEY[p]);
+  return out;
+}
+function nOf(){ return dig[3]*1000+dig[2]*100+dig[1]*10+dig[0]; }
+function romanOf(){ return ROMAN[3][dig[3]]+ROMAN[2][dig[2]]+ROMAN[1][dig[1]]+ROMAN[0][dig[0]]; }
+function col(p,s){ return '\\textcolor{'+PCOL[p]+'}{'+s+'}'; }
+function sumTex(terms,total){ return terms.length>1 ? terms.join('+')+'='+total : terms[0]; }
+
+function init(){
+  tex('1234=1000+200+30+4', document.getElementById('f-example'), true);
+  document.getElementById('f-example').innerHTML+='<div style="margin-top:.4rem">'+glyphSvg(['g1000','g100','g100','g10','g10','g10','g1','g1','g1','g1'])+'</div>';
+  document.getElementById('roman-intro').innerHTML=
+    '古代ローマのローマ数字では、次の表の記号を使います。5, 50, 500 を表す '+RM(['V','L','D'])+' があり、4 や 9 は '+RM(['IV','IX'])+' のように小さい記号を左に置いて表します。';
+  document.getElementById('f-split').innerHTML=T('136=100+30+6');
+  buildTables();
+  const R=document.getElementById('result-box');
+  R.innerHTML='<div>ヒエログリフ　'+glyphSvg(['g100','g10','g10','g10','g1','g1','g1','g1','g1','g1'])+'</div>'+
+    '<div style="margin-top:.4rem">ローマ数字　'+T('\\mathrm{CXXXVI}')+'</div>'+
+    '<div style="margin-top:.4rem;font-size:.95rem">'+T('136=100+30+6')+' より、巻いた縄 1 個、かかと 3 個、縦棒 6 個と、'+RM(['C','XXX','VI'])+' を並べます。</div>';
+  document.getElementById('note-box').innerHTML=
+    'ヒエログリフは 1, 10, 100, … の記号を位の数字の数だけくり返すので、3888 では記号が '+NW(T('3+8+8+8=27')+' 個')+'も並びます。'+
+    'ローマ数字は 5, 50, 500 の記号 '+RM(['V','L','D'])+' を使い、4 を '+NW(RM(['IV'])+'（'+T('5-1')+'）、')+'9 を '+NW(RM(['IX'])+'（'+T('10-1')+'）')+'のように左の小さい記号を引いて書くので、少ない文字数ですみます。'+
+    '百の位は十の位と同じ作り方で '+RM(['C','D','M'])+' を使います（400 は '+NW(RM(['CD'])+'、')+'900 は '+NW(RM(['CM'])+'）。')+'どちらの記数法にも 0 を表す記号はなく、数字が 0 の位には何も書きません。';
+  initWalkthrough();
+  setupControls();
+  syncSliders();
+  draw();
+}
+
+function buildTables(){
+  const names=['縦棒','かかと','巻いた縄','蓮の花','曲げた指','おたまじゃくし','神'];
+  const keys=['g1','g10','g100','g1000','g10000','g100000','g1000000'];
+  const vals=['1','10','100','1000','10000','100000','1000000'];
+  let r1='<tr><th class="rowhead">記号</th>', r2='<tr><th class="rowhead">名前</th>', r3='<tr><th class="rowhead">表す数</th>';
+  keys.forEach((k,i)=>{
+    r1+='<td><svg viewBox="-16 -48 32 52" width="32" height="52" xmlns="http://www.w3.org/2000/svg">'+glyph(k,0,-2,'#333',1,2.2)+'</svg></td>';
+    r2+='<td>'+names[i]+'</td>'; r3+='<td>'+vals[i]+'</td>';
+  });
+  document.getElementById('hiero-table').innerHTML=r1+'</tr>'+r2+'</tr>'+r3+'</tr>';
+  let t='';
+  for(let p=0;p<2;p++){
+    let a='<tr><th class="rowhead">記号</th>', b='<tr><th class="rowhead">表す数</th>';
+    for(let d=1;d<=9;d++){ a+='<td class="roman-cell">'+ROMAN[p][d]+'</td>'; b+='<td>'+d*Math.pow(10,p)+'</td>'; }
+    t+=a+'</tr>'+b+'</tr>';
+  }
+  let a='<tr><th class="rowhead">記号</th>', b='<tr><th class="rowhead">表す数</th>';
+  [['C',100],['D',500],['M',1000]].forEach(r=>{ a+='<td class="roman-cell">'+r[0]+'</td>'; b+='<td>'+r[1]+'</td>'; });
+  t+=a+'<td colspan="6" style="border:none"></td></tr>'+b+'<td colspan="6" style="border:none"></td></tr>';
+  document.getElementById('roman-table').innerHTML=t;
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 数を位ごとに分ける',
+      formula:'136='+col(2,'100')+'+'+col(1,'30')+'+'+col(0,'6') },
+    { label:'Step 2: ヒエログリフでは、各位の記号を位の数字の数だけ使う',
+      formula:'100=100\\times 1, \\qquad 30=10\\times 3, \\qquad 6=1\\times 6' },
+    { label:'Step 3: 使う記号と個数を決める',
+      formula:'\\text{巻いた縄 }(100)\\times 1, \\quad \\text{かかと }(10)\\times 3, \\quad \\text{縦棒 }(1)\\times 6' },
+    { label:'Step 4: 大きい位から順に並べる（記号は全部で 10 個）',
+      formula:'1+3+6=10',
+      pic:glyphSvg(['g100','g10','g10','g10','g1','g1','g1','g1','g1','g1']) },
+    { label:'Step 5: ローマ数字では、各位を表の記号に置きかえる',
+      formula:col(2,'100')+' \\to '+col(2,'\\mathrm{C}')+', \\qquad '+col(1,'30')+' \\to '+col(1,'\\mathrm{XXX}')+', \\qquad '+col(0,'6')+' \\to '+col(0,'\\mathrm{VI}') },
+    { label:'Step 6: 大きい位から順につなげる',
+      formula:col(2,'\\mathrm{C}')+'\\;'+col(1,'\\mathrm{XXX}')+'\\;'+col(0,'\\mathrm{VI}')+' \\to \\mathrm{CXXXVI}' },
+    { label:'Step 7: 1 文字ずつ読んで確かめる（大きい記号の右にある小さい記号は足す）',
+      formula:'\\mathrm{C}+\\mathrm{X}+\\mathrm{X}+\\mathrm{X}+\\mathrm{V}+\\mathrm{I}=100+10+10+10+5+1=136' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div>'+
+            (steps[i].pic?'<div class="glyph-line">'+steps[i].pic+'</div>':'')+'</div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+// ---- build animation: events = hieroglyphs one by one, then the Roman chunk, for each place (big first)
+function makeEvents(){
+  const ev=[];
+  for(let p=3;p>=0;p--){
+    if(dig[p]===0) continue;
+    for(let k=0;k<dig[p];k++) ev.push({p:p,type:'h',i:k});
+    ev.push({p:p,type:'r'});
+  }
+  return ev;
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } anim=null; }
+function startBuild(){
+  stopAnim();
+  const ev=makeEvents();
+  if(!ev.length){ draw(); return; }
+  anim={ev:ev,k:0,times:[],tLast:performance.now()};
+  draw();
+  function frame(){
+    const now=performance.now();
+    if(anim.k<anim.ev.length && now-anim.tLast>=STEP){ anim.tLast=now; anim.times[anim.k]=now; anim.k++; }
+    const done=anim.k===anim.ev.length && now-anim.tLast>=FADE+200;
+    if(done){ animId=null; anim=null; draw(); return; }
+    draw(now);
+    animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+// what is visible: per place, number of hieroglyphs and whether the Roman chunk is shown, with fade opacity
+function visible(now){
+  const V=[0,1,2,3].map(p=>({h:[],r:null}));
+  if(!anim){
+    for(let p=0;p<4;p++){ for(let k=0;k<dig[p];k++) V[p].h.push(1); if(dig[p]>0) V[p].r=1; }
+    return V;
+  }
+  for(let j=0;j<anim.k;j++){
+    const e=anim.ev[j], op=Math.min(1,(now-anim.times[j])/FADE);
+    if(e.type==='h') V[e.p].h.push(op); else V[e.p].r=op;
+  }
+  return V;
+}
+
+function draw(now){
+  now=now||performance.now();
+  const V=visible(now), HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  let cur=-1;
+  if(anim) cur=anim.ev[Math.min(anim.k,anim.ev.length-1)].p;   // the place being built next
+  let s='';
+  for(let i=0;i<4;i++){
+    const p=3-i, x0=mL+i*CW, cx=x0+CW/2;
+    if(p===cur) s+='<rect x="'+(x0+2)+'" y="2" width="'+(CW-4)+'" height="'+(H-4)+'" rx="8" fill="#f0f5ff"/>';
+    if(i>0) s+='<line x1="'+x0+'" y1="8" x2="'+x0+'" y2="'+(H-8)+'" stroke="#e3e3e3" stroke-dasharray="5 5"/>';
+    s+='<text x="'+cx+'" y="22" text-anchor="middle" font-size="13" fill="#888">'+PLACE[p]+'</text>';
+    s+='<text x="'+cx+'" y="49" text-anchor="middle" font-size="22" font-weight="700" fill="'+(dig[p]?PCOL[p]:'#bbb')+'">'+dig[p]+'</text>';
+    const d=dig[p];
+    if(d===0){
+      s+='<text x="'+cx+'" y="150" text-anchor="middle" font-size="12" fill="#bbb">記号なし</text>';
+      s+='<text x="'+cx+'" y="232" text-anchor="middle" font-size="12" fill="#bbb">記号なし</text>';
+      s+='<text x="'+cx+'" y="300" text-anchor="middle" font-size="18" fill="#bbb">0</text>';
+      continue;
+    }
+    const top=d>4?Math.ceil(d/2):d, rows=d>4?[top,d-top]:[d], base=d>4?[122,174]:[148];
+    let k=0;
+    rows.forEach((m,r)=>{
+      for(let j=0;j<m;j++,k++){
+        if(k>=V[p].h.length) continue;
+        const op=V[p].h[k], gx=cx+(j-(m-1)/2)*24, gy=base[r]-(1-op)*14;
+        s+=glyph(GKEY[p],gx,gy,PCOL[p],op);
+      }
+    });
+    if(V[p].r!==null){
+      const op=V[p].r;
+      s+='<text x="'+cx+'" y="'+(244-(1-op)*14).toFixed(2)+'" text-anchor="middle" font-size="32" font-family="Times New Roman, serif" fill="'+PCOL[p]+'"'+(op<1?' opacity="'+op.toFixed(2)+'"':'')+'>'+ROMAN[p][d]+'</text>';
+      s+='<text x="'+cx+'" y="300" text-anchor="middle" font-size="18" font-weight="600" fill="'+PCOL[p]+'"'+(op<1?' opacity="'+op.toFixed(2)+'"':'')+'>'+d*Math.pow(10,p)+'</text>';
+    }
+  }
+  s+='<line x1="10" y1="62" x2="'+(W-10)+'" y2="62" stroke="#eee"/>';
+  s+='<line x1="10" y1="190" x2="'+(W-10)+'" y2="190" stroke="#eee"/>';
+  s+='<line x1="10" y1="264" x2="'+(W-10)+'" y2="264" stroke="#eee"/>';
+  const lab=(t,y)=>'<text x="36" y="'+y+'" text-anchor="middle" font-size="13" fill="#888"'+HALO+'>'+t+'</text>';
+  s+=lab('位',22)+lab('数字',49)+lab('ヒエロ',134)+lab('グリフ',152)+lab('ローマ',222)+lab('数字',240)+lab('表す数',300);
+  document.getElementById('graph').innerHTML=s;
+  updateCalc(V);
+  // a preset that is already shown (and not being built) would do nothing
+  PRESETS.forEach(n=>{ document.getElementById('p'+n).disabled=!anim && nOf()===n; });
+}
+
+let lastCalc='';
+function updateCalc(V){
+  const n=nOf();
+  let hs=[], hv=0, hc=0, rs=[], rv=[], rsum=0;
+  for(let p=3;p>=0;p--){
+    const m=V[p].h.length;
+    if(m>0){ hs.push(col(p,Math.pow(10,p)+'\\times '+m)); hv+=m*Math.pow(10,p); hc+=m; }
+    if(V[p].r!==null){ rs.push(col(p,'\\mathrm{'+ROMAN[p][dig[p]]+'}')); rv.push(col(p,String(dig[p]*Math.pow(10,p)))); rsum+=dig[p]*Math.pow(10,p); }
+  }
+  const key=n+'|'+hs.join()+'|'+rs.join()+'|'+(anim?1:0);
+  if(key===lastCalc) return;
+  lastCalc=key;
+  const L=document.getElementById('live-calc');
+  if(n===0){
+    L.innerHTML='<div>どの位も 0 なので、どちらの記数法でも書く記号が 1 つもありません。</div><div>（どちらにも 0 を表す記号はありません。スライダーで数字を決めましょう。）</div>';
+    return;
+  }
+  const terms=[];
+  for(let p=3;p>=0;p--) if(dig[p]) terms.push(col(p,String(dig[p]*Math.pow(10,p))));
+  let h='<div>'+(terms.length>1?'位ごとに分けると '+T(n+'='+terms.join('+')):T(String(n))+' は'+PLACE[[0,1,2,3].find(p=>dig[p])]+'だけの数です')+'</div>';
+  const pre=anim?'ここまでに並べた':'';
+  h+='<div>'+pre+'ヒエログリフ'+NW('（記号 '+T(String(hc))+' 個）')+'　'+(hs.length?T(hs.join('+')+'='+hv):'まだありません')+'</div>';
+  h+='<div>'+pre+'ローマ数字'+(rs.length?' '+T(rs.join('\\;'))+(anim?'':NW('（'+T(String(romanOf().length))+' 文字）'))+' は '+T(sumTex(rv,rsum)):'　まだありません')+'</div>';
+  if(!anim && terms.length>1) h+='<div>つなげて書くと '+T('\\mathrm{'+romanOf()+'}')+'</div>';
+  L.innerHTML=h;
+}
+
+function syncSliders(){
+  for(let p=0;p<4;p++){ document.getElementById('s'+p).value=dig[p]; document.getElementById('v'+p).textContent=dig[p]; }
+}
+function setNumber(n){
+  stopAnim();
+  dig=[n%10,Math.floor(n/10)%10,Math.floor(n/100)%10,Math.floor(n/1000)];
+  syncSliders(); draw();
+}
+function setupControls(){
+  for(let p=0;p<4;p++){
+    const el=document.getElementById('s'+p);
+    el.addEventListener('input',()=>{ const v=parseInt(el.value,10); stopAnim(); dig[p]=v; syncSliders(); draw(); });
+  }
+  document.getElementById('build').addEventListener('click',startBuild);
+  PRESETS.forEach(n=>document.getElementById('p'+n).addEventListener('click',()=>setNumber(n)));
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

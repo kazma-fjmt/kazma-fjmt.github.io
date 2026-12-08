@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>立方体を積んだ立体の点の座標</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .live-calc > .state { font-size: .92rem; color: #555; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { height: 2px; background: repeating-linear-gradient(90deg, #9aa6bf 0 5px, transparent 5px 9px); }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ring { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--c-orange); background: transparent; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>立方体を積んだ立体の点の座標</h1>
+  <p class="subtitle" id="p-sub"></p>
+
+  <h2>基本の考え方</h2>
+  <p id="p-basic1"></p>
+  <div class="formula-box" id="f-rule"></div>
+  <p id="p-basic2"></p>
+
+  <h2>解く問題</h2>
+  <p id="p-problem"></p>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3">組み合わせた立体</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>たどった目もりの数</label>
+    <input type="range" id="u-slider" min="0" max="6" step="1" value="0">
+    <span class="slider-val" id="u-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-u"></button>
+    <button class="btn" id="anim-view">向きを変えてみる</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="solid" viewBox="0 0 600 500" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図の上を左右にドラッグすると、立体を見る向きが変わります。<span style="white-space:nowrap">図の上で指を上下に動かし始めると、</span><span style="white-space:nowrap">画面がスクロールします。</span></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="coord-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// $…$ を KaTeX にし、直前の開き括弧・直後の句読点や閉じ括弧ごと折り返さない span にまとめる
+function md(s){return s.replace(/([（「]*)\$([^$]+)\$([、。，,）」：・]*)/g,(m,a,l,b)=>(a||b)?'<span style="white-space:nowrap">'+a+T(l)+b+'</span>':T(l));}
+
+const W=600,H=500,MG=36;
+const A0=Math.atan2(3,4)*180/Math.PI, AMIN=20, AMAX=65, AFAR=60, KK=5/6;   // 奥行きの向き（問題の図は A0）
+const EDGE='#4a5a78', HIDE='#9aa6bf';
+const COLS={A:['#fbe4ea','#f5cdd6','#e8a9b8'],B:['#e4effb','#cfe0f6','#a9c4e8'],AB:['#ece6fd','#dcd2fa','#c0b2f0']};
+const PA=[[-1,0,0],[-1,0,1],[-1,0,2],[-1,0,3],[-2,0,3]];
+// 点 B をふくむ部分：床の上を奥へ 9 個、奥のはしから y の負の向き（左）へ 4 個曲がる棒
+const PB=[]; for(let i=1;i<=9;i++) PB.push([-i,0,0]); for(let j=1;j<=4;j++) PB.push([-9,-j,0]);
+const TABS=[
+  {cubes:PA.map(c=>({c:c,own:'A'})), xNeg:-4, yNeg:0, yMax:3.4, zMax:6.4, name:'A'},
+  {cubes:PB.map(c=>({c:c,own:'B'})), xNeg:-10.5, yNeg:-1.5, yMax:6.8, zMax:5, name:'B'},
+  {cubes:null, xNeg:-10.5, yNeg:-1.5, yMax:6.8, zMax:5, name:'AB'}
+];
+const PTA=[-2,0,4], PTB=[-8,-4,1];
+// たどる道すじ：出発点と [軸, 向き, 目もりの数] の列。H は真下の xy 平面上の点（無ければ null）
+const ROUTES=[
+  {from:[0,0,0], legs:[[0,-1,2],[2,1,4]], H:[-2,0,0]},
+  {from:[0,0,0], legs:[[0,-1,8],[1,-1,4],[2,1,1]], H:[-8,-4,0]},
+  {from:PTA.slice(), legs:[[0,-1,6],[1,-1,4],[2,-1,3]], H:null}
+];
+ROUTES.forEach(R=>{ let c=0; R.corners=[]; R.legs.forEach(l=>{ c+=l[2]; R.corners.push(c); });
+  R.total=R.corners.pop(); R.hAt=R.H?R.total-R.legs[R.legs.length-1][2]:-1; });
+const DIRW={'0,-1':['奥','x','負'],'1,-1':['左','y','負'],'2,1':['上','z','正'],'2,-1':['下','z','負']};
+function route(){ return ROUTES[mode-1]; }
+let mode=1, alpha=A0, u=0, animU=null, animV=null, lastLegend='', lastCalc='';
+
+function key3(c){ return c[0]+','+c[1]+','+c[2]; }
+(function buildUnion(){
+  const m={};
+  PA.forEach(c=>{ m[key3(c)]={c:c,own:'A'}; });
+  PB.forEach(c=>{ const k=key3(c); if(m[k]) m[k].own='AB'; else m[k]={c:c,own:'B'}; });
+  TABS[2].cubes=Object.keys(m).map(k=>m[k]);
+})();
+
+// 境界の面（となりに立方体がない面）と、その辺を前もって作る
+function prepare(C,ti){
+  const has={}; C.cubes.forEach(q=>{ has[key3(q.c)]=1; });
+  C.faces=[]; const ek={}; C.edges=[];
+  C.cubes.forEach(q=>{
+    for(let a=0;a<3;a++) for(const s of [1,-1]){
+      const nb=q.c.slice(); nb[a]+=s; if(has[key3(nb)]) continue;
+      const b=(a+1)%3, d=(a+2)%3, v=q.c[a]+(s>0?1:0);
+      const P=(i,j)=>{ const p=[0,0,0]; p[a]=v; p[b]=q.c[b]+i; p[d]=q.c[d]+j; return p; };
+      const pts=[P(0,0),P(1,0),P(1,1),P(0,1)];
+      C.faces.push({a:a,s:s,v:v,b:b,d:d,lb:q.c[b],ld:q.c[d],pts:pts,own:q.own,sum:q.c[0]+q.c[1]+q.c[2]});
+      for(let i=0;i<4;i++){ const p=pts[i], r=pts[(i+1)%4], k=[key3(p),key3(r)].sort().join('|');
+        if(!ek[k]){ ek[k]=1; C.edges.push([p,r]); } }
+    }
+  });
+  C.front=C.faces.filter(f=>f.s>0).sort((f,g)=>f.sum-g.sum);
+  // 見る向きを動かしても図が枠に収まるように、向きの全範囲で外枠を測る
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  const pts=[[1.6,0,0],[C.xNeg,0,0],[0,C.yNeg,0],[0,C.yMax,0],[0,0,C.zMax],[0,0,0]];
+  C.faces.forEach(f=>f.pts.forEach(p=>pts.push(p)));
+  // たどる道すじの曲がり角も枠に入れる
+  const R=ROUTES[ti], q=R.from.slice(); pts.push(q.slice()); R.legs.forEach(l=>{ q[l[0]]+=l[1]*l[2]; pts.push(q.slice()); });
+  for(let al=AMIN;al<=AMAX;al+=1){ const r=al*Math.PI/180, kc=KK*Math.cos(r), ks=KK*Math.sin(r);
+    pts.forEach(p=>{ const X=p[1]-p[0]*kc, Y=p[2]-p[0]*ks; x0=Math.min(x0,X); x1=Math.max(x1,X); y0=Math.min(y0,Y); y1=Math.max(y1,Y); }); }
+  const U=Math.min((W-2*MG)/(x1-x0),(H-2*MG)/(y1-y0));
+  C.fr={u:U, ox:MG+((W-2*MG)-(x1-x0)*U)/2-x0*U, oy:MG+((H-2*MG)-(y1-y0)*U)/2+y1*U};
+}
+
+function pathPt(t){ const R=route(), p=R.from.slice(); let r=t;
+  for(const l of R.legs){ const d=Math.max(0,Math.min(r,l[2])); p[l[0]]+=l[1]*d; r-=d; } return p; }
+function ptTex(p){ return '('+p.map(v=>String(v)).join(',\\,')+')'; }
+function atA0(){ return Math.abs(alpha-A0)<1e-9; }
+function segDist(p,a,b){
+  const vx=b[0]-a[0], vy=b[1]-a[1], L=vx*vx+vy*vy;
+  const t=Math.max(0,Math.min(1,L>0?((p[0]-a[0])*vx+(p[1]-a[1])*vy)/L:0));
+  return Math.hypot(p[0]-(a[0]+vx*t),p[1]-(a[1]+vy*t));
+}
+// 札の矩形と線分のすき間（線分が矩形にかかるときは 0）
+function boxClear(x,y,w,h,g){
+  const x0=x-w/2, x1=x+w/2, y0=y-h/2, y1=y+h/2, a=g[0], b=g[1], cr=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
+  const pd=q=>Math.hypot(Math.max(x0-q[0],0,q[0]-x1),Math.max(y0-q[1],0,q[1]-y1));
+  const cross=(r,t)=>{ const d=(b[0]-a[0])*(t[1]-r[1])-(b[1]-a[1])*(t[0]-r[0]); if(Math.abs(d)<1e-12) return false;
+    const k=((r[0]-a[0])*(t[1]-r[1])-(r[1]-a[1])*(t[0]-r[0]))/d, m=((r[0]-a[0])*(b[1]-a[1])-(r[1]-a[1])*(b[0]-a[0]))/d; return k>=0&&k<=1&&m>=0&&m<=1; };
+  if(pd(a)===0||pd(b)===0||cr.some((c,i)=>cross(c,cr[(i+1)%4]))) return 0;
+  return Math.min(pd(a),pd(b),...cr.map(c=>segDist(c,a,b)));
+}
+function spots(p){
+  const out=[];
+  [22,32,44,56].forEach(r=>{ for(let k=0;k<16;k++){ const g=-Math.PI*3/4+k*Math.PI/8; out.push([p[0]+Math.cos(g)*r,p[1]+Math.sin(g)*r]); } });
+  return out;
+}
+function placeLabel(cands,segs,boxes,w,h){
+  let best=null, bs=-1e9;
+  cands.forEach(c=>{
+    const x=Math.max(w/2+2,Math.min(W-w/2-2,c[0])), y=Math.max(h/2+2,Math.min(H-h/2-2,c[1]));
+    // 字のインクは札の枠より小さいので、線とのすき間は内側の矩形で測る
+    let dm=99; segs.forEach(g=>{ const v=boxClear(x,y,w-12,h-12,g); if(v<dm) dm=v; });
+    let sc=Math.min(dm,6);
+    boxes.forEach(q=>{ if(Math.abs(q[0]-x)<(q[2]+w)/2+2 && Math.abs(q[1]-y)<(q[3]+h)/2+2) sc-=40; });
+    if(sc>bs+0.5){ bs=sc; best=[x,y]; }
+  });
+  boxes.push([best[0],best[1],w,h]);
+  return best;
+}
+function fo(x,y,w,h,l,color,fs){
+  return '<foreignObject x="'+(x-w/2).toFixed(2)+'" y="'+(y-h/2).toFixed(2)+'" width="'+w+'" height="'+h+'">'+
+    '<div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:'+(fs||15)+'px;white-space:nowrap;color:'+color+
+    ';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(l)+'</div></foreignObject>';
+}
+
+function draw(){
+  const C=TABS[mode-1], F=C.fr, r=alpha*Math.PI/180, kc=KK*Math.cos(r), ks=KK*Math.sin(r), dv=[1,kc,ks];
+  const S=p=>[F.ox+F.u*(p[1]-p[0]*kc), F.oy-F.u*(p[2]-p[0]*ks)];
+  const L=(a,b,st)=>'<line x1="'+a[0].toFixed(2)+'" y1="'+a[1].toFixed(2)+'" x2="'+b[0].toFixed(2)+'" y2="'+b[1].toFixed(2)+'" '+st+'/>';
+  // 点から見る人の側へのばした半直線が立体の面に当たれば、その点はかくれている
+  function hidden(p){
+    for(const f of C.faces){
+      const t=(f.v-p[f.a])/dv[f.a]; if(t<=1e-6) continue;
+      const qb=p[f.b]+t*dv[f.b], qd=p[f.d]+t*dv[f.d];
+      if(qb>=f.lb-1e-9&&qb<=f.lb+1+1e-9&&qd>=f.ld-1e-9&&qd<=f.ld+1+1e-9) return true;
+    }
+    return false;
+  }
+  function pieces(a,b,n){
+    const out=[]; let st=null, run=null;
+    for(let i=0;i<n;i++){
+      const m=[0,1,2].map(k=>a[k]+(b[k]-a[k])*(i+0.5)/n), h=hidden(m);
+      const p0=[0,1,2].map(k=>a[k]+(b[k]-a[k])*i/n), p1=[0,1,2].map(k=>a[k]+(b[k]-a[k])*(i+1)/n);
+      if(run&&st===h) run[1]=p1; else { if(run) out.push([run[0],run[1],st]); run=[p0,p1]; st=h; }
+    }
+    if(run) out.push([run[0],run[1],st]);
+    return out;
+  }
+  const O=S([0,0,0]), segs=[];
+  let s='';
+  // 座標軸。x 軸の負の部分は立体の後ろにあるので面の色で薄く見せる。
+  // それ以外の部分（x が 0 以上の側）は立体にかくれないので、面と辺の後で上にかく
+  const xp=S([1.6,0,0]), xn=S([C.xNeg,0,0]), yn=S([0,C.yNeg,0]), yp=S([0,C.yMax,0]), zp=S([0,0,C.zMax]);
+  s+=L(xn,O,'stroke="#777" stroke-width="1.5"');
+  const axFront=L(O,xp,'stroke="#777" stroke-width="1.5"')+L(yn,yp,'stroke="#777" stroke-width="1.5"')+L(O,zp,'stroke="#777" stroke-width="1.5"');
+  segs.push([xn,xp],[yn,yp],[O,zp]);
+  const arrow=(tip,from)=>{ const dx=tip[0]-from[0], dy=tip[1]-from[1], d=Math.hypot(dx,dy), ux=dx/d, uy=dy/d;
+    return '<polygon points="'+tip[0].toFixed(2)+','+tip[1].toFixed(2)+' '+(tip[0]-ux*11-uy*4.5).toFixed(2)+','+(tip[1]-uy*11+ux*4.5).toFixed(2)+' '+
+      (tip[0]-ux*11+uy*4.5).toFixed(2)+','+(tip[1]-uy*11-ux*4.5).toFixed(2)+'" fill="#777"/>'; };
+  // 見えている面（手前・上・右）を奥から順にぬる
+  C.front.forEach(f=>{
+    const col=COLS[f.own][f.a===2?0:(f.a===0?1:2)];
+    s+='<polygon points="'+f.pts.map(p=>S(p).map(v=>v.toFixed(2)).join(',')).join(' ')+'" fill="'+col+'" fill-opacity="0.72"/>';
+  });
+  let hid='', vis='';
+  C.edges.forEach(e=>{
+    pieces(e[0],e[1],6).forEach(g=>{ const a=S(g[0]), b=S(g[1]); segs.push([a,b]);
+      if(g[2]) hid+=L(a,b,'stroke="'+HIDE+'" stroke-width="1.5" stroke-dasharray="5 4"');
+      else vis+=L(a,b,'stroke="'+EDGE+'" stroke-width="2" stroke-linecap="round"'); });
+  });
+  s+=hid+vis+axFront+arrow(xp,O)+arrow(yp,O)+arrow(zp,O);
+  // O から H、H から目標の点へたどる道すじ
+  const R=route(), drawn={path:u>0, dots:u>=1, H:!!R.H&&u>=R.hAt-1e-9}, dotsAt=[];
+  if(u>0){
+    const cut=[0]; R.corners.forEach(c=>{ if(u>c) cut.push(c); }); cut.push(u);
+    for(let i=0;i+1<cut.length;i++){
+      const n=Math.max(1,Math.round((cut[i+1]-cut[i])*8));
+      pieces(pathPt(cut[i]),pathPt(cut[i+1]),n).forEach(g=>{ const a=S(g[0]), b=S(g[1]); segs.push([a,b]);
+        s+=L(a,b,g[2]?'stroke="var(--c-orange)" stroke-width="3" stroke-dasharray="6 4" opacity="0.8"':'stroke="var(--c-orange)" stroke-width="4" stroke-linecap="round"'); });
+    }
+    for(let k=1;k<=Math.floor(u+1e-9)&&k<R.total;k++){ if(k===R.hAt) continue; const q=S(pathPt(k)); dotsAt.push(q);
+      s+='<circle cx="'+q[0].toFixed(2)+'" cy="'+q[1].toFixed(2)+'" r="3.5" fill="var(--c-orange)"/>'; }
+  }
+  const tg=mode===1?[['A',PTA]]:(mode===2?[['B',PTB]]:[['A',PTA],['B',PTB]]), tp=tg.map(q=>S(q[1]));
+  const Hs=R.H?S(R.H):null, M=S(pathPt(u));
+  if(drawn.H) dotsAt.push(Hs);
+  if(drawn.H) s+='<circle cx="'+Hs[0].toFixed(2)+'" cy="'+Hs[1].toFixed(2)+'" r="5" fill="var(--c-purple)"/>';
+  tp.forEach(P=>{ s+='<circle cx="'+P[0].toFixed(2)+'" cy="'+P[1].toFixed(2)+'" r="4.5" fill="#222"/>'; });
+  s+='<circle cx="'+M[0].toFixed(2)+'" cy="'+M[1].toFixed(2)+'" r="10" fill="none" stroke="var(--c-orange)" stroke-width="3"/>';
+  segs.push([[M[0]-11,M[1]],[M[0]+11,M[1]]],[[M[0],M[1]-11],[M[0],M[1]+11]]);
+  // ラベル（軸名は矢じりのそば、点の名前は線から遠い位置を探す）
+  const boxes=[[xp[0]-16,xp[1]-14,26,26],[yp[0]-2,yp[1]+17,26,26],[zp[0]-16,zp[1]+8,26,26],[O[0]+18,O[1]+21,26,26],[M[0],M[1],28,28]];
+  tp.forEach(P=>boxes.push([P[0],P[1],12,12]));
+  dotsAt.forEach(q=>boxes.push([q[0],q[1],10,10]));
+  s+=fo(xp[0]-16,xp[1]-14,26,26,'x','#777',15)+fo(yp[0]-2,yp[1]+17,26,26,'y','#777',15)+fo(zp[0]-16,zp[1]+8,26,26,'z','#777',15)+fo(O[0]+18,O[1]+21,26,26,'\\mathrm{O}','#777',15);
+  // A と B が図で重なっているときは名前を 1 つの札にまとめる（別の点であることは説明文で示す）
+  if(tp.length===2&&Math.hypot(tp[0][0]-tp[1][0],tp[0][1]-tp[1][1])<6){
+    const pl=placeLabel(spots(tp[0]),segs,boxes,52,28); s+=fo(pl[0],pl[1],52,28,'\\mathrm{A},\\,\\mathrm{B}','#222',16);
+  } else tg.forEach((q,i)=>{ const pl=placeLabel(spots(tp[i]),segs,boxes,30,28); s+=fo(pl[0],pl[1],30,28,'\\mathrm{'+q[0]+'}','#222',16); });
+  if(drawn.H){ const hl=placeLabel(spots(Hs),segs,boxes,30,28); s+=fo(hl[0],hl[1],30,28,'\\mathrm{H}','var(--c-purple)',16); }
+  document.getElementById('solid').innerHTML=s;
+  updateLegend(drawn);
+  updateInfo();
+}
+
+function updateLegend(dr){
+  const own={}; TABS[mode-1].cubes.forEach(q=>{ own[q.own]=1; });
+  let lg='';
+  if(own.A) lg+='<span><b style="background:'+COLS.A[1]+'"></b><span style="white-space:nowrap">'+md('点 $\\mathrm{A}$ をふくむ部分')+'</span></span>';
+  if(own.B) lg+='<span><b style="background:'+COLS.B[1]+'"></b><span style="white-space:nowrap">'+md('点 $\\mathrm{B}$ をふくむ部分')+'</span></span>';
+  if(own.AB) lg+='<span><b style="background:'+COLS.AB[1]+'"></b>両方に共通の立方体</span>';
+  lg+='<span><i style="background:'+EDGE+'"></i>見えている辺</span><span><i class="dash"></i>かくれている辺</span>';
+  lg+='<span><b class="ring"></b>たどっている点</span>';
+  if(dr.path) lg+='<span><i style="background:var(--c-orange)"></i>たどった道すじ（かくれた所は点線）</span>';
+  if(dr.dots) lg+='<span><b class="dot" style="background:var(--c-orange)"></b>通った目もりの点</span>';
+  if(dr.H) lg+='<span><b class="dot" style="background:var(--c-purple)"></b><span style="white-space:nowrap">'+md('真下の $xy$ 平面上の点 $\\mathrm{H}$')+'</span></span>';
+  if(lg!==lastLegend){ lastLegend=lg; document.getElementById('legend').innerHTML=lg; }
+}
+
+function updateInfo(){
+  const R=route(), n=Math.floor(u+1e-9), done=n>=R.total, cur=pathPt(n), mv=[0,0,0], sg=[0,0,0];
+  let r=n; R.legs.forEach(l=>{ const d=Math.min(r,l[2]); if(d>0){ mv[l[0]]+=d; sg[l[0]]=l[1]; } r-=d; });
+  const A=T('\\mathrm{A}'), B=T('\\mathrm{B}');
+  let l1;
+  if(done) l1=['\\mathrm{A}(-2,\\,0,\\,4)','\\mathrm{B}(-8,\\,-4,\\,1)',
+    '\\mathrm{B}(-8,\\,-4,\\,1)\\text{ に着きました。}\\mathrm{A}(-2,\\,0,\\,4)\\text{ とは別の点です}'][mode-1];
+  else if(u<1e-9) l1=(mode===3?'\\mathrm{A}(-2,\\,0,\\,4)':'\\text{原点 }\\mathrm{O}(0,\\,0,\\,0)')+'\\text{ から出発}';
+  else if(Math.abs(u-R.hAt)<1e-9) l1='\\mathrm{H}'+ptTex(R.H)+'\\text{ に着きました。}'+(mode===1?'y\\text{ の向きには進みません}':'\\text{ここから上へ進みます}');
+  else if(R.corners.some(c=>Math.abs(u-c)<1e-9)) l1='\\text{点 }'+ptTex(cur)+'\\text{ で向きを変えます}';
+  else { let c=0, lg=R.legs[0]; for(const l of R.legs){ if(u<c+l[2]){ lg=l; break; } c+=l[2]; }
+    const w=DIRW[lg[0]+','+lg[1]]; l1='\\text{'+w[0]+'（}'+w[1]+'\\text{ の'+w[2]+'の向き）へ進んでいます}'; }
+  let st;
+  if(mode===1) st=atA0()?'いまははじめの向きから見ています。':'見る向きを変えています。立方体の位置（座標）は変わらず、見え方だけが変わります。';
+  else if(mode===2) st=atA0()?'はじめの向きです。左へ曲がった部分は下の棒より奥にあるので、下の棒の辺が手前に実線でかかれ、5 個並んだ棒の下の辺の右側は点線になります。':
+    '見る向きを変えても、5 個並んだ棒の右はしは下の棒の奥のはしの 1 個のままで、曲がった部分も床の上にあることが分かります。';
+  else st=atA0()?'はじめの向きです。'+A+' と '+B+' は別の点ですが、'+A+' から '+B+' へのずれ '+T('(-6,\\,-4,\\,-3)')+' が視線の方向と平行なので、図では同じ位置に重なって見えます。':
+    (Math.abs(alpha-A0)<3?'少しだけ向きを変えました。'+A+' と '+B+' がわずかにずれ始めています。':
+    '見る向きを変えると、'+A+' と '+B+' が離れて見え、別の点であることが分かります。');
+  const key=mode+'|'+n+'|'+l1+'|'+st;
+  if(key===lastCalc) return; lastCalc=key;
+  document.getElementById('live-calc').innerHTML='<div'+(done?' style="color:var(--c-orange)"':'')+'>'+T(l1)+'</div><div class="state">'+st+'</div>';
+  const cell=a=>{ if(mv[a]===0) return '0'; const w=DIRW[a+','+sg[a]]; return w[0]+'へ '+mv[a]; };
+  const mk=done?' class="mark"':'';
+  document.getElementById('coord-table').innerHTML=
+    '<tr><th class="rowhead">最後に通った目もりの点</th><th class="rowhead">'+T('x')+'</th><th class="rowhead">'+T('y')+'</th><th class="rowhead">'+T('z')+'</th></tr>'+
+    '<tr><td class="rowhead">'+(mode===3?md('$\\mathrm{A}$ から進んだ目もり'):'進んだ目もり')+'</td><td>'+cell(0)+'</td><td>'+cell(1)+'</td><td>'+cell(2)+'</td></tr>'+
+    '<tr><td class="rowhead">座標</td>'+cur.map(v=>'<td'+mk+'>'+T(String(v))+'</td>').join('')+'</tr>';
+}
+
+function stopU(){ if(animU){ cancelAnimationFrame(animU); animU=null; } }
+function stopV(){ if(animV){ cancelAnimationFrame(animV); animV=null; } }
+function setU(v){ u=Math.max(0,Math.min(route().total,v)); const n=Math.floor(u+1e-9);
+  const sl=document.getElementById('u-slider'); if(+sl.value!==n) sl.value=n; document.getElementById('u-value').textContent=n; }
+function setAlpha(v){ alpha=Math.max(AMIN,Math.min(AMAX,v)); if(Math.abs(alpha-A0)<0.5) alpha=A0;
+  document.getElementById('anim-view').textContent=atA0()?'向きを変えてみる':'もとの向きにもどす'; }
+
+// 1 目もりずつ進み、目もりの点で少し止まる。H では y の向きを確かめるため長めに止まる
+function runU(){
+  stopU();
+  const R=route(), UM=R.total, from=u>=UM-1e-9?0:u, MOVE=UM>6?380:520, HOLD=UM>6?200:260, HHOLD=700;
+  const plan=[]; let t=0, cur=from;
+  setU(from); draw();
+  while(cur<UM-1e-9){ const nxt=Math.min(UM,Math.floor(cur+1e-9)+1);
+    plan.push({t0:t,t1:t+MOVE*(nxt-cur),a:cur,b:nxt}); t+=MOVE*(nxt-cur)+(R.corners.indexOf(nxt)>=0?HHOLD:HOLD); cur=nxt; }
+  let s0=null;
+  function frame(ts){
+    if(s0===null) s0=ts; const el=ts-s0;
+    let v=UM; for(const p of plan){ if(el<p.t0){ v=p.a; break; } if(el<=p.t1){ const q=(el-p.t0)/(p.t1-p.t0); v=p.a+(p.b-p.a)*(q<0.5?2*q*q:1-Math.pow(-2*q+2,2)/2); break; } v=p.b; }
+    setU(v); draw();
+    animU=el<t?requestAnimationFrame(frame):null;
+  }
+  animU=requestAnimationFrame(frame);
+}
+function sweepView(to,dur){
+  stopV(); const from=alpha; let s0=null;
+  function frame(ts){
+    if(s0===null) s0=ts; const pr=Math.min((ts-s0)/dur,1), e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    if(pr>=1){ alpha=to; setAlpha(to); } else { alpha=from+(to-from)*e; }
+    draw(); animV=pr<1?requestAnimationFrame(frame):null;
+  }
+  animV=requestAnimationFrame(frame);
+}
+
+function applyMode(){
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).className='tab'+(mode===i?' active':'');
+  const desc=[
+    '縦に 4 個積んだ柱と、その最上段の奥に 1 個つないだ部分です。柱の手前の面は $x=0$ の平面（$yz$ 平面）、左の面は $y=0$ の平面（$zx$ 平面）の上にあります。',
+    '床（$xy$ 平面）の上の棒です。$x$ 軸に沿って奥へ 9 個並べ、奥のはしの 1 個から $y$ の負の向き（左）へ 4 個曲げています。どの立方体も高さは $0\\leqq z\\leqq 1$ の範囲にあります。',
+    '2 つの部分を組み合わせた立体です。下の棒の手前の 1 個は柱のいちばん下の立方体と同じものなので、紫でぬっています。点 $\\mathrm{A}$ と点 $\\mathrm{B}$ は別の点です。'
+  ];
+  document.getElementById('mode-desc').innerHTML=md(desc[mode-1]);
+  document.getElementById('anim-u').innerHTML=md(mode===1?'$\\mathrm{O}$ から $\\mathrm{A}$ までたどる':(mode===2?'$\\mathrm{O}$ から $\\mathrm{B}$ までたどる':'$\\mathrm{A}$ から $\\mathrm{B}$ までたどる'));
+  // タブごとに道すじの長さが違うので、たどる点は出発点にもどす
+  stopU(); document.getElementById('u-slider').max=route().total; setU(0);
+  lastCalc=''; draw();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: '+md('$x$ 軸の向きを確かめる'),
+      formula:'\\text{手前（左下）が }x\\text{ の正の向き。}\\mathrm{O}\\text{ から右上へのびる線は }x\\text{ 軸の負の部分}' },
+    { label:'Step 2: '+md('点 $\\mathrm{A}$ をふくむ部分の形を読む'),
+      formula:'\\begin{aligned}&\\text{柱：}{-1}\\leqq x\\leqq 0,\\ 0\\leqq y\\leqq 1,\\ 0\\leqq z\\leqq 4\\\\ &\\text{最上段の奥の 1 個：}{-2}\\leqq x\\leqq -1,\\ 0\\leqq y\\leqq 1,\\ 3\\leqq z\\leqq 4\\end{aligned}' },
+    { label:'Step 3: '+md('$\\mathrm{A}$ の真下の点 $\\mathrm{H}$ を $xy$ 平面上にとる'),
+      formula:'\\mathrm{A}\\text{ は奥の 1 個の、上の面の奥・左の頂点。真下の点 }\\mathrm{H}\\text{ は }\\mathrm{O}\\text{ から奥へ 2 目もり：}\\ \\mathrm{H}(-2,\\,0,\\,0)' },
+    { label:'Step 4: '+md('$\\mathrm{H}$ から $\\mathrm{A}$ までの高さを数える'),
+      formula:'\\text{立方体 4 個分の高さだから }\\mathrm{AH}=4\\text{。よって }\\mathrm{A}(-2,\\,0,\\,4)' },
+    { label:'Step 5: '+md('点 $\\mathrm{B}$ をふくむ部分の点線を見る'),
+      formula:'\\begin{aligned}&\\text{下の棒の辺は、横に 5 個並んだ棒の手前の面の上を実線で横切る}\\\\ &\\text{5 個並んだ棒の下の辺は、右側が点線（下の棒にかくれる）}\\\\ &\\text{よって、5 個並んだ棒は下の棒より奥にある}\\end{aligned}' },
+    { label:'Step 6: '+md('点 $\\mathrm{B}$ をふくむ部分の形を読む'),
+      formula:'\\begin{aligned}&\\text{下の棒：}{-9}\\leqq x\\leqq 0,\\ 0\\leqq y\\leqq 1,\\ 0\\leqq z\\leqq 1\\\\ &\\text{5 個並んだ棒の右はしは、下の棒の奥のはしの 1 個}\\\\ &\\text{そこから床の上を左へ曲がった 4 個：}{-9}\\leqq x\\leqq -8,\\ -4\\leqq y\\leqq 0,\\ 0\\leqq z\\leqq 1\\end{aligned}' },
+    { label:'Step 7: '+md('$\\mathrm{B}$ の真下の点 $\\mathrm{H}$ を $xy$ 平面上にとる'),
+      formula:'\\begin{aligned}&\\mathrm{B}\\text{ は曲がった先のはしの 1 個の、上の面の手前・左の頂点}\\\\ &\\mathrm{O}\\text{ から奥へ 8、左へ 4 進んだ点が真下の点：}\\ \\mathrm{H}(-8,\\,-4,\\,0)\\end{aligned}' },
+    { label:'Step 8: '+md('$\\mathrm{H}$ から $\\mathrm{B}$ までの高さを数える'),
+      formula:'\\text{立方体 1 個分の高さだから }\\mathrm{BH}=1\\text{。よって }\\mathrm{B}(-8,\\,-4,\\,1)' },
+    { label:'Step 9: 2 つの点を比べる',
+      formula:'\\begin{aligned}&\\mathrm{A}(-2,\\,0,\\,4)\\text{ と }\\mathrm{B}(-8,\\,-4,\\,1)\\text{ は別の点}\\\\ &\\mathrm{B}\\text{ は }\\mathrm{A}\\text{ から奥へ 6、左へ 4、下へ 3 ずれた点}\\\\ &\\text{このずれが視線の方向と平行なので、図では重なって見える}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+      '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function setupControls(){
+  const sl=document.getElementById('u-slider');
+  sl.addEventListener('input',()=>{ const v=parseFloat(sl.value); stopU(); setU(v); draw(); });
+  document.getElementById('anim-u').addEventListener('click',runU);
+  document.getElementById('anim-view').addEventListener('click',()=>{ sweepView(atA0()?AFAR:A0,2200); });
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).addEventListener('click',()=>{ mode=i; applyMode(); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('solid'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, gx=0, ga=0, lastTouch=0, tp=null;
+  function sx(cx){ const r=svg.getBoundingClientRect(); return (cx-r.left)/r.width*W; }
+  // つかんだ位置からの差で向きを変える（タップしただけでは向きは変わらない）。指は最初の動きが横のときだけ回し、縦なら画面のスクロールに任せる
+  function startDrag(cx){ stopV(); dragging=true; gx=sx(cx); ga=alpha; }
+  function moveDrag(cx){ if(!dragging) return; const old=alpha; setAlpha(ga-(sx(cx)-gx)*0.15); if(alpha!==old) draw(); }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } }); window.addEventListener('mouseup', endDrag);
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; if(!tp) endDrag(); }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x); if(e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+function init(){
+  const paras={
+    'p-sub':'1 辺 1 の立方体を数えながら、原点 $\\mathrm{O}$ から $x$ 軸・$y$ 軸・$z$ 軸の向きに順にたどって、点の座標を読み取りましょう。',
+    'p-basic1':'原点 $\\mathrm{O}$ で互いに直交する $x$ 軸、$y$ 軸、$z$ 軸で定められた空間を座標空間といいます。$xy$ 平面上の点 $\\mathrm{H}$ から高さ $c$ だけ上にある点 $\\mathrm{P}$ の座標は、次のように表します。',
+    'p-basic2':'見取り図では、$x$ 軸の正の向きが手前（左下）にかかれます。$\\mathrm{O}$ から右上へのびている線は $x$ 軸の負の部分で、奥へ進むほど $x$ 座標は小さく（負に）なります。$y$ 軸は右が正の向きで、左へ進むほど $y$ 座標は小さくなります。1 辺の長さが 1 の立方体を数えれば、それぞれの向きに何目もり進んだかが分かります。',
+    'p-problem':'1 辺の長さが 1 の立方体を組み合わせて、ありえない形に見える立体模型を表しました。下の「動かして確かめよう」の図の、点 $\\mathrm{A}$ をふくむ部分と点 $\\mathrm{B}$ をふくむ部分は、どちらもその立体の一部です。',
+    'tab1':'点 $\\mathrm{A}$ をふくむ部分', 'tab2':'点 $\\mathrm{B}$ をふくむ部分' };
+  for(const id in paras) document.getElementById(id).innerHTML=md(paras[id]);
+  tex('\\mathrm{H}(a,\\,b,\\,0)\\ \\text{から}\\ z\\ \\text{の正の向きに}\\ c\\ \\text{だけ進んだ点}\\quad \\mathrm{P}(a,\\,b,\\,c)', document.getElementById('f-rule'), true);
+  tex('\\text{点 }\\mathrm{A}\\text{ と点 }\\mathrm{B}\\text{ の座標 }(x,\\ y,\\ z)\\text{ をそれぞれ求めよ}', document.getElementById('f-problem'), true);
+  tex('\\mathrm{A}(-2,\\,0,\\,4),\\qquad \\mathrm{B}(-8,\\,-4,\\,1)', document.getElementById('result-box'), true);
+  document.getElementById('note-box').innerHTML=md(
+    '見取り図では、奥へ進む向き（$x$ の負の向き）が右上にかかれます。はじめの向きの図では、ある点から $x$ の負の向きへ 6、$y$ の負の向きへ 4、$z$ の負の向きへ 3 だけずれた点が、同じ位置にかかれます。'+
+    'そのため、図の位置だけでは奥行きが決まりません。かくれている辺（点線）を見て、どの立方体が手前にあるかを確かめてから立方体を数えると、座標を正しく読み取れます。図を左右にドラッグして見る向きを変えると、どの立方体が奥にあるかを確かめられます。');
+  TABS.forEach(prepare);
+  initWalkthrough(); setupControls(); setupDrag();
+  setAlpha(A0); setU(0);
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

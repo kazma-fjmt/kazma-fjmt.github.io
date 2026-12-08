@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>月初めの曜日のずれをたどる</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .problem-text { text-align: left; font-size: 1rem; }
+  .problem-text .katex { font-size: 1.05rem; }
+  .problem-text > p { margin: .4rem 0; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 5.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.cell { width: 18px; height: 16px; border: 1px solid #c9d6ef; }
+  .legend > span > b.wk { background: linear-gradient(90deg, #eaf1fe 50%, #d6e3fb 50%); }
+  .legend > span > b.fut { background: #fff; border: 1px solid #ddd; }
+  .legend > span > b.ghost { width: 18px; height: 16px; background: #fff; border: 1.5px dashed #999; }
+  .legend > span > b.band { width: 18px; height: 16px; background: rgba(42,109,244,.12); }
+  .legend > span > b.first { width: 18px; height: 16px; background: #dbe7fd; border: 2px solid var(--c-blue); }
+  .legend > span > b.ring { width: 18px; height: 16px; background: none; border: 3px solid var(--c-red); }
+  .legend > span > b.dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c-red); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>月初めの曜日のずれをたどる</h1>
+  <p class="subtitle">1 か月を「4 週間と何日か」に分けると、次の月の 1 日の曜日がいくつずれるかが分かります。4 月から 6 月までのずれを足して、7 月 1 日が 4 月 1 日と同じ曜日になる理由を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>1 週間は 7 日なので、ある日から 7 日後、14 日後、21 日後、28 日後のように、7 の倍数の日数だけ後の日はもとの日と同じ曜日です。曜日を知りたい日までの日数を 7 で割った余りが分かれば、曜日が何日分ずれるかが分かります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>どの月も 28 日以上なので、1 か月の日数は「4 週間と何日か」と表せます。4 週間（28 日）進んでも曜日はもとにもどるので、次の月の 1 日の曜日をずらすのは、残りの何日か（日数を 7 で割った余り）だけです。</p>
+  <div class="formula-box" id="f-month"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box problem-text" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">カレンダーで 1 日ずつ</button>
+    <button class="tab" id="tab2">余りの日だけでたどる</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="row-d">
+    <label>日付</label>
+    <input type="range" id="d-slider" min="0" max="91" step="1" value="0">
+    <span class="slider-val" id="d-value"></span>
+  </div>
+  <div class="slider-row" id="row-s">
+    <label>4 月 1 日の曜日</label>
+    <input type="range" id="s-slider" min="0" max="6" step="1" value="0">
+    <span class="slider-val" id="s-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-main"></button>
+    <button class="btn" id="reset"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 316" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box problem-text" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NW(h){return '<span style="white-space:nowrap">'+h+'</span>';}
+
+const WD=['日','月','火','水','木','金','土'];
+// April, May, June of the year whose April 1 is a Sunday; start = days after April 1
+const MONTHS=[
+  {m:4,len:30,start:0, r:2,c:'#e67e22',f:'#fdf0e3'},
+  {m:5,len:31,start:30,r:3,c:'#7b61ff',f:'#efecff'},
+  {m:6,len:30,start:61,r:2,c:'#28a745',f:'#e3f4e7'}
+];
+const CUM=[0,2,5], END=91;
+// tab 2: the dates visited when only the leftover days are stepped
+const QD=[[4,1],[4,30],[5,1],[5,30],[5,31],[6,1],[6,30],[7,1]];
+const CX=112, CY=172, R=78, LR=104;
+const X0=290, CW=42, CH=40, Y0=60;
+const WK=['#eaf1fe','#d6e3fb'];
+const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+let mode=1, dVal=0, viewM=0, sVal=0, qVal=0, animId=null, lastKey='';
+
+function f2(v){ return v.toFixed(2); }
+function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+function monthIdx(k){ return k>=61?2:(k>=30?1:0); }
+function dateOf(k){ if(k>=END) return [7,1]; const M=MONTHS[monthIdx(k)]; return [M.m,k-M.start+1]; }
+function dname(md){ return md[0]+'月'+md[1]+'日'; }
+function dnameSp(md){ return md[0]+' 月 '+md[1]+' 日'; } // spaced form for text outside the figure
+function ang(k){ return (k*360/7-90)*Math.PI/180; }
+function pt(k,r){ const a=ang(k); return [CX+r*Math.cos(a), CY+r*Math.sin(a)]; }
+
+// arc on the weekday ring from a to b (in days) with an arrowhead at the end
+function arrowArc(a,b,col){
+  const DK=2*Math.PI/7*R, a1=a+0.05, tip=b-0.17;
+  if(tip-a1<0.1) return '';
+  const L=(tip-a1)*DK, hd=Math.min(11,L*0.5), hw=hd*0.5, e=tip-hd/DK;
+  const p=pt(a1,R), q=pt(e,R), large=(e-a1)>3.5?1:0;
+  let s='<path d="M '+f2(p[0])+' '+f2(p[1])+' A '+R+' '+R+' 0 '+large+' 1 '+f2(q[0])+' '+f2(q[1])+'" fill="none" stroke="'+col+'" stroke-width="6" stroke-linecap="butt"/>';
+  const P=pt(tip,R), th=ang(tip), dx=-Math.sin(th), dy=Math.cos(th), nx=Math.cos(th), ny=Math.sin(th);
+  const bx=P[0]-hd*dx, by=P[1]-hd*dy;
+  s+='<polygon points="'+f2(P[0])+','+f2(P[1])+' '+f2(bx+hw*nx)+','+f2(by+hw*ny)+' '+f2(bx-hw*nx)+','+f2(by-hw*ny)+'" fill="'+col+'"/>';
+  return s;
+}
+
+// state of the ring: base of each month's leftover arc, its progress, and the marker position
+function ringState(){
+  if(mode===1) return { pos:dVal, arcs:MONTHS.map(M=>({a:M.start+28, p:clamp(dVal-M.start-28,0,M.r), M:M})),
+    label:dname(dateOf(Math.floor(dVal+1e-9))) };
+  return { pos:sVal+qVal, arcs:MONTHS.map((M,i)=>({a:sVal+CUM[i], p:clamp(qVal-CUM[i],0,M.r), M:M})),
+    label:dname(QD[Math.floor(qVal+1e-9)]) };
+}
+
+function drawDial(fl){
+  const st=ringState();
+  let s='<circle cx="'+CX+'" cy="'+CY+'" r="'+R+'" fill="none" stroke="#eee" stroke-width="10"/>';
+  for(let k=0;k<7;k++){
+    const p=pt(k,R), l=pt(k,LR);
+    s+='<circle cx="'+f2(p[0])+'" cy="'+f2(p[1])+'" r="3.5" fill="#bbb"/>';
+    s+='<text x="'+f2(l[0])+'" y="'+f2(l[1]+5.5)+'" text-anchor="middle" font-size="15" font-weight="600" fill="#555">'+WD[k]+'</text>';
+  }
+  st.arcs.forEach((A,i)=>{
+    if(A.p<=0) return;
+    const arc=arrowArc(A.a,A.a+A.p,A.M.c);
+    if(arc){ fl['m'+i]=true; fl.arc=true; s+=arc; }
+    if(A.p>=A.M.r){
+      const lp=pt(A.a+A.M.r/2,56);
+      s+='<text x="'+f2(lp[0])+'" y="'+f2(lp[1]+5)+'" text-anchor="middle" font-size="14" font-weight="700" fill="'+A.M.c+'"'+HALO+'>+'+A.M.r+'</text>';
+    }
+  });
+  s+='<text x="'+CX+'" y="'+(CY+5)+'" text-anchor="middle" font-size="14" font-weight="600" fill="#333"'+HALO+'>'+st.label+'</text>';
+  const m=pt(st.pos,R);
+  s+='<circle cx="'+f2(m[0])+'" cy="'+f2(m[1])+'" r="10" fill="var(--c-red)" stroke="#fff" stroke-width="2.5"/>';
+  return s;
+}
+
+function header(){
+  let s='';
+  for(let c=0;c<7;c++) s+='<text x="'+(X0+c*CW+CW/2)+'" y="50" text-anchor="middle" font-size="13" font-weight="600" fill="#888">'+WD[c]+'</text>';
+  return s;
+}
+function cell(col,y,h,fill,stroke,sw,dash){
+  return '<rect x="'+(X0+col*CW+2)+'" y="'+y+'" width="'+(CW-4)+'" height="'+h+'" rx="5" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"'+(dash?' stroke-dasharray="4 3"':'')+'/>';
+}
+function num(col,y,t,col2,bold,fs){
+  return '<text x="'+(X0+col*CW+CW/2)+'" y="'+y+'" text-anchor="middle" font-size="'+(fs||15)+'" font-weight="'+(bold?700:400)+'" fill="'+col2+'">'+t+'</text>';
+}
+function ring(col,y,h){
+  return '<rect x="'+(X0+col*CW)+'" y="'+(y-2)+'" width="'+CW+'" height="'+(h+4)+'" rx="7" fill="none" stroke="var(--c-red)" stroke-width="3"/>';
+}
+
+function drawCalendar(fl){
+  const M=MONTHS[viewM], o=M.start%7, cur=Math.floor(dVal+1e-9)-M.start, rows=Math.ceil((o+M.len+1)/7);
+  let s='<text x="'+X0+'" y="26" font-size="16" font-weight="700" fill="#333">'+M.m+'月</text>'+header();
+  s+='<rect x="'+(X0+o*CW)+'" y="'+(Y0-1)+'" width="'+CW+'" height="'+(rows*CH)+'" rx="7" fill="rgba(42,109,244,.12)"/>';
+  for(let j=1;j<=M.len;j++){
+    const idx=o+j-1, col=idx%7, y=Y0+Math.floor(idx/7)*CH+3;
+    if(j-1<=cur){
+      if(j<=28){ fl.wk=true; s+=cell(col,y,CH-6,WK[Math.floor((j-1)/7)%2],'#c9d6ef',1)+num(col,y+22,j,'#333',false); }
+      else { fl['m'+viewM]=true; s+=cell(col,y,CH-6,M.f,M.c,2)+num(col,y+22,j,M.c,true); }
+    } else { fl.fut=true; s+=cell(col,y,CH-6,'#fff','#e3e3e3',1)+num(col,y+22,j,'#bbb',false); }
+  }
+  const gi=o+M.len, gc=gi%7, gy=Y0+Math.floor(gi/7)*CH+3;
+  s+=cell(gc,gy,CH-6,'#fff','#999',1.5,true)+num(gc,gy+13,(M.m+1)+'月','#888',false,10)+num(gc,gy+29,1,'#555',true,14);
+  const ci=o+Math.min(cur,M.len);
+  s+=ring(ci%7,Y0+Math.floor(ci/7)*CH+3,CH-6);
+  return s;
+}
+
+function drawFirsts(fl){
+  let s=header();
+  const qi=Math.floor(qVal+1e-9), rt=i=>62+i*64, H2=36;
+  for(let i=0;i<4;i++){
+    const y=rt(i);
+    s+='<text x="282" y="'+(y+23)+'" text-anchor="end" font-size="13" font-weight="600" fill="#555">'+(i===3?'7月1日':(4+i)+'月1日')+'</text>';
+    for(let c=0;c<7;c++) s+=cell(c,y,H2,'#fff','#eee',1);
+    if(i===0){ fl.first=true; s+=cell(sVal,y,H2,'#dbe7fd','var(--c-blue)',2)+num(sVal,y+24,1,'var(--c-blue)',true); continue; }
+    const M=MONTHS[i-1], base=sVal+CUM[i-1], p=Math.floor(clamp(qVal-CUM[i-1],0,M.r)+1e-9);
+    if(qVal<CUM[i-1]) continue;
+    fl['m'+(i-1)]=true; s+=cell(base%7,y,H2,M.f,M.c,2)+num(base%7,y+24,29,M.c,true);
+    for(let t=1;t<=p;t++){
+      const c=(base+t)%7;
+      if(t<M.r){ fl['m'+(i-1)]=true; s+=cell(c,y,H2,M.f,M.c,2)+num(c,y+24,28+t+1,M.c,true); }
+      else { fl.first=true; s+=cell(c,y,H2,'#dbe7fd','var(--c-blue)',2)+num(c,y+24,1,'var(--c-blue)',true); }
+    }
+    if(p>=1){ fl['m'+(i-1)]=true; s+='<text x="282" y="'+(y-9)+'" text-anchor="end" font-size="13" font-weight="700" fill="'+M.c+'">+'+M.r+'</text>'; }
+  }
+  const row=qi===0?0:(qi<=2?1:(qi<=5?2:3));
+  s+=ring((sVal+qi)%7,rt(row),H2);
+  return s;
+}
+
+function draw(){
+  const fl={};
+  let s=drawDial(fl);
+  s+= mode===1 ? drawCalendar(fl) : drawFirsts(fl);
+  document.getElementById('graph').innerHTML=s;
+  buildLegend(fl);
+  updateCalc();
+  updButtons();
+}
+
+function buildLegend(fl){
+  let h='';
+  if(mode===1) h+='<span><b class="band"></b>1 日と同じ曜日の列</span>';
+  if(fl.wk) h+='<span><b class="cell wk"></b>1 日から 28 日まで（1 週間ごとに濃さを変えた 4 週間）</span>';
+  MONTHS.forEach((M,i)=>{ if(fl['m'+i]) h+='<span><b class="cell" style="background:'+M.f+';border:2px solid '+M.c+'"></b>'+M.m+' 月の余りの日</span>'; });
+  if(fl.arc) h+='<span><i style="background:#999"></i>円の上の矢印: 余りの日による曜日のずれ（色は月ごと）</span>';
+  if(fl.fut) h+='<span><b class="cell fut"></b>まだ進んでいない日</span>';
+  if(mode===1) h+='<span><b class="ghost"></b>次の月の 1 日</span>';
+  if(fl.first) h+='<span><b class="first"></b>各月の 1 日</span>';
+  h+='<span><b class="ring"></b><b class="dot"></b>いまの日付と曜日</span>';
+  const el=document.getElementById('legend');
+  if(el.dataset.key!==h){ el.dataset.key=h; el.innerHTML=h; }
+}
+
+function shiftLine(i,s0){
+  const M=MONTHS[i], to=(s0+CUM[i]+M.r)%7, nm=i===2?7:M.m+1;
+  return '<div style="color:'+M.c+'">'+M.m+' 月は '+NW(T(M.len+'=7\\times 4+'+M.r)+' 日')+'なので、'+nm+' 月 1 日は '+M.m+' 月 1 日の '+M.r+' つ先の '+WD[to]+'曜日</div>';
+}
+function sumLine(n,s0){
+  if(n===1) return '<div>ここまでのずれ: '+T('2')+'</div>';
+  if(n===2) return '<div>ここまでのずれ: '+NW(T('2+3=5')+'（6')+' 月 1 日は 4 月 1 日の 5 つ先の '+WD[(s0+5)%7]+'曜日）</div>';
+  return '<div><b>ずれの合計: '+NW(T('2+3+2=7')+'。')+'7 つ先の曜日は 1 週間後と同じなので、7 月 1 日は 4 月 1 日と同じ '+WD[s0]+'曜日です。</b></div>';
+}
+function updateCalc(){
+  let key, h='';
+  if(mode===1){
+    const k=Math.floor(dVal+1e-9); key='1|'+k;
+    if(key===lastKey) return;
+    h+='<div>いまの日付: <b>'+dnameSp(dateOf(k))+'（'+WD[k%7]+'曜日）</b></div>';
+    let n=0; MONTHS.forEach((M,i)=>{ if(k>=M.start+M.len){ n++; h+=shiftLine(i,0); } });
+    if(k<END){
+      const M=MONTHS[monthIdx(k)], i=k-M.start, w=Math.floor(i/7), r=i%7;
+      if(i>0) h+='<div style="color:var(--muted)">'+M.m+' 月 1 日から '+(w>0?w+' 週間'+(r>0?'と '+r+' 日':''):r+' 日')+'進んだので、'+
+        (r===0?M.m+' 月 1 日と同じ曜日です':M.m+' 月 1 日の '+r+' つ先の曜日です')+(i>=28&&r>0?'（4 週間を過ぎた余りの日）':'')+'</div>';
+    }
+    if(n>0) h+=sumLine(n,0);
+  } else {
+    const qi=Math.floor(qVal+1e-9); key='2|'+qi+'|'+sVal;
+    if(key===lastKey) return;
+    h+='<div>4 月 1 日が <b>'+WD[sVal]+'曜日</b> のとき、いまの日付: <b>'+dnameSp(QD[qi])+'（'+WD[(sVal+qi)%7]+'曜日）</b></div>';
+    let n=0; MONTHS.forEach((M,i)=>{ if(qi>=CUM[i]+M.r){ n++; h+=shiftLine(i,sVal); } });
+    if(qi===0) h+='<div style="color:var(--muted)">4 月 29 日は 4 月 1 日のちょうど 4 週間後なので同じ曜日です。ここから 4 月 29 日、30 日の余りの日を進めます。</div>';
+    MONTHS.forEach((M,i)=>{ const j=qi-CUM[i]; if(j>0&&j<M.r)
+      h+='<div style="color:var(--muted)">'+M.m+' 月 29 日は '+M.m+' 月 1 日のちょうど 4 週間後なので同じ曜日です。'+M.m+' 月 '+(29+j)+' 日はそこから '+j+' 日進んだ余りの日なので、'+M.m+' 月 1 日の '+j+' つ先の曜日です。</div>'; });
+    if(n>0) h+=sumLine(n,sVal);
+  }
+  lastKey=key;
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function updButtons(){
+  const run=!!animId;
+  document.getElementById('anim-main').disabled = mode===1 && dVal>=END && !run;
+  document.getElementById('reset').disabled = !run && (mode===1 ? dVal===0 : qVal===0);
+}
+function setD(v,view){
+  dVal=clamp(v,0,END); viewM=view===undefined?monthIdx(Math.floor(dVal+1e-9)):view;
+  const k=Math.floor(dVal+1e-9);
+  document.getElementById('d-slider').value=k;
+  document.getElementById('d-value').textContent=dnameSp(dateOf(k));
+}
+function setS(v){
+  sVal=clamp(Math.round(v),0,6);
+  document.getElementById('s-slider').value=sVal;
+  document.getElementById('s-value').textContent=WD[sVal]+'曜日';
+}
+// stop a running animation and land on the step that is on screen
+function stopAnim(){
+  if(!animId) return;
+  cancelAnimationFrame(animId); animId=null;
+  if(mode===1) setD(Math.floor(dVal+1e-9)); else qVal=Math.floor(qVal+1e-9);
+  draw();
+}
+function ease(fr){ const u=Math.min(1,fr/0.62); return u<0.5?2*u*u:1-Math.pow(-2*u+2,2)/2; }
+
+// run a list of segments {from, dur, slow, hold}; each moves the value by one day
+function play(segs,apply,done){
+  let si=0, segStart=performance.now();
+  function frame(){
+    const now=performance.now();
+    while(si<segs.length && now-segStart>=segs[si].dur){ segStart+=segs[si].dur; si++; }
+    if(si>=segs.length){ animId=null; done(); draw(); return; }
+    const sg=segs[si], fr=(now-segStart)/sg.dur;
+    apply(sg, sg.hold?1:(sg.slow?ease(fr):fr));
+    draw();
+    animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+function runMonth(){
+  stopAnim();
+  const k0=Math.floor(dVal+1e-9); if(k0>=END) return;
+  const mi=monthIdx(k0), M=MONTHS[mi], T1=M.start+M.len, segs=[];
+  for(let k=k0;k<T1;k++) segs.push({from:k, dur:k-M.start<28?175:650, slow:k-M.start>=28});
+  segs.push({from:T1-1, dur:900, hold:true});
+  play(segs,(sg,e)=>setD(sg.from+e,mi),()=>setD(T1));
+}
+function runLeftover(){
+  stopAnim();
+  let q0=Math.floor(qVal+1e-9); if(q0>=7) q0=0;
+  qVal=q0; const segs=[];
+  for(let q=q0;q<7;q++){ segs.push({from:q, dur:650, slow:true}); if(q+1===2||q+1===5) segs.push({from:q, dur:450, hold:true}); }
+  play(segs,(sg,e)=>{ qVal=sg.from+e; },()=>{ qVal=7; });
+}
+
+function applyMode(){
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  document.getElementById('row-d').style.display=mode===1?'':'none';
+  document.getElementById('row-s').style.display=mode===2?'':'none';
+  const am=document.getElementById('anim-main'), rs=document.getElementById('reset');
+  if(mode===1){
+    am.textContent='次の月の 1 日まで進める'; rs.textContent='4 月 1 日にもどす';
+    document.getElementById('mode-desc').innerHTML=
+      '4 月 1 日が日曜日の年のカレンダーで、日付を 1 日ずつ進めます。各月の 1 日から「次の月の 1 日まで進める」をタップすると、1 日から 28 日までの 4 週間は速く進み、左の円の上の点がちょうど 4 周してもとの曜日にもどります。'+
+      'そのあとの余りの日はゆっくり進み、その分だけ円の上に矢印がのびて、次の月の 1 日の曜日がずれます。4 月 1 日から 3 回タップすると 7 月 1 日まで進みます。スライダーで日付を選ぶこともできます。';
+    setD(0);
+  } else {
+    am.textContent='余りの日だけ順に進める'; rs.textContent='4 月 1 日にもどす';
+    document.getElementById('mode-desc').innerHTML=
+      '4 週間（28 日）進んでも曜日は変わらないので、各月の 29 日は 1 日と同じ曜日です。ここでは 1 日から 28 日までを飛ばし、29 日からの余りの日だけを 1 日ずつ進めます。'+
+      'スライダーで 4 月 1 日の曜日を変えてから「余りの日だけ順に進める」をタップし、4 月 1 日が何曜日でもずれの合計が 7 になって、7 月 1 日が 4 月 1 日と同じ曜日にもどることを確かめましょう。';
+    qVal=0;
+  }
+  lastKey='';
+  draw();
+}
+
+function setupControls(){
+  const ds=document.getElementById('d-slider'), ss=document.getElementById('s-slider');
+  ds.addEventListener('input',()=>{ const v=parseFloat(ds.value); stopAnim(); setD(v); draw(); });
+  ss.addEventListener('input',()=>{ const v=parseFloat(ss.value); stopAnim(); setS(v); draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ stopAnim(); mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ stopAnim(); mode=2; applyMode(); });
+  document.getElementById('anim-main').addEventListener('click',()=>{ if(mode===1) runMonth(); else runLeftover(); });
+  document.getElementById('reset').addEventListener('click',()=>{ stopAnim(); if(mode===1) setD(0); else qVal=0; draw(); });
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 7 日ごとに同じ曜日がくることを確かめる（4 月 1 日が日曜日の年）',
+      formula:'4\\text{ 月 } 1,\\ 8,\\ 15,\\ 22,\\ 29 \\text{ 日はどれも日曜日（7 日ずつ後の日）}' },
+    { label:'Step 2: 4 月の日数を 4 週間と余りに分ける',
+      formula:'30=7\\times 4+2 \\quad\\text{より、5 月 1 日は 4 月 1 日の 2 つ先の曜日}' },
+    { label:'Step 3: 5 月も同じように分ける',
+      formula:'31=7\\times 4+3 \\quad\\text{より、6 月 1 日は 5 月 1 日の 3 つ先の曜日}' },
+    { label:'Step 4: 6 月も同じように分ける',
+      formula:'30=7\\times 4+2 \\quad\\text{より、7 月 1 日は 6 月 1 日の 2 つ先の曜日}' },
+    { label:'Step 5: 3 か月分のずれを足す',
+      formula:'2+3+2=7 \\quad\\text{より、7 月 1 日は 4 月 1 日の 7 つ先の曜日}' },
+    { label:'Step 6: 7 つ先の曜日を考える',
+      formula:'7 \\text{ つ先の曜日は 1 週間後と同じだから、もとの曜日にもどる}' },
+    { label:'Step 7: カレンダーで確かめる（4 月 1 日が日曜日の年）',
+      formula:'\\text{日} \\xrightarrow{+2} \\text{火} \\xrightarrow{+3} \\text{金} \\xrightarrow{+2} \\text{日}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function init(){
+  tex('7 \\text{ 日後},\\ 14 \\text{ 日後},\\ 21 \\text{ 日後},\\ 28 \\text{ 日後},\\ \\cdots \\text{ はもとの日と同じ曜日}', document.getElementById('f-rule'), true);
+  tex('\\begin{gathered} 30 \\text{ 日}=7\\times 4+2 \\text{ 日}\\ \\text{（4 週間と 2 日）} \\\\ 31 \\text{ 日}=7\\times 4+3 \\text{ 日}\\ \\text{（4 週間と 3 日）} \\end{gathered}', document.getElementById('f-month'), true);
+  document.getElementById('f-problem').innerHTML=
+    '<p>4 月 1 日が日曜日の年の 4 月、5 月、6 月のカレンダー（下の「動かして確かめよう」の図）を参考に、3 か月の合計日数を求めることなく 4 月 1 日の曜日と 7 月 1 日の曜日が同じであることを示す方法を考えよ。</p>';
+  document.getElementById('result-box').innerHTML=
+    '<p><b>各月の日数を「4 週間と何日か」に分け、余りの日数（日数を 7 で割った余り）だけ曜日がずれることを使う。</b></p>'+
+    '<p>4 月は '+NW(T('30=7\\times 4+2')+' 日、')+'5 月は '+NW(T('31=7\\times 4+3')+' 日、')+'6 月は '+NW(T('30=7\\times 4+2')+' 日')+'である。'+
+    '4 週間（28 日）進んでも曜日は変わらないので、次の月の 1 日の曜日は、5 月 1 日が 4 月 1 日の 2 つ先、6 月 1 日が 5 月 1 日の 3 つ先、7 月 1 日が 6 月 1 日の 2 つ先になる。</p>'+
+    '<p>ずれを合計すると '+NW(T('2+3+2=7')+' で、')+'7 つ先の曜日は 1 週間後と同じだから、7 月 1 日の曜日は 4 月 1 日の曜日と同じである。'+
+    'カレンダーの年では '+T('\\text{日} \\xrightarrow{+2} \\text{火} \\xrightarrow{+3} \\text{金} \\xrightarrow{+2} \\text{日}')+' となり、4 月 1 日も 7 月 1 日も日曜日である。</p>';
+  document.getElementById('note-box').innerHTML=
+    'どの年でも 4 月は 30 日、5 月は 31 日、6 月は 30 日なので、余りは 2 日、3 日、2 日で、ずれの合計はいつも '+NW(T('2+3+2=7')+' です。')+
+    'だから 4 月 1 日が何曜日の年でも、7 月 1 日は 4 月 1 日と同じ曜日になります。3 か月の合計日数を出さなくても、各月の余りを足すだけで説明できます。';
+  initWalkthrough();
+  setupControls();
+  setS(0);
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

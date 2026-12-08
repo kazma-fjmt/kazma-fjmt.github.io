@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>ヒエログリフで表された数を読む</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents; keep hit-testing on the wrapper */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  .glyph-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; }
+  .glyph-box svg { display: block; width: 100%; height: auto; }
+  .prob-figs { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 1.5rem; margin: .5rem 0 0; }
+  .prob-figs > div { flex: 1 1 280px; max-width: 340px; }
+  .prob-figs > div > .cap { font-size: .9rem; color: var(--muted); }
+  .prob-figs svg { display: block; width: 100%; height: auto; }
+  .builder { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .5rem; margin: .75rem 0; }
+  .builder > div { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .5rem; text-align: center; }
+  .builder > div > .bname { font-size: .9rem; font-weight: 600; }
+  .builder > div > .brow { display: flex; align-items: center; justify-content: center; gap: .5rem; }
+  .builder > div > .brow > .cnt { font-size: 1.3rem; font-weight: 700; min-width: 1.6rem; }
+  .mini-btn { appearance: none; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .85rem; font-weight: 700; min-width: 48px; height: 48px; padding: 0 .4rem; border-radius: 10px; white-space: nowrap; cursor: pointer; font-family: inherit; user-select: none; }
+  .mini-btn:disabled { opacity: .3; cursor: not-allowed; }
+  .mini-btn:active:not(:disabled) { transform: scale(.95); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>ヒエログリフで表された数を読む</h1>
+  <p class="subtitle">記号を種類ごとに数え、表す数を足し合わせて、ヒエログリフで書かれた数を読みましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>古代エジプトのヒエログリフでは、次の記号で数を表しました。1 つの記号が表す数は決まっていて、同じ記号を必要な個数だけ並べます。</p>
+  <div class="glyph-box"><svg id="glyph-table" viewBox="0 0 600 170" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <p>並んだ記号が表す数を全部足したものが、その数です。例えば 1000 の記号 1 個、100 の記号 2 個、10 の記号 3 個、1 の記号 4 個が並んでいれば</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>となり、「1234」を表します。記号の個数が、そのまま千の位・百の位・十の位・一の位の数字になっています。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem">
+    <div id="f-problem-text"></div>
+    <div class="prob-figs">
+      <div><svg id="prob1" viewBox="0 0 400 150" xmlns="http://www.w3.org/2000/svg"></svg><div class="cap" id="cap1"></div></div>
+      <div><svg id="prob2" viewBox="0 0 400 150" xmlns="http://www.w3.org/2000/svg"></svg><div class="cap" id="cap2"></div></div>
+    </div>
+  </div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab" id="tab0">例 1234</button>
+    <button class="tab active" id="tab1">(1)</button>
+    <button class="tab" id="tab2">(2)</button>
+    <button class="tab" id="tab3">自分で並べる</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="builder" id="builder"></div>
+  <div class="slider-row">
+    <label>数えた記号の個数</label>
+    <input type="range" id="k-slider" min="0" max="18" step="1" value="0">
+    <span class="slider-val" id="k-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-count">1 個ずつ数える</button>
+    <button class="btn" id="reset">はじめに戻す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 300" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+// glyph outlines in their own box (w x h); drawn with strokes only
+const GLYPH={
+  1:{w:16,h:70,d:'M8 4 V66'},
+  10:{w:46,h:70,d:'M6 66 V30 A17 22 0 0 1 40 30 V66'},
+  100:{w:34,h:70,d:'M11 66 C4 52 7 38 15 32 A13 13 0 1 1 31 22 A8 8 0 1 1 17 18 A3.5 3.5 0 0 1 23 19'},
+  1000:{w:40,h:110,d:'M11 8 Q20 18 29 8 Q31 22 20 25 Q9 22 11 8 Z M16 6 Q20 0 24 6 M20 25 V95 M20 64 Q31 58 30 46 M8 106 L32 93 M32 106 L8 93 M5 106 H35'},
+  10000:{w:28,h:110,d:'M9 104 V24 Q9 6 17 6 Q25 8 22 22 L19 36 Q18 44 19 104 M12 15 Q16 10 20 16'},
+  100000:{w:44,h:110,d:'M14 30 A10 13 0 1 0 34 30 A10 13 0 1 0 14 30 M22 43 Q12 60 22 76 Q31 90 18 104 M30 25 h2'},
+  1000000:{w:58,h:110,d:'M22 28 A7 7 0 1 0 36 28 A7 7 0 1 0 22 28 M29 35 V72 M29 46 L13 42 L10 16 M29 46 L45 42 L48 16 M29 72 L13 88 L36 100 M29 72 L46 100 H12'}
+};
+const KINDS=[1000,100,10,1];
+const COL={1000:'var(--c-purple)',100:'var(--c-orange)',10:'var(--c-green)',1:'var(--c-blue)'};
+const TWO_ROW_AT={1000:6,100:3,10:3,1:5};       // from this many on, use two rows
+const ROW_SCALE={1000:.5,100:.6,10:.6,1:.6};
+const PLACE=['千の位','百の位','十の位','一の位'];
+const CASES={
+  0:{counts:[1,2,3,4],desc:'1000 の記号 1 個、100 の記号 2 個、10 の記号 3 個、1 の記号 4 個が並んだ例です。',
+     note:'記号ごとの個数が、そのまま千の位・百の位・十の位・一の位の数字になります。大きい位の記号から左に並べてあります。'},
+  1:{counts:[3,6,1,8],desc:'解く問題の (1) です。左から 1 個ずつ記号を数え、下の位の欄に個数を書き込みます。',
+     note:'100 の記号は上下 2 段に 3 個ずつ、1 の記号は 4 個ずつ並んでいます。段に分けて並べてあっても、読むときに数えるのは記号の個数だけです。'},
+  2:{counts:[2,0,4,0],desc:'解く問題の (2) です。記号がない位の欄に何が入るかに注目しましょう。',
+     note:'100 の記号と 1 の記号は 1 個もないので、百の位と一の位は 0 です。ヒエログリフには 0 を表す記号がなく、ない記号は書かないだけです。記号を並べた順に「2」「4」と読んで 24 としないよう、位の欄で確かめます。'},
+  3:{counts:[1,3,0,5],desc:'下の「減らす」「増やす」で記号の個数を変えると、図と読んだ数が変わります。',
+     note:'どの記号も 9 個までにしています。同じ記号が 10 個集まると、1 つ上の位の記号 1 個で表せるからです。'}
+};
+let mode=1, counts=CASES[1].counts.slice(), kVal=0, animId=null, tLast=0, lastLegend='';
+
+function glyph(v,x,y,s,color){
+  const g=GLYPH[v];
+  return '<g transform="translate('+x.toFixed(2)+' '+y.toFixed(2)+') scale('+s+')"><path d="'+g.d+
+    '" fill="none" stroke="'+color+'" stroke-width="2.6" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/></g>';
+}
+// place the glyph groups (largest value on the left), centred in [0,W], band centred at cy
+function makeGroup(v,i,n,two){
+  const s=two?ROW_SCALE[v]:1, gap=two?4:6, g=GLYPH[v];
+  const gw=g.w*s, gh=g.h*s, top=two?Math.ceil(n/2):n;
+  return {v,i,n,two,s,gap,gw,gh,top,width:top*gw+(top-1)*gap,height:two?2*gh+8:gh};
+}
+function layout(cnt,W,cy){
+  const groups=[], GAP=26, MARGIN=10;
+  KINDS.forEach((v,i)=>{ const n=cnt[i]; if(n>0) groups.push(makeGroup(v,i,n,n>=TWO_ROW_AT[v])); });
+  const sumW=()=>groups.reduce((a,g)=>a+g.width,0)+GAP*Math.max(0,groups.length-1);
+  // too wide for the figure: put the widest one-row group into two rows, and repeat
+  while(sumW()>W-2*MARGIN){
+    let k=-1; groups.forEach((G,j)=>{ if(!G.two&&G.n>=2&&(k<0||G.width>groups[k].width)) k=j; });
+    if(k<0) break;
+    groups[k]=makeGroup(groups[k].v,groups[k].i,groups[k].n,true);
+  }
+  const total=sumW();
+  let x=(W-total)/2; const items=[];
+  groups.forEach(G=>{
+    G.x=x; G.y=cy-G.height/2;
+    for(let j=0;j<G.n;j++){
+      const row=j<G.top?0:1, col=row?j-G.top:j;
+      items.push({v:G.v,i:G.i,x:x+col*(G.gw+G.gap),y:G.y+row*(G.gh+8),s:G.s,w:G.gw,h:G.gh});
+    }
+    x+=G.width+GAP;
+  });
+  return {groups,items};
+}
+function staticFigure(svgId,cnt){
+  const L=layout(cnt,400,75);
+  document.getElementById(svgId).innerHTML=L.items.map(it=>glyph(it.v,it.x,it.y,it.s,'#333')).join('');
+}
+
+function init(){
+  tex('1000\\times 1+100\\times 2+10\\times 3+1\\times 4=1234', document.getElementById('f-rule'), true);
+  tex('\\text{次の (1), (2) が表している数はいくつか。}', document.getElementById('f-problem-text'), true);
+  document.getElementById('cap1').innerHTML='(1) 1000 の記号 3 個、100 の記号 6 個、10 の記号 1 個、1 の記号 8 個';
+  document.getElementById('cap2').innerHTML='(2) 1000 の記号 2 個、10 の記号 4 個';
+  tex('(1)\\ \\ 3618, \\qquad (2)\\ \\ 2040', document.getElementById('result-box'), true);
+  let s='';
+  [1,10,100,1000,10000,100000,1000000].forEach((v,i)=>{
+    const g=GLYPH[v], cx=48+i*84;
+    s+=glyph(v,cx-g.w/2,70-g.h/2,1,'#333');
+    s+='<text x="'+cx+'" y="155" text-anchor="middle" font-size="16" fill="#333">'+v+'</text>';
+  });
+  document.getElementById('glyph-table').innerHTML=s;
+  staticFigure('prob1',[3,6,1,8]);
+  staticFigure('prob2',[2,0,4,0]);
+  initWalkthrough();
+  setupBuilder();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: (1) の記号を種類ごとに数える',
+      formula:'\\begin{aligned}&\\text{1000 の記号 } 3 \\text{ 個}, \\quad \\text{100 の記号 } 6 \\text{ 個}\\\\ &\\text{10 の記号 } 1 \\text{ 個}, \\quad \\text{1 の記号 } 8 \\text{ 個}\\end{aligned}' },
+    { label:'Step 2: (1) 記号ごとに表す数を求める',
+      formula:'1000\\times 3=3000, \\quad 100\\times 6=600, \\quad 10\\times 1=10, \\quad 1\\times 8=8' },
+    { label:'Step 3: (1) 全部を足す',
+      formula:'3000+600+10+8=3618' },
+    { label:'Step 4: (1) 個数を位の数字として並べても同じ',
+      formula:'\\text{千の位 } 3, \\ \\ \\text{百の位 } 6, \\ \\ \\text{十の位 } 1, \\ \\ \\text{一の位 } 8 \\quad\\text{より}\\quad 3618' },
+    { label:'Step 5: (2) の記号を種類ごとに数える',
+      formula:'\\text{1000 の記号 } 2 \\text{ 個}, \\quad \\text{10 の記号 } 4 \\text{ 個}, \\quad \\text{100 の記号と 1 の記号はない}' },
+    { label:'Step 6: (2) 記号ごとに表す数を求めて足す',
+      formula:'1000\\times 2+10\\times 4=2000+40=2040' },
+    { label:'Step 7: (2) 記号がない位には 0 を書く',
+      formula:'\\text{千の位 } 2, \\ \\ \\text{百の位 } 0, \\ \\ \\text{十の位 } 4, \\ \\ \\text{一の位 } 0 \\quad\\text{より}\\quad 2040 \\ \\ (24 \\text{ ではない})' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function total(){ return counts.reduce((a,b)=>a+b,0); }
+function starts(){ const s=[]; let acc=0; counts.forEach(n=>{ s.push(acc); acc+=n; }); return s; }
+function doneCounts(){ const s=starts(); return counts.map((n,i)=>Math.max(0,Math.min(n,kVal-s[i]))); }
+function numberOf(c){ return c[0]*1000+c[1]*100+c[2]*10+c[3]; }
+
+function setupBuilder(){
+  const b=document.getElementById('builder'); let h='';
+  KINDS.forEach((v,i)=>{
+    const g=GLYPH[v];
+    h+='<div><svg viewBox="0 0 '+g.w+' '+g.h+'" style="height:44px;width:auto" xmlns="http://www.w3.org/2000/svg">'+glyph(v,0,0,1,COL[v])+'</svg>'+
+       '<div class="bname">'+v+' の記号</div><div class="brow"><button class="mini-btn" id="dec'+i+'">減らす</button>'+
+       '<span class="cnt" id="cnt'+i+'"></span><button class="mini-btn" id="inc'+i+'">増やす</button></div></div>';
+  });
+  b.innerHTML=h;
+  KINDS.forEach((v,i)=>{
+    document.getElementById('dec'+i).addEventListener('click',()=>changeCount(i,-1));
+    document.getElementById('inc'+i).addEventListener('click',()=>changeCount(i,1));
+  });
+}
+function changeCount(i,d){
+  const n=counts[i]+d; if(n<0||n>9) return;
+  stopAnim(); counts[i]=n; CASES[3].counts[i]=n; kVal=total(); syncSlider(); draw();
+}
+function syncSlider(){
+  const ks=document.getElementById('k-slider'), N=total();
+  ks.max=N; ks.value=kVal; ks.disabled=N===0;
+  document.getElementById('k-value').textContent=kVal;
+}
+
+let anim=false;
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } anim=false; }
+function startCount(){
+  if(anim){ stopAnim(); draw(); return; }
+  const N=total(); if(N===0) return;
+  if(kVal>=N) kVal=0;
+  anim=true; kVal++; tLast=performance.now(); syncSlider(); draw();
+  function frame(){
+    const now=performance.now();
+    if(now-tLast>=320){ tLast=now; kVal++; syncSlider(); if(kVal>=N) anim=false; draw(); }
+    animId=anim?requestAnimationFrame(frame):null;
+  }
+  if(kVal>=N){ anim=false; draw(); } else animId=requestAnimationFrame(frame);
+}
+function setupControls(){
+  const ks=document.getElementById('k-slider');
+  ks.addEventListener('input',()=>{ const v=parseInt(ks.value,10); stopAnim(); kVal=v; syncSlider(); draw(); });
+  document.getElementById('anim-count').addEventListener('click',startCount);
+  document.getElementById('reset').addEventListener('click',()=>{ stopAnim(); kVal=0; syncSlider(); draw(); });
+  for(let m=0;m<4;m++) document.getElementById('tab'+m).addEventListener('click',()=>{ stopAnim(); mode=m; applyMode(); });
+}
+function applyMode(){
+  for(let m=0;m<4;m++) document.getElementById('tab'+m).classList.toggle('active',m===mode);
+  counts=CASES[mode].counts.slice();
+  kVal=mode===3?total():0;
+  document.getElementById('builder').style.display=mode===3?'':'none';
+  document.getElementById('mode-desc').textContent=CASES[mode].desc;
+  document.getElementById('note-box').textContent=CASES[mode].note;
+  syncSlider(); draw();
+}
+
+function draw(){
+  const N=total(), done=doneCounts(), st=starts();
+  const L=layout(counts,600,86);
+  const colX=i=>47+i*132;
+  let s='';
+  // connectors from each glyph group to its place column
+  L.groups.forEach(G=>{
+    const x1=G.x+G.width/2, y1=G.y+G.height+6, x2=colX(G.i)+55;
+    s+='<line x1="'+x1.toFixed(2)+'" y1="'+y1.toFixed(2)+'" x2="'+x2+'" y2="192" stroke="'+COL[G.v]+'" stroke-width="1.5" stroke-dasharray="4 4" opacity=".55"/>';
+  });
+  // highlight of the glyph counted last (while counting is in progress)
+  const showCur=kVal>0&&kVal<N;
+  if(showCur){
+    const it=L.items[kVal-1];
+    s+='<rect x="'+(it.x-5).toFixed(2)+'" y="'+(it.y-5).toFixed(2)+'" width="'+(it.w+10).toFixed(2)+'" height="'+(it.h+10).toFixed(2)+'" rx="6" fill="#fff1b8" stroke="#e6c34a" stroke-width="1.5"/>';
+  }
+  let anyUncounted=false;
+  L.items.forEach((it,j)=>{
+    const counted=j<kVal; if(!counted) anyUncounted=true;
+    s+=glyph(it.v,it.x,it.y,it.s,counted?COL[it.v]:'#333');
+  });
+  // place-value columns
+  KINDS.forEach((v,i)=>{
+    const x=colX(i), fixed=kVal>=st[i]+counts[i];          // this place is settled
+    const started=done[i]>0;
+    const digit=started||fixed?String(done[i]):'?';
+    const colr=counts[i]>0?COL[v]:'#bbb';
+    s+='<rect x="'+x+'" y="192" width="110" height="96" rx="10" fill="#fff" stroke="'+colr+'" stroke-width="'+(counts[i]>0?2:1.5)+'"'+(counts[i]>0?'':' stroke-dasharray="5 4"')+'/>';
+    s+='<text x="'+(x+55)+'" y="216" text-anchor="middle" font-size="14" fill="#666">'+PLACE[i]+'</text>';
+    s+='<text x="'+(x+55)+'" y="259" text-anchor="middle" font-size="36" font-weight="700" fill="'+(started?COL[v]:(fixed?'#555':'#bbb'))+'">'+digit+'</text>';
+    if(fixed&&counts[i]===0) s+='<text x="'+(x+55)+'" y="281" text-anchor="middle" font-size="12" fill="#888">記号なし</text>';
+  });
+  if(N===0) s+='<text x="300" y="92" text-anchor="middle" font-size="16" fill="#888">記号が 1 個もありません</text>';
+  document.getElementById('graph').innerHTML=s;
+
+  // legend: only the marks drawn right now
+  const items=[];
+  KINDS.forEach((v,i)=>{ if(done[i]>0) items.push('<span><b style="background:'+COL[v]+'"></b>数えた '+v+' の記号</span>'); });
+  if(anyUncounted) items.push('<span><b style="background:#333"></b>まだ数えていない記号</span>');
+  if(showCur) items.push('<span><b style="background:#fff1b8;border:1.5px solid #e6c34a"></b>いま数えた記号</span>');
+  const key=items.join('');
+  if(key!==lastLegend){ document.getElementById('legend').innerHTML=key; lastLegend=key; }
+
+  // live calculation
+  const lc=[];
+  if(N===0) lc.push(T('\\text{記号を 1 個以上並べてください}'));
+  else if(kVal===0) lc.push(T('\\text{まだ 1 個も数えていません（全部で } '+N+' \\text{ 個）}'));
+  else{
+    const terms=[]; KINDS.forEach((v,i)=>{ if(done[i]>0) terms.push(v+'\\times '+done[i]); });
+    lc.push(T(terms.join('+')+'='+numberOf(done)));
+    if(kVal<N) lc.push(T('\\text{数えた記号 } '+kVal+' \\text{ 個（全部で } '+N+' \\text{ 個）}'));
+    else{
+      lc.push(T(KINDS.map((v,i)=>'\\text{'+PLACE[i]+' } '+counts[i]).join(', \\ \\ ')));
+      const num=numberOf(counts); let lz=0; while(counts[lz]===0) lz++;
+      const omit=lz===0?'':(lz===1?'いちばん上の位の 0 は書かない':'上から続く '+lz+' 個の 0 は書かない');
+      lc.push(T('\\text{位の数字を並べると } '+num+(omit?' \\ \\ \\text{（'+omit+'）}':'')));
+    }
+  }
+  document.getElementById('live-calc').innerHTML=lc.map(x=>'<div>'+x+'</div>').join('');
+
+  // buttons
+  for(let i=0;i<4;i++){
+    const c=document.getElementById('cnt'+i); if(!c) continue;
+    c.textContent=counts[i];
+    document.getElementById('dec'+i).disabled=counts[i]===0;
+    document.getElementById('inc'+i).disabled=counts[i]===9;
+  }
+  const ab=document.getElementById('anim-count');
+  ab.textContent=anim?'止める':(kVal===0?'1 個ずつ数える':(kVal<N?'続きから数える':'もう一度数える'));
+  ab.disabled=N===0;
+  document.getElementById('reset').disabled=kVal===0;
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

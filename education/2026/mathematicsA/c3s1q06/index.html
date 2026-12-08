@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>三つの店舗を分ける境界線</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .formula-box > .prob-text { text-align: left; }
+  .formula-box > .prob-text .katex { font-size: 1.05rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container.static { touch-action: auto; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; } .grab-pad { position: absolute; border-radius: 50%; touch-action: none; transform: translate(-50%,-50%); }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>三つの店舗を分ける境界線</h1>
+  <p class="subtitle">3 つの店舗を 2 つずつ組にして垂直二等分線を引き、地図を「最寄りの店舗」ごとに分けましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p id="p-two"></p>
+  <div class="svg-container static">
+    <svg id="def-fig" viewBox="0 0 600 250" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <p id="p-why"></p>
+  <div class="formula-box" id="f-rule"></div>
+  <p id="p-three"></p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs" id="mtabs">
+    <button class="tab active" data-m="0">境界線を作図する</button>
+    <button class="tab" data-m="1">地点を動かして調べる</button>
+  </div>
+  <p id="mode-desc"></p>
+  <div class="slider-row" id="u-row">
+    <label>作図の手順</label>
+    <input type="range" id="u-slider" min="0" max="5" step="0.01" value="0">
+    <span class="slider-val" id="u-value">0 / 5</span>
+  </div>
+  <div class="anim-btn-row" id="row0">
+    <button class="btn primary" id="play">順に作図する</button>
+    <button class="btn" id="reset" disabled>最初にもどす</button>
+  </div>
+  <div class="anim-btn-row" id="row1">
+    <button class="btn primary" id="loop"></button>
+    <button class="btn" data-k="D"></button>
+    <button class="btn" data-k="E"></button>
+    <button class="btn" data-k="F"></button>
+  </div>
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 580" xmlns="http://www.w3.org/2000/svg"></svg><div class="grab-pad" id="grab-pad"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});} function T(l){return katex.renderToString(l,{throwOnError:false});}
+function R(s){ return '\\mathrm{'+s+'}'; } function NW(h){ return '<span style="white-space:nowrap">'+h+'</span>'; }
+// $...$ -> 数式, {{AB}} -> 立体の点名。式は直前の「（」「「」・直後の句読点や閉じ括弧ごと折り返さない
+function md(s){ return s.replace(/\{\{([^}]+)\}\}/g,(m,p)=>'$'+R(p)+'$').replace(/([（「]*)\$([^$]+)\$([、。，,）」：・]*)/g,(m,a,l,b)=>NW(a+T(l)+b)); }
+function apx(v){ const a=Math.abs(v); if(a===0) return '0'; if(a<1e-6){ const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e); let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5); while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); } return s+'\\times 10^{'+e+'}'; }   // value after \fallingdotseq: never ends in 0
+  v=v+Math.sign(v)*Math.abs(v)*1e-12; let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5); while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); } return s; }
+function $(id){ return document.getElementById(id); }
+
+const W=600,H=580,X0=30,Y0=20,X1=570,Y1=560,GRAB=40;
+const HALO='paint-order="stroke" stroke="#fff" stroke-width="3.5"';
+// 地図の上の店舗と地点（図の座標）
+const ST={X:[147,234],Y:[475,131],Z:[440,448]};
+const PT={D:[401,263],E:[315,272],F:[324,338]};
+const COL={X:'var(--c-red)',Y:'var(--c-blue)',Z:'var(--c-green)'};
+const PAIRS=[{a:'X',b:'Y',c:'Z',col:'var(--c-orange)'},{a:'Y',b:'Z',c:'X',col:'var(--c-purple)'},{a:'Z',b:'X',c:'Y',col:'#666'}];
+const LAB={X:[-22,4],Y:[19,-3],Z:[19,22],D:[19,4],E:[-15,20],F:[11,-24]}, LAB1={F:[-10,22]};
+function lof(k){ return (mode===1&&LAB1[k])||LAB[k]; }
+// 地図の道路と線路（元の地図の位置を図の座標へ写す）
+function S(x,y){ return [30+(x-32)*1.8, 20+(y-18)*1.8]; }
+const ROADS=[[[32,92],[332,86]],[[32,188],[150,183],[332,180]],[[130,18],[168,175],[174,318]],[[318,18],[318,318]],[[66,92],[66,318]],[[226,186],[252,238],[272,318]],[[32,262],[332,268]]].map(r=>r.map(p=>S(p[0],p[1])));
+const RAIL=[[272,18],[246,100],[230,150],[222,230],[226,318]].map(p=>S(p[0],p[1]));
+const DUR=[2000,2000,2000,1600,2700];
+let mode=0, uVal=0, animId=null, P=[250,420], atK=null, dragAt=false, lastLc='', lastLg='';
+
+function f2(v){ return v.toFixed(2); }
+function sub(p,q){ return [p[0]-q[0],p[1]-q[1]]; }
+function dot2(p,q){ return p[0]*q[0]+p[1]*q[1]; }
+function dist(p,q){ return Math.hypot(q[0]-p[0],q[1]-p[1]); }
+function lerp(p,q,t){ return [p[0]+(q[0]-p[0])*t, p[1]+(q[1]-p[1])*t]; }
+function add(p,d,t){ return [p[0]+d[0]*t, p[1]+d[1]*t]; }
+function ln(p,q,col,w,extra){ return '<line x1="'+f2(p[0])+'" y1="'+f2(p[1])+'" x2="'+f2(q[0])+'" y2="'+f2(q[1])+'" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round"'+(extra||'')+'/>'; }
+function poly(pts){ return pts.map(p=>f2(p[0])+','+f2(p[1])).join(' '); }
+function label(p,txt,col,dx,dy,fs){ return '<text x="'+f2(p[0]+dx)+'" y="'+f2(p[1]+dy+6)+'" text-anchor="middle" font-size="'+(fs||17)+'" font-weight="700" fill="'+col+'" '+HALO+'>'+txt+'</text>'; }
+function store(k){ const p=ST[k]; return '<rect x="'+(p[0]-7)+'" y="'+(p[1]-7)+'" width="14" height="14" fill="'+COL[k]+'" stroke="#fff" stroke-width="1.5"/>'; }
+function pdot(p,r,col){ return '<circle cx="'+f2(p[0])+'" cy="'+f2(p[1])+'" r="'+r+'" fill="'+col+'" stroke="#fff" stroke-width="1.5"/>'; }
+// 直線 p + t d が枠の中にある t の範囲
+function tRange(p,d){
+  let lo=-1e9, hi=1e9;
+  [[0,X0,X1],[1,Y0,Y1]].forEach(([i,a,b])=>{
+    if(Math.abs(d[i])<1e-12) return;
+    const t1=(a-p[i])/d[i], t2=(b-p[i])/d[i];
+    lo=Math.max(lo,Math.min(t1,t2)); hi=Math.min(hi,Math.max(t1,t2));
+  });
+  return [lo,hi]; }
+// 外心 O、各組の中点・垂直二等分線の向き・境界になる半直線の向き
+const GEO=(function(){
+  const [a,b,c]=[ST.X,ST.Y,ST.Z];
+  const d=2*(a[0]*(b[1]-c[1])+b[0]*(c[1]-a[1])+c[0]*(a[1]-b[1]));
+  const n=p=>p[0]*p[0]+p[1]*p[1];
+  const O=[(n(a)*(b[1]-c[1])+n(b)*(c[1]-a[1])+n(c)*(a[1]-b[1]))/d,(n(a)*(c[0]-b[0])+n(b)*(a[0]-c[0])+n(c)*(b[0]-a[0]))/d];
+  const pr=PAIRS.map(q=>{
+    const A=ST[q.a], B=ST[q.b], M=lerp(A,B,0.5), v=sub(B,A), L=Math.hypot(v[0],v[1]);
+    let u=[-v[1]/L,v[0]/L];
+    if(dot2(u,sub(ST[q.c],O))>0) u=[-u[0],-u[1]];   // 3 つ目の店舗と反対向きが境界
+    const tr=tRange(M,u), to=tRange(O,u);
+    return {A,B,M,u,v:[v[0]/L,v[1]/L],L,tr,bEnd:add(O,u,to[1]),nEnd:add(O,u,to[0])};
+  });
+  return {O,pr}; })();
+// k に最も近い範囲（枠の長方形を半平面で切り取る）
+function cell(k){
+  let pg=[[X0,Y0],[X1,Y0],[X1,Y1],[X0,Y1]];
+  const A=ST[k];
+  for(const j in ST){ if(j===k) continue;
+    const B=ST[j], nv=sub(B,A), c=(dot2(B,B)-dot2(A,A))/2, f=p=>dot2(p,nv)-c, out=[];
+    for(let i=0;i<pg.length;i++){ const p=pg[i], q=pg[(i+1)%pg.length], fp=f(p), fq=f(q);
+      if(fp<=0) out.push(p);
+      if(fp*fq<0) out.push(lerp(p,q,fp/(fp-fq)));
+    }
+    pg=out; }
+  return pg; }
+const CELLS={X:cell('X'),Y:cell('Y'),Z:cell('Z')};
+function nearest(p){ let b=null,bd=1e18; for(const k in ST){ const d=dist(p,ST[k]); if(d<bd){bd=d;b=k;} } return b; }
+function nearSet(p){ const m=dist(p,ST[nearest(p)]); return Object.keys(ST).filter(k=>dist(p,ST[k])-m<1e-6); }
+function pv(i){ return Math.max(0,Math.min(1,uVal-i)); }
+function lname(q){ return 'l_{'+R(q.a+q.b)+'}'; }
+
+function mapBase(){
+  let s='<rect x="'+X0+'" y="'+Y0+'" width="'+(X1-X0)+'" height="'+(Y1-Y0)+'" fill="#f6f6f4" stroke="#ddd"/>';
+  ROADS.forEach(r=>{ s+='<polyline points="'+poly(r)+'" fill="none" stroke="#e2e4e8" stroke-width="13" stroke-linejoin="round"/>'; });
+  s+='<polyline points="'+poly(RAIL)+'" fill="none" stroke="#9dbad8" stroke-width="4" stroke-dasharray="9 6"/>';
+  s+=ln(RAIL[0],lerp(RAIL[0],RAIL[1],0.75),'#9dbad8',9);
+  return s; }
+
+function draw(){
+  const used=new Set(), G=GEO;
+  let s=mapBase(), top='', lab='';
+  const pO=pv(3), pJ=pv(4);
+  if(mode===1||pO>0){
+    const op=mode===1?1:pO;
+    for(const k in CELLS){ const on=mode===1&&nearSet(P).includes(k);
+      s+='<polygon points="'+poly(CELLS[k])+'" fill="'+COL[k]+'" fill-opacity="'+((on?0.2:0.09)*op).toFixed(3)+'" stroke="none"/>'; }
+    used.add('cell');
+  }
+  if(mode===0){
+    PAIRS.forEach((q,i)=>{
+      const f=pv(i), g=G.pr[i]; if(f<=0) return;
+      const keep=1-0.6*pO;
+      s+=ln(g.A,lerp(g.A,g.B,Math.min(1,f/0.3)),'#b5b5b5',1.6,' stroke-dasharray="5 5" opacity="'+keep.toFixed(3)+'"'); used.add('seg');
+      if(f>=0.35&&pO<1){   // 中点の等長の印と直角の印
+        const nn=[-g.v[1],g.v[0]];
+        [0.25,0.75].forEach(t=>{ const c=lerp(g.A,g.B,t); s+=ln(add(c,nn,-6),add(c,nn,6),q.col,2,' opacity="'+(1-pO).toFixed(3)+'"'); });
+      }
+      if(f>0.45){
+        const e=(f-0.45)/0.55, a=add(g.M,g.u,g.tr[0]*e), b=add(g.M,g.u,g.tr[1]*e);
+        if(pO<=0) s+=ln(a,b,q.col,2.5);
+        else { s+=ln(G.O,lerp(G.O,g.nEnd,1),q.col,2,' stroke-dasharray="7 6" opacity="'+(1-0.65*pO).toFixed(3)+'"'); s+=ln(G.O,g.bEnd,q.col,2.5+1.5*pO); used.add('dash'); }
+        const r=10, c1=add(g.M,g.u,r), c2=add(c1,g.v,r), c3=add(g.M,g.v,r);
+        if(pO<1) s+='<polyline points="'+poly([c1,c2,c3])+'" fill="none" stroke="'+q.col+'" stroke-width="1.5" opacity="'+(1-pO).toFixed(3)+'"/>';
+        used.add('l'+i);
+      }
+      if(f>=0.35) s+=pdot(g.M,3.5,q.col);
+    });
+    if(pO>0){
+      top+=pdot(G.O,5,'#333'); used.add('O');
+      if(pO>=1) top+='<circle cx="'+f2(G.O[0])+'" cy="'+f2(G.O[1])+'" r="7" fill="none" stroke="#333" stroke-width="2"><animate attributeName="r" values="7;12;7" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.8;0;0.8" dur="1.4s" repeatCount="indefinite"/></circle>';
+      lab+=label(G.O,'O','#333',20,17);
+    }
+    ['D','E','F'].forEach((k,i)=>{ const t=pJ*3-i; if(t<=0) return;
+      const n=nearest(PT[k]), q=PT[k];
+      s+=ln(q,lerp(q,ST[n],Math.min(1,t*1.6)),COL[n],3); used.add('judge');
+      if(t>=0.6) top+='<circle cx="'+q[0]+'" cy="'+q[1]+'" r="11" fill="none" stroke="'+COL[n]+'" stroke-width="3"/>';
+    });
+  } else {
+    G.pr.forEach((g,i)=>{ s+=ln(G.O,g.nEnd,PAIRS[i].col,2,' stroke-dasharray="7 6" opacity="0.35"')+ln(G.O,g.bEnd,PAIRS[i].col,4); used.add('l'+i); });
+    used.add('dash'); used.add('O'); top+=pdot(G.O,5,'#333');
+    const n=nearest(P), dm=dist(P,ST[n]), ns=nearSet(P);
+    s+='<path d="'+circD(P,dm)+'" fill="none" stroke="#777" stroke-width="1.5" stroke-dasharray="6 5"/>'; used.add('circ');
+    for(const k in ST){ const on=ns.includes(k); s+=ln(P,ST[k],COL[k],on?3.5:1.8,on?'':' stroke-dasharray="4 5"'); } used.add('pseg');
+  }
+  for(const k in PT){ top+=pdot(PT[k],5,'#222'); if(mode===0) lab+=label(PT[k],k,'#222',lof(k)[0],lof(k)[1],16); }
+  if(mode===1){
+    if(dragAt) top+='<circle cx="'+f2(P[0])+'" cy="'+f2(P[1])+'" r="14" fill="none" stroke="#333" stroke-width="2" stroke-dasharray="4 3"/>';
+    top+='<circle cx="'+f2(P[0])+'" cy="'+f2(P[1])+'" r="7" fill="#333" stroke="#fff" stroke-width="2"/>'; used.add('P');
+    // D, E, F, O, P の名前は、いま描いている線分（P から店舗、境界線）・円・点・ラベルから離れた位置に置く
+    const n=nearest(P), dm=dist(P,ST[n]), obs=[[P[0],P[1],1]], sg=Object.keys(ST).map(k=>[P,ST[k],3]).concat(G.pr.map(g=>[G.O,g.bEnd,3]),G.pr.map(g=>[G.O,g.nEnd,2.5]));
+    for(const k in PT) obs.push([...PT[k],1]); for(const k in ST) obs.push([...ST[k],1],add(ST[k],LAB[k],1));
+    for(const k in PT){ const c=spot(k,PT[k],Math.atan2(lof(k)[1],lof(k)[0]),sg,[P,dm],obs); lab+=label(c,k,'#222',0,0,16); obs.push(c); }
+    const oc=spot('O',G.O,Math.atan2(-9,16),sg,[P,dm],obs); lab+=label(oc,'O','#333',0,0); obs.push([...G.O,1],oc);
+    if(!atK) lab+=label(spot('P',P,Math.atan2(P[1]-ST[n][1],P[0]-ST[n][0]),sg,[P,dm],obs),'P','#333',0,0);
+  }
+  used.add('pts');
+  for(const k in ST){ top+=store(k); lab+=label(ST[k],k,COL[k],LAB[k][0],LAB[k][1]); }
+  $('graph').innerHTML=s+top+lab; const g=$('grab-pad').style; g.display=mode===1?'':'none'; // only the area around P blocks scrolling
+  g.left=(P[0]/W*100)+'%'; g.top=(P[1]/H*100)+'%'; g.width=(2*GRAB/W*100)+'%'; g.height=(2*GRAB/H*100)+'%';
+  updateLegend(used); updateLive(); syncUI();
+}
+// 円を枠の中だけの折れ線で描く（枠の外ではペンを上げる）
+function circD(c,r){ let d='', pen=false; const n=Math.max(48,Math.ceil(r/2));
+  for(let i=0;i<=n;i++){ const a=2*Math.PI*i/n, x=c[0]+r*Math.cos(a), y=c[1]+r*Math.sin(a);
+    if(x<X0||x>X1||y<Y0||y>Y1){ pen=false; continue; } d+=(pen?'L':'M')+f2(x)+' '+f2(y)+' '; pen=true; }
+  return d.trim()||'M0 0'; }
+// 名前の位置: 前回のずれ OFF[nm] を先に試し（ちらつき防止）、次に向き a0 から順に、ラベル obs から 20、ほかの点（印 1）は Q より 2 以上遠く、線分 sg から g[2]、円 cc から 2 以上離れた位置を探す
+const OFF={}; function segD(p,a,b){ const v=sub(b,a), t=Math.max(0,Math.min(1,dot2(sub(p,a),v)/dot2(v,v))); return dist(p,add(a,v,t)); }
+function spot(nm,Q,a0,sg,cc,obs){ const sc=c=>{ if(c[0]<X0+10||c[0]>X1-10||c[1]<Y0+12||c[1]>Y1-10) return -1e9; const r=dist(c,Q);
+    let m=Math.min(...obs.map(o=>o[2]?(dist(o,Q)<1?1e9:dist(o,c)-r-2):dist(o,c)-20));
+    [[-7,-8],[0,-8],[7,-8],[-7,0],[7,0],[-7,8],[0,8],[7,8]].forEach(e=>{ const q=add(c,e,1); sg.forEach(g=>{ m=Math.min(m,segD(q,g[0],g[1])-g[2]); }); m=Math.min(m,Math.abs(dist(q,cc[0])-cc[1])-2); });
+    return m; }, cs=OFF[nm]?[add(Q,OFF[nm],1)]:[];
+  for(let i=0;i<72;i++){ const a=a0+(i%2?1:-1)*Math.ceil((i%36)/2)*Math.PI/18, r=i<36?26:32; cs.push([Q[0]+r*Math.cos(a),Q[1]+r*Math.sin(a)]); }
+  let best=cs[0], bs=-1e9; for(const c of cs){ const m=sc(c); if(m>=0){ best=c; break; } if(m>bs+(bs>-1e9?2:0)){ bs=m; best=c; } }
+  OFF[nm]=sub(best,Q); return best; }
+
+function updateLegend(used){
+  const key=[...used].join(',')+'|'+mode;
+  if(key===lastLg) return; lastLg=key;
+  const it=['<span><i style="background:#e2e4e8;height:8px"></i><i style="background:repeating-linear-gradient(90deg,#9dbad8 0 9px,transparent 9px 15px)"></i>'+NW('地図の道路と線路')+'</span>'];
+  it.push('<span><b style="background:var(--c-red);border-radius:2px"></b><b style="background:var(--c-blue);border-radius:2px"></b><b style="background:var(--c-green);border-radius:2px"></b>'+NW(md('店舗 {{X}}, {{Y}}, {{Z}}'))+'</span>');
+  if(used.has('pts')) it.push('<span><b style="background:#222"></b>'+NW(md('調べる地点 {{D}}, {{E}}, {{F}}'))+'</span>');
+  if(used.has('seg')) it.push('<span><i style="background:repeating-linear-gradient(90deg,#b5b5b5 0 5px,transparent 5px 10px);height:2px"></i>'+NW('2 店舗を結ぶ線分')+'</span>');
+  PAIRS.forEach((q,i)=>{ if(used.has('l'+i)) it.push('<span><i style="background:'+q.col+'"></i>'+NW(md('$'+lname(q)+'$（線分 {{'+q.a+q.b+'}} の垂直二等分線）'))+'</span>'); });
+  if(used.has('dash')) it.push('<span>'+PAIRS.map(q=>'<i style="width:16px;height:2px;opacity:.35;background:repeating-linear-gradient(90deg,'+q.col+' 0 7px,transparent 7px 13px)"></i>').join('')+NW('境界線にならない部分')+'</span>');
+  if(used.has('O')) it.push('<span><b style="background:#333"></b>'+NW(md('3 本が交わる点 {{O}}'))+'</span>');
+  if(used.has('cell')) it.push('<span>'+['217,83,79','42,109,244','40,167,69'].map(c=>'<b style="background:linear-gradient(rgba('+c+',.09),rgba('+c+',.09)),#f6f6f4;border:1px solid #ddd;border-radius:2px"></b>').join('')+NW(mode===1?md('その店舗が最寄りになる範囲（{{P}} のある範囲は濃く塗る）'):'その店舗が最寄りになる範囲')+'</span>');
+  const sw3='<i style="width:12px;background:var(--c-red)"></i><i style="width:12px;background:var(--c-blue)"></i><i style="width:12px;background:var(--c-green)"></i>'; if(used.has('judge')) it.push('<span>'+sw3+NW('地点から最寄りの店舗へ（色は店舗の色）')+'</span>');
+  if(used.has('P')) it.push('<span><b style="background:#333"></b>'+NW(md('動かす地点 {{P}}'))+'</span>');
+  if(used.has('pseg')) it.push('<span>'+sw3+NW(md('{{P}} から店舗へ（実線がいちばん短い）'))+'</span>');
+  if(used.has('circ')) it.push('<span><i style="background:repeating-linear-gradient(90deg,#777 0 6px,transparent 6px 11px);height:2px"></i>'+NW(md('{{P}} を中心に最寄りの店舗を通る円'))+'</span>');
+  $('legend').innerHTML=it.join(''); }
+
+function side(p,q){ const da=dist(p,ST[q.a]), db=dist(p,ST[q.b]); return Math.abs(da-db)<1e-9?null:(da<db?q.a:q.b); }
+function dval(v){ const k=Math.round(v); return Math.abs(v-k)<1e-9?'= '+String(k/10):'\\fallingdotseq '+apx(v/10); }   // 図の上の長さ（座標の 1/10）
+function judgeRaw(p,nm){
+  const L=[];
+  PAIRS.forEach(q=>{ const sd=side(p,q), a=R(nm+q.a), b=R(nm+q.b);
+    L.push(sd===null?'{{'+nm+'}} は $'+lname(q)+'$ 上にあるので $'+a+'='+b+'$'
+      :'{{'+nm+'}} は $'+lname(q)+'$ より {{'+sd+'}} 側にあるので $'+(sd===q.a?a+'<'+b:b+'<'+a)+'$'); });
+  return L; }
+function judgeLines(p,nm){ return judgeRaw(p,nm).map(md); }
+function updateLive(){
+  const cur=uVal<=0?-1:Math.min(4,Math.ceil(uVal-1e-9)-1), pJ=pv(4);
+  const nJ=Math.max(0,Math.min(3,Math.ceil(pJ*3-0.6+1e-9)));
+  const key=mode===0?[0,cur,nJ,pv(3)>=1].join('|'):[1,atK,P.join(',')].join('|');
+  if(key===lastLc) return; lastLc=key;
+  const L=[];
+  if(mode===0){
+    const names=['線分 {{XY}} の垂直二等分線 $'+lname(PAIRS[0])+'$ を引く','線分 {{YZ}} の垂直二等分線 $'+lname(PAIRS[1])+'$ を引く','線分 {{ZX}} の垂直二等分線 $'+lname(PAIRS[2])+'$ を引く','3 本が 1 点 {{O}} で交わり、境界線が決まる','地点 {{D}}, {{E}}, {{F}} の最寄りの店舗を調べる'];
+    L.push(cur<0?'<b>まだ作図していません。「順に作図する」をタップしてください。</b>':'<b>手順 '+(cur+1)+' / 5：'+md(names[cur])+'</b>');
+    for(let i=0;i<Math.min(3,cur+1);i++){ const q=PAIRS[i];
+      L.push(md('$'+lname(q)+'$ 上の点は {{'+q.a+'}} と {{'+q.b+'}} から等しい距離。{{'+q.a+'}} 側なら {{'+q.a+'}} が、{{'+q.b+'}} 側なら {{'+q.b+'}} が近い。')); }
+    if(cur>=3){ L.push(T(R('OX')+'='+R('OY')+'='+R('OZ'))+'<br>'+md('境界線は {{O}} から出る 3 本の半直線（太線）です。'));
+    }
+    $('note-box').innerHTML=cur>=3?md('垂直二等分線の破線の部分は境界線になりません。例えば $'+lname(PAIRS[0])+'$ の破線の部分では {{X}} と {{Y}} への距離は等しいのですが、そこでは {{Z}} の方がもっと近いからです。なお、{{O}} は三角形 {{XYZ}} の外心です。')
+      :'垂直二等分線を 1 本引くと、その 2 つの店舗のどちらが近いかが分かります。3 本を合わせて使うと、3 つの店舗のうちどれがいちばん近いかが分かります。';
+    if(cur>=4) ['D','E','F'].slice(0,nJ).forEach(k=>{ const n=nearest(PT[k]);
+      L.push(md(judgeRaw(PT[k],k).filter((x,i)=>PAIRS[i].a===n||PAIRS[i].b===n).join('、')+'。よって {{'+k+'}} の最寄りは <b>店舗 {{'+n+'}}</b>')); });
+  } else {
+    const nm=atK||'P', n=nearest(P), ns=nearSet(P);
+    L.push('<b>'+md('{{'+nm+'}} の最寄りの店舗は ')+ns.map(k=>'<span style="color:'+COL[k]+'">'+md('店舗 {{'+k+'}}')+'</span>').join(' と ')+(ns.length>1?'（距離が等しい）':'')+'</b>');
+    L.push(T(['X','Y','Z'].map(k=>R(nm+k)+' '+dval(dist(P,ST[k]))).join(',\\quad '))+'（図の上の長さ）');
+    judgeLines(P,nm).forEach(x=>L.push(x));
+    const o=['X','Y','Z'].filter(k=>k!==n);
+    L.push(ns.length>1?md('$'+R(nm+ns[0])+'='+R(nm+ns[1])+'<'+R(nm+o.find(k=>!ns.includes(k)))+'$ なので、{{'+ns[0]+'}} と {{'+ns[1]+'}} が同じ近さでいちばん近い。')
+      :md('$'+R(nm+n)+'<'+R(nm+o[0])+'$ かつ $'+R(nm+n)+'<'+R(nm+o[1])+'$ なので、{{'+n+'}} がいちばん近い。'));
+  }
+  $('live-calc').innerHTML=L.map(x=>'<div>'+x+'</div>').join('');
+}
+
+function syncUI(){
+  $('u-slider').value=String(Math.round(uVal*100)/100);
+  $('u-value').textContent=(uVal<=0?0:Math.min(5,Math.ceil(uVal-1e-9)))+' / 5';
+  $('reset').disabled=uVal<=0;
+}
+function setU(v){ uVal=Math.max(0,Math.min(5,v)); }
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function timeOf(u){ let t=0; for(let i=0;i<5;i++){ if(u>=i+1) t+=DUR[i]; else { t+=Math.max(0,u-i)*DUR[i]; break; } } return t; }
+function uOf(t){ for(let i=0;i<5;i++){ if(t>=DUR[i]) t-=DUR[i]; else return i+t/DUR[i]; } return 5; }
+function play(){
+  stopAnim();
+  if(uVal>=5-1e-9) setU(0);
+  const t0=timeOf(uVal), start=performance.now();
+  function frame(){ setU(uOf(t0+performance.now()-start)); draw(); animId=uVal<5?requestAnimationFrame(frame):null; }
+  draw(); animId=requestAnimationFrame(frame);
+}
+function loop(){
+  stopAnim(); atK=null;
+  const O=GEO.O, start=performance.now(), dur=7000, HO=500, TP=2*Math.PI;   // 境界線の上で HO だけ止まる
+  const cr=GEO.pr.map(g=>(((Math.atan2(g.u[1],g.u[0])-Math.PI)%TP+TP)%TP)/TP).sort((x,y)=>x-y);
+  function frame(){ let e=performance.now()-start, pr=null;
+    for(const c of cr){ if(e<c*dur) break; if(e<c*dur+HO){ pr=c; break; } e-=HO; } if(pr===null) pr=Math.min(1,e/dur); const a=Math.PI*(1+2*pr);
+    P=[O[0]+120*Math.cos(a),O[1]+120*Math.sin(a)]; draw(); animId=pr<1?requestAnimationFrame(frame):null; }
+  frame();
+}
+
+function applyMode(){
+  stopAnim(); lastLg=''; lastLc=''; dragAt=false;
+  document.querySelectorAll('#mtabs .tab').forEach(b=>b.classList.toggle('active',+b.dataset.m===mode));
+  $('u-row').style.display=mode===0?'':'none';
+  $('row0').style.display=mode===0?'':'none';
+  $('row1').style.display=mode===1?'':'none';
+  $('mode-desc').innerHTML=mode===0
+    ?md('店舗を 2 つずつ組にして、3 本の垂直二等分線を順に引きます。最後に、地点 {{D}}, {{E}}, {{F}} がどの店舗の範囲に入るかを調べます。「順に作図する」をタップするか、作図の手順のスライダーを動かしてください。')
+    :md('境界線を引いた地図の上で地点 {{P}} を動かし、3 つの店舗までの長さを比べます。「{{P}} を一周させる」をタップすると、{{P}} が {{O}} のまわりを回って 3 本の境界線を順に横切ります。');
+  $('drag-hint').innerHTML=mode===0?'図を横にドラッグしても、作図の手順を進めたり戻したりできます。'+NW('図の上で指を上下に動かし始めると、')+NW('画面がスクロールします。')
+    :md('地点 {{P}} をつかむか、図の上で指を左右に動かし始めると、ドラッグで {{P}} が動きます。地図の中をタップすると、その位置に {{P}} が移ります。')+NW(md('図の上で（{{P}} から離れた所で）指を上下に動かすと、'))+NW('画面がスクロールします。');
+  if(mode===1) $('note-box').innerHTML=md('点線の円の内側には店舗が 1 つもなく、最寄りの店舗は円の上にあります（ほかの店舗は円の外）。「{{P}} を一周させる」では {{P}} が境界線の上で少し止まります。そのときは円の上に 2 つの店舗がのります（2 つの店舗までの距離が等しい）。');
+  draw();
+}
+
+function setupControls(){
+  document.querySelectorAll('#mtabs .tab').forEach(b=>b.addEventListener('click',()=>{ mode=+b.dataset.m; applyMode(); }));
+  $('u-slider').addEventListener('input',()=>{ const v=parseFloat($('u-slider').value); stopAnim(); setU(v); draw(); });
+  $('play').addEventListener('click',play);
+  $('reset').addEventListener('click',()=>{ stopAnim(); setU(0); draw(); });
+  $('loop').addEventListener('click',loop);
+  document.querySelectorAll('#row1 .btn[data-k]').forEach(b=>b.addEventListener('click',()=>{ stopAnim(); const k=b.dataset.k; P=PT[k].slice(); atK=k; draw(); }));
+}
+
+function setupDrag(){
+  const svg=$('graph'), wrap=$('svg-wrap');
+  let dragging=false, lastTouch=0;
+  function toSvg(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  function setAt(p){
+    if(mode===0){ setU((p[0]-X0)/(X1-X0)*5); }
+    else { P=[Math.max(X0+8,Math.min(X1-8,p[0])),Math.max(Y0+8,Math.min(Y1-8,p[1]))]; atK=null; dragAt=true; }
+    draw();
+  }
+  function startDrag(cx,cy){ const p=toSvg(cx,cy);
+    if(p[0]>=X0&&p[0]<=X1&&p[1]>=Y0&&p[1]<=Y1){ stopAnim(); dragging=true; setAt(p); } }
+  function moveDrag(cx,cy){ if(dragging) setAt(toSvg(cx,cy)); }
+  function endDrag(){ if(dragging){ dragging=false; if(dragAt){ dragAt=false; draw(); } } }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  function nearP(cx,cy){ if(mode!==1) return false; const p=toSvg(cx,cy), x=p[0]-P[0], y=p[1]-P[1]; return x*x+y*y<=GRAB*GRAB; }
+  let tp=null; // near P: grab at once; elsewhere: horizontal start drags, vertical scrolls, a still tap jumps
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); tp=null; endDrag(); if(e.touches.length!==1) return; const t=e.touches[0]; if(nearP(t.clientX,t.clientY)){ startDrag(t.clientX,t.clientY); if(dragging&&e.cancelable) e.preventDefault(); } else tp={x:t.clientX,y:t.clientY,dir:''}; },{passive:false});
+  wrap.addEventListener('touchmove',e=>{ if(e.touches.length!==1){ tp=null; endDrag(); return; } const t=e.touches[0]; if(tp&&!tp.dir){ const dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+// 店舗が 2 つのとき: P が l より X 側なら PY = PQ + QY = PQ + QX > PX
+function drawDef(){
+  const X=[140,180], Y=[440,95], P=[190,55], M=lerp(X,Y,0.5), v=sub(Y,X), L=Math.hypot(v[0],v[1]);
+  const u=[v[1]/L,-v[0]/L], vn=[v[0]/L,v[1]/L], tr=tRangeIn(M,u,10,240);
+  // PY と l の交点 Q
+  const w=sub(Y,P), den=w[0]*u[1]-w[1]*u[0], t=((M[0]-P[0])*u[1]-(M[1]-P[1])*u[0])/den, Q=add(P,w,t);
+  let s=ln(X,Y,'#b5b5b5',1.6,' stroke-dasharray="5 5"');
+  s+=ln(add(M,u,tr[0]),add(M,u,tr[1]),'var(--c-orange)',2.5);
+  const c1=add(M,u,-10), c2=add(c1,vn,10), c3=add(M,vn,10);
+  s+='<polyline points="'+poly([c1,c2,c3])+'" fill="none" stroke="var(--c-orange)" stroke-width="1.5"/>';
+  [0.25,0.75].forEach(k=>{ const c=lerp(X,Y,k), nn=[-vn[1],vn[0]]; s+=ln(add(c,nn,-6),add(c,nn,6),'var(--c-orange)',2); });
+  s+=ln(Q,X,'#999',2,' stroke-dasharray="6 4"');
+  s+=ln(P,X,'var(--c-red)',3)+ln(P,Y,'var(--c-blue)',3);
+  s+=pdot(Q,4.5,'#555')+pdot(P,5,'#222');
+  s+='<rect x="'+(X[0]-7)+'" y="'+(X[1]-7)+'" width="14" height="14" fill="var(--c-red)" stroke="#fff" stroke-width="1.5"/>';
+  s+='<rect x="'+(Y[0]-7)+'" y="'+(Y[1]-7)+'" width="14" height="14" fill="var(--c-blue)" stroke="#fff" stroke-width="1.5"/>';
+  s+=label(X,'X','var(--c-red)',-18,8)+label(Y,'Y','var(--c-blue)',18,-6)+label(P,'P','#222',-16,-8)+label(Q,'Q','#555',16,-10);
+  [['X',36,218,'var(--c-red)'],['Y',541,22,'var(--c-blue)']].forEach(([k,x,y,c])=>{ s+='<foreignObject x="'+x+'" y="'+y+'" width="54" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;white-space:nowrap;color:'+c+';display:inline-block;text-shadow:0 0 3px #fff,0 0 3px #fff">'+T(R(k))+' 側</div></foreignObject>'; });
+  const le=add(M,u,(36-M[1])/u[1]);
+  s+='<foreignObject x="'+f2(le[0]+8)+'" y="'+f2(le[1]-13)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:16px;color:var(--c-orange);display:inline-block;text-shadow:0 0 3px #fff,0 0 3px #fff">'+T('l')+'</div></foreignObject>';
+  $('def-fig').innerHTML=s;
+}
+function tRangeIn(p,d,ya,yb){ const t1=(ya-p[1])/d[1], t2=(yb-p[1])/d[1]; return [Math.min(t1,t2),Math.max(t1,t2)]; }
+
+function initWalkthrough(){
+  const lx=lname(PAIRS[0]), ly=lname(PAIRS[1]), lz=lname(PAIRS[2]);
+  const steps=[
+    {label:'Step 1: 店舗が 2 つのときの境界線は、2 店舗を結ぶ線分の垂直二等分線 $l$',
+     formula:'l\\ \\text{上の点 P}:\\ '+R('PX')+'='+R('PY')+',\\qquad l\\ \\text{より X 側の点 P}:\\ '+R('PX')+'<'+R('PY')},
+    {label:'Step 2: 3 つの店舗を 2 つずつ組にして、3 本の垂直二等分線を引く',
+     formula:lx+',\\ '+ly+',\\ '+lz+'\\ \\text{は線分 XY, YZ, ZX の垂直二等分線}'},
+    {label:'Step 3: $'+lx+'$ と $'+ly+'$ の交点を {{O}} とすると、{{O}} は $'+lz+'$ 上にもある',
+     formula:R('OX')+'='+R('OY')+',\\ '+R('OY')+'='+R('OZ')+'\\ \\text{より}\\ '+R('OZ')+'='+R('OX')+'\\quad\\text{だから O は }'+lz+'\\text{ 上}'},
+    {label:'Step 4: {{X}} が最寄りになるのは、{{X}} が {{Y}} より近く、しかも {{Z}} より近い地点',
+     formula:R('PX')+'<'+R('PY')+'\\ \\text{かつ}\\ '+R('PX')+'<'+R('PZ')+'\\iff '+R('P')+'\\ \\text{が}\\ '+lx+'\\ \\text{と}\\ '+lz+'\\ \\text{のどちらについても X 側}'},
+    {label:'Step 5: だから境界線は、各垂直二等分線のうち {{O}} から 3 つ目の店舗と反対側へのびる半直線',
+     formula:'\\begin{aligned}&'+lx+'\\ \\text{上でも O より Z 側の点 P}:\\ '+R('PZ')+'<'+R('PX')+'='+R('PY')+'\\ \\text{なので境界にならない}\\\\ &\\text{X と Y の境界}:\\ '+lx+'\\ \\text{のうち、O から Z と反対側へのびる部分}\\end{aligned}'},
+    {label:'Step 6: 地点 {{D}} は $'+lx+'$ についても $'+ly+'$ についても {{Y}} 側',
+     formula:R('DY')+'<'+R('DX')+',\\quad '+R('DY')+'<'+R('DZ')+'\\qquad\\text{よって D の最寄りは Y}'},
+    {label:'Step 7: 地点 {{E}} は $'+lx+'$ についても $'+lz+'$ についても {{X}} 側',
+     formula:R('EX')+'<'+R('EY')+',\\quad '+R('EX')+'<'+R('EZ')+'\\qquad\\text{よって E の最寄りは X}'},
+    {label:'Step 8: 地点 {{F}} は $'+ly+'$ についても $'+lz+'$ についても {{Z}} 側',
+     formula:R('FZ')+'<'+R('FY')+',\\quad '+R('FZ')+'<'+R('FX')+'\\qquad\\text{よって F の最寄りは Z}'},
+    {label:'Step 9: 「動かして確かめよう」の「境界線を作図する」で手順を 5 まで進めた図がこれにあたる',
+     formula:'\\text{D}\\to\\text{店舗 Y},\\qquad \\text{E}\\to\\text{店舗 X},\\qquad \\text{F}\\to\\text{店舗 Z}'}
+  ];
+  let c=0;
+  const box=$('walkthrough'), cnt=$('counter'), pvB=$('prev'), nxB=$('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+'</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pvB.disabled=c===0; nxB.disabled=c===steps.length-1;
+  }
+  pvB.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nxB.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function init(){
+  $('p-two').innerHTML=md('最寄りの店舗は、道のりではなく直線距離で比べます。店舗が {{X}}, {{Y}} の 2 つのときは、線分 {{XY}} の垂直二等分線 $l$ を引くと、$l$ が境界線になります。$l$ 上の点は {{X}} と {{Y}} から等しい距離にあり、$l$ より {{X}} 側の点は {{X}} の方が近く、{{Y}} 側の点は {{Y}} の方が近いからです。');
+  $('p-why').innerHTML=md('{{X}} 側の方が {{X}} に近い理由：$l$ より {{X}} 側の点 {{P}} と {{Y}} を結ぶと、線分 {{PY}} は $l$ と交わります。その交点を {{Q}} とすると、{{Q}} は $l$ 上なので $'+R('QY')+'='+R('QX')+'$ です。三角形 {{PQX}} で 2 辺の長さの和は残りの 1 辺より長いので、次が成り立ちます。');
+  tex(R('PY')+'='+R('PQ')+'+'+R('QY')+'='+R('PQ')+'+'+R('QX')+'>'+R('PX'),$('f-rule'),true);
+  $('p-three').innerHTML=md('店舗が 3 つのときも、2 つずつ比べればよいのです。{{X}} が最寄りになるのは「{{X}} が {{Y}} より近い」と「{{X}} が {{Z}} より近い」が両方成り立つ地点です。');
+  $('f-problem').innerHTML='<div class="prob-text">'+md('地図の地点 {{D}}, {{E}}, {{F}} において、それぞれ店舗 {{X}}, {{Y}}, {{Z}} のいずれが最寄りの店舗であるかを調べたい（直線距離で比べる）。<br>店舗が 2 つの場合と同様に、地図に境界線となる直線を引き、地点 {{D}}, {{E}}, {{F}} の最寄りの店舗をそれぞれ調べよ。また、その直線によって最寄りの店舗を判断できる理由を説明せよ。<br>（地図は「動かして確かめよう」の図で、作図の手順が 0 のときの図です。）')+'</div>';
+  $('result-box').innerHTML='<div class="prob-text">'+md('線分 {{XY}}, {{YZ}}, {{ZX}} の垂直二等分線を引くと、3 本は 1 点 {{O}} で交わります。境界線は、それぞれの垂直二等分線のうち {{O}} から 3 つ目の店舗と反対側へのびる半直線で、地図は 3 つの範囲に分かれます。<br><b>地点 {{D}} の最寄りは店舗 {{Y}}、地点 {{E}} の最寄りは店舗 {{X}}、地点 {{F}} の最寄りは店舗 {{Z}}</b> です。<br>理由：垂直二等分線上の点は 2 つの店舗から等しい距離にあり、どちらか一方の側にある点はその側の店舗の方が近くなります。{{X}} の範囲の地点は $'+lname(PAIRS[0])+'$ と $'+lname(PAIRS[2])+'$ のどちらについても {{X}} 側にあるので、{{X}} が {{Y}} より近く、{{Z}} よりも近くなります。{{Y}}, {{Z}} の範囲についても同じです。')+'</div>'+
+    T('\\text{D}\\to\\text{Y},\\qquad \\text{E}\\to\\text{X},\\qquad \\text{F}\\to\\text{Z}');
+  $('loop').innerHTML=md('{{P}} を一周させる');
+  document.querySelectorAll('#row1 .btn[data-k]').forEach(b=>{ b.innerHTML=md('{{'+b.dataset.k+'}} に置く'); });
+  drawDef(); initWalkthrough(); setupControls(); setupDrag();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

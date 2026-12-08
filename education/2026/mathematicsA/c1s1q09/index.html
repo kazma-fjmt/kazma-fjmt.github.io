@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>積の法則でケーキと飲み物を選ぶ</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  /* only the tree half is a drag surface; elsewhere a vertical swipe scrolls the page */
+  .svg-container > .drag-zone { position: absolute; left: 0; top: 0; bottom: 0; touch-action: none; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > u { display: inline-block; width: 13px; height: 13px; border-radius: 50%; border: 2.5px solid; text-decoration: none; }
+  .legend > span > u.dot { width: 10px; height: 10px; border-width: 2px; }
+  .legend > span > strong { color: var(--c-green); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>積の法則でケーキと飲み物を選ぶ</h1>
+  <p class="subtitle">ケーキと飲み物の選び方を樹形図と表で 1 組ずつ数え、掛け算で求められるわけを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>サンドイッチが <span id="f-abc"></span> の 3 種類、飲み物が <span id="f-pq"></span> の 2 種類あり、それぞれから 1 種類ずつ選ぶとします。サンドイッチの選び方は 3 通りあり、<b>そのおのおのに対して</b>飲み物の選び方は 2 通りずつあります。だから選び方は全部で</p>
+  <div class="formula-box" id="f-intro"></div>
+  <p>です。一般に、場合の数について次の<b>積の法則</b>が成り立ちます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>たとえば 3 つの町 <span id="f-towns"></span> があり、<span id="f-ab"></span> を結ぶ道が 3 本、<span id="f-bc"></span> を結ぶ道が 5 本あるとき、<span id="f-A1"></span> から <span id="f-B1"></span> を通って <span id="f-C1"></span> へ行く行き方は、積の法則により次のようになります。</p>
+  <div class="formula-box" id="f-ex"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">ケーキと飲み物</button>
+    <button class="tab" id="tab2">サンドイッチと飲み物</button>
+    <button class="tab" id="tab3">3 つの町を結ぶ道</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label id="lbl-m"></label>
+    <input type="range" id="m-slider" min="1" max="8" step="1" value="7">
+    <span class="slider-val" id="m-value">7</span>
+  </div>
+  <div class="slider-row">
+    <label id="lbl-n"></label>
+    <input type="range" id="n-slider" min="1" max="5" step="1" value="3">
+    <span class="slider-val" id="n-value">3</span>
+  </div>
+  <div class="slider-row">
+    <label id="lbl-k"></label>
+    <input type="range" id="k-slider" min="0" max="21" step="1" value="0">
+    <span class="slider-val" id="k-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-btn">1 つずつ数える</button>
+    <button class="btn" id="reset-btn" disabled>0 にもどす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 440" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="drag-zone" id="drag-zone"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+const TC={};
+function Tc(l){ return TC[l]||(TC[l]=T(l)); }
+
+const W=600,H=440,TT=44,TH=384,SPLIT=306;
+const L1=['a','b','c','d','e','f','g','h'], L2=['p','q','r','s','t'];
+const TX0=34,TX1=120,TX2=214;
+const ORANGE='var(--c-orange)',LORANGE='#f5c89a',CELLON='#fdebd6';
+
+const MODES={
+  1:{ m:7, n:3, map:false, unit:'組',
+      n1:()=>'ケーキ', n2:()=>'飲み物', head:'表（縦 ケーキ・横 飲み物）',
+      lblM:()=>'ケーキの種類 '+T('m')+' =', lblN:()=>'飲み物の種類 '+T('n')+' =',
+      desc:()=>'ケーキを '+TP('a,\\ b,\\ c,\\ \\ldots','、')+'飲み物を '+T('p,\\ q,\\ r,\\ \\ldots')+' と名づけ、ケーキと飲み物の組を 1 組ずつ数えます。樹形図の枝の先 1 つと表のマス 1 つが、どちらも 1 組の選び方を表します。スライダーで種類の数を変えることもできます。' },
+  2:{ m:3, n:2, map:false, unit:'組',
+      n1:()=>'サンドイッチ', n2:()=>'飲み物', head:'表（縦 サンドイッチ・横 飲み物）',
+      lblM:()=>'サンドイッチの種類 '+T('m')+' =', lblN:()=>'飲み物の種類 '+T('n')+' =',
+      desc:()=>'基本の考え方の例です。サンドイッチ '+T('a,\\ b,\\ c')+' と飲み物 '+T('p,\\ q')+' の組を 1 組ずつ数えます。樹形図の枝の先 1 つと表のマス 1 つが、どちらも 1 組の選び方を表します。' },
+  3:{ m:3, n:5, map:true, unit:'行き方',
+      n1:()=>T('\\mathrm{A}')+' から '+T('\\mathrm{B}')+' への道', n2:()=>T('\\mathrm{B}')+' から '+T('\\mathrm{C}')+' への道', head:'道の図',
+      lblM:()=>T('\\mathrm{A}')+' から '+T('\\mathrm{B}')+' への道 '+T('m')+' =', lblN:()=>T('\\mathrm{B}')+' から '+T('\\mathrm{C}')+' への道 '+T('n')+' =',
+      desc:()=>'町 '+T('\\mathrm{A}')+' から町 '+T('\\mathrm{B}')+' への道を '+TP('a,\\ b,\\ c,\\ \\ldots','、')+'町 '+T('\\mathrm{B}')+' から町 '+T('\\mathrm{C}')+' への道を '+T('p,\\ q,\\ r,\\ \\ldots')+' と名づけます。'+T('\\mathrm{A}')+' から '+T('\\mathrm{B}')+' を通って '+T('\\mathrm{C}')+' へ行く行き方は、2 本の道の組で決まります。樹形図の枝の先 1 つが、右の道の図の行き方 1 つを表します。' }
+};
+
+let mode=1, C=MODES[1], mV=7, nV=3, kV=0, animId=null;
+
+function geom(){
+  const L=mV*nV, dy=TH/L;
+  const cw=Math.min(240/nV,72), ch=Math.min(360/mV,52);
+  const gx=344+(240-nV*cw)/2, gt=TT+24;
+  return {L,dy,cw,ch,gx,gt};
+}
+function fo(x,y,w,h,inner,style){
+  return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;'+style+'">'+inner+'</div></foreignObject>';
+}
+function txt(x,y,s,size,fill,anchor){
+  return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+(anchor||'middle')+'" font-size="'+size+'" fill="'+fill+'" stroke="#fff" stroke-width="3" paint-order="stroke">'+s+'</text>';
+}
+function NW(h){ return '<span style="white-space:nowrap">'+h+'</span>'; }
+function TP(l,after){ return NW(T(l)+(after||'')); }
+// 線分を両端の丸の縁で止める（丸の中の文字に線をかけない）
+function segLine(x1,y1,x2,y2,r1,r2,stroke,w){ const d=Math.hypot(x2-x1,y2-y1)||1, ux=(x2-x1)/d, uy=(y2-y1)/d;
+  return '<line x1="'+(x1+ux*r1).toFixed(1)+'" y1="'+(y1+uy*r1).toFixed(1)+'" x2="'+(x2-ux*r2).toFixed(1)+'" y2="'+(y2-uy*r2).toFixed(1)+'" stroke="'+stroke+'" stroke-width="'+w+'"/>';
+}
+function pulse(){ return '<animate attributeName="opacity" values="1;0.25;1" dur="1.2s" repeatCount="indefinite"/>'; }
+
+function drawTree(g){
+  let s='', top='';
+  const rootY=TT+TH/2, cur=kV-1, ci=kV>0?Math.floor(cur/nV):-1;
+  for(let i=0;i<mV;i++){
+    const ny=TT+(i*nV+nV/2)*g.dy, isCur=i===ci, done=i*nV<kV;
+    const e=segLine(TX0,rootY,TX1,ny,5,11,isCur?ORANGE:(done?LORANGE:'#c5d5f5'),isCur?4:2);
+    if(isCur) top+=e; else s+=e;
+    for(let j=0;j<nV;j++){
+      const idx=i*nV+j, ly=TT+(idx+0.5)*g.dy, on=idx<kV, c2=idx===cur;
+      const e2=segLine(TX1,ny,TX2,ly,11,c2?6:Math.min(4.5,g.dy*0.38),c2?ORANGE:(on?LORANGE:'#c8e6cf'),c2?4:1.8);
+      if(c2) top+=e2; else s+=e2;
+    }
+  }
+  s+=top;
+  s+='<circle cx="'+TX0+'" cy="'+rootY.toFixed(1)+'" r="5" fill="#888"/>';
+  const showLeafLbl=g.dy>=17, fh=20;
+  for(let i=0;i<mV;i++){
+    const ny=TT+(i*nV+nV/2)*g.dy;
+    s+='<circle cx="'+TX1+'" cy="'+ny.toFixed(1)+'" r="11" fill="#fff" stroke="var(--c-blue)" stroke-width="2"/>';
+    s+=fo(TX1-11,ny-11,22,22,Tc(L1[i]),'font-size:14px;color:var(--c-blue)');
+    for(let j=0;j<nV;j++){
+      const idx=i*nV+j, ly=TT+(idx+0.5)*g.dy, on=idx<kV, c2=idx===cur;
+      if(on) LG.done=true; else LG.todo=true; if(c2) LG.cur=true;
+      if(c2) s+='<circle cx="'+TX2+'" cy="'+ly.toFixed(1)+'" r="9" fill="none" stroke="'+ORANGE+'" stroke-width="2">'+pulse()+'</circle>';
+      s+='<circle cx="'+TX2+'" cy="'+ly.toFixed(1)+'" r="'+(c2?6:Math.min(4.5,g.dy*0.38)).toFixed(1)+'" fill="'+(on?ORANGE:'#fff')+'" stroke="'+(on?ORANGE:'var(--c-green)')+'" stroke-width="2"/>';
+      if(showLeafLbl){
+        s+=fo(TX2+10,ly-fh/2,20,fh,Tc(L2[j]),'font-size:13px;color:var(--c-green)');
+        if(on) s+=txt(298,ly+4,String(idx+1),11,c2?ORANGE:'#c07a3a','end');
+      }
+    }
+  }
+  return s;
+}
+
+function drawGrid(g){
+  let s='';
+  const cur=kV-1;
+  for(let j=0;j<nV;j++) s+=fo(g.gx+j*g.cw,g.gt-22,g.cw,20,Tc(L2[j]),'font-size:14px;color:var(--c-green)');
+  for(let i=0;i<mV;i++){
+    const y=g.gt+i*g.ch;
+    s+=fo(g.gx-26,y,22,g.ch,Tc(L1[i]),'font-size:14px;color:var(--c-blue)');
+    for(let j=0;j<nV;j++){
+      const idx=i*nV+j, on=idx<kV, x=g.gx+j*g.cw;
+      s+='<rect x="'+(x+2).toFixed(1)+'" y="'+(y+2).toFixed(1)+'" width="'+(g.cw-4).toFixed(1)+'" height="'+(g.ch-4).toFixed(1)+'" rx="5" fill="'+(on?CELLON:'#fff')+'" stroke="'+(on?LORANGE:'#ddd')+'" stroke-width="1.5"/>';
+      s+=fo(x+2,y+2,g.cw-4,g.ch-4,Tc('('+L1[i]+',\\,'+L2[j]+')'),'font-size:13px;color:'+(on?'#333':'#bbb'));
+    }
+  }
+  if(kV>0){
+    const i=Math.floor(cur/nV), j=cur%nV, x=g.gx+j*g.cw, y=g.gt+i*g.ch;
+    s+='<rect x="'+(x+2).toFixed(1)+'" y="'+(y+2).toFixed(1)+'" width="'+(g.cw-4).toFixed(1)+'" height="'+(g.ch-4).toFixed(1)+'" rx="5" fill="none" stroke="'+ORANGE+'" stroke-width="3.5">'+pulse()+'</rect>';
+  }
+  return s;
+}
+
+// 2 次ベジエ P=[P0,P1,P2] の点・t0〜t1 の部分（制御点はブロッサムで求める）・点 Q からの距離が r になる t（二分法。距離は lo 側で小さい）
+function qAt(P,t){ const u=1-t; return [u*u*P[0][0]+2*t*u*P[1][0]+t*t*P[2][0], u*u*P[0][1]+2*t*u*P[1][1]+t*t*P[2][1]]; }
+function quadPart(P,t0,t1){ const a=qAt(P,t0), b=qAt(P,t1), w0=(1-t0)*(1-t1), w1=(1-t0)*t1+t0*(1-t1), w2=t0*t1, f=v=>v.toFixed(1);
+  return 'M '+f(a[0])+' '+f(a[1])+' Q '+f(w0*P[0][0]+w1*P[1][0]+w2*P[2][0])+' '+f(w0*P[0][1]+w1*P[1][1]+w2*P[2][1])+' '+f(b[0])+' '+f(b[1]); }
+function quadDist(P,Q,r,lo,hi){ for(let k=0;k<30;k++){ const t=(lo+hi)/2, p=qAt(P,t); if(Math.hypot(p[0]-Q[0],p[1]-Q[1])<r) lo=t; else hi=t; } return (lo+hi)/2; }
+function roadOff(i,cnt){ return cnt>1 ? (i-(cnt-1)/2)*Math.min(100,440/(cnt-1)) : 0; }
+function drawMap(){
+  let s='', top='';
+  const X=450, yA=TT+18, yB=TT+TH/2, yC=TT+TH-18, m1=(yA+yB)/2, m2=(yB+yC)/2;
+  const ci=kV>0?Math.floor((kV-1)/nV):-1, cj=kV>0?(kV-1)%nV:-1;
+  // 道は町の丸（半径 15）の縁で止め、真ん中の道の名前のところ（半径 11）は空けて名前に線をかけない
+  const seg=(y0,ym,y1,off)=>{ const P=[[X,y0],[X+off,ym],[X,y1]], M=[X+off/2,ym];
+    return quadPart(P,quadDist(P,P[0],15,0,0.5),quadDist(P,M,11,0.5,0))+' '+quadPart(P,quadDist(P,M,11,0.5,1),quadDist(P,P[2],15,1,0.5)); };
+  const road=(d,c,col)=>{ const p='<path d="'+d+'" fill="none" stroke="'+(c?ORANGE:col)+'" stroke-opacity="'+(c?1:0.55)+'" stroke-width="'+(c?5:2.5)+'"/>'; if(c) top+=p; else s+=p; };
+  for(let i=0;i<mV;i++) road(seg(yA,m1,yB,roadOff(i,mV)),i===ci,'var(--c-blue)');
+  for(let j=0;j<nV;j++) road(seg(yB,m2,yC,roadOff(j,nV)),j===cj,'var(--c-green)');
+  s+=top;
+  [yA,yB,yC].forEach(y=>{ s+='<circle cx="'+X+'" cy="'+y.toFixed(1)+'" r="15" fill="#fff" stroke="#555" stroke-width="2"/>'; });
+  if(kV>0){
+    // 道の上をたどる点（町の丸より後に描いて町でも隠れないようにし、道の名前と町の名前の文字だけを上に重ねる）。animateMotion は要素の座標に平行移動を足すので、点を町 A に置き、経路は A からの相対座標で渡す
+    const path='M 0 0 Q '+roadOff(ci,mV).toFixed(1)+' '+(m1-yA).toFixed(1)+' 0 '+(yB-yA).toFixed(1)+' Q '+roadOff(cj,nV).toFixed(1)+' '+(m2-yA).toFixed(1)+' 0 '+(yC-yA).toFixed(1);
+    s+='<circle cx="'+X+'" cy="'+yA.toFixed(1)+'" r="7" fill="'+ORANGE+'" stroke="#fff" stroke-width="2"><animateMotion dur="2.4s" repeatCount="indefinite" path="'+path+'"/></circle>';
+    LG.cur=true;
+  }
+  const halo='text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;';
+  for(let i=0;i<mV;i++) s+=fo(X+roadOff(i,mV)/2-11,m1-11,22,22,Tc(L1[i]),halo+'font-size:14px;font-weight:700;color:'+(i===ci?ORANGE:'var(--c-blue)'));
+  for(let j=0;j<nV;j++) s+=fo(X+roadOff(j,nV)/2-11,m2-11,22,22,Tc(L2[j]),halo+'font-size:14px;font-weight:700;color:'+(j===cj?ORANGE:'var(--c-green)'));
+  [['A',yA],['B',yB],['C',yC]].forEach(t=>{
+    s+=fo(X-15,t[1]-15,30,30,Tc('\\mathrm{'+t[0]+'}'),'font-size:16px;color:#333');
+  });
+  return s;
+}
+
+let LG={}, legendKey=null;
+function draw(){
+  const g=geom();
+  LG={todo:false,done:false,cur:false};
+  let s='';
+  s+='<line x1="'+SPLIT+'" y1="12" x2="'+SPLIT+'" y2="'+(H-12)+'" stroke="#eee" stroke-width="1.5"/>';
+  s+=txt(160,26,'樹形図',13,'#888');
+  s+=txt(453,26,C.head,13,'#888');
+  s+=drawTree(g);
+  s+=C.map?drawMap():drawGrid(g);
+  document.getElementById('graph').innerHTML=s;
+  updateCalc(g);
+  setLegend();
+  const ab=document.getElementById('anim-btn');
+  ab.textContent=kV>=g.L?'はじめから数え直す':'1 つずつ数える';
+  document.getElementById('reset-btn').disabled=kV===0;
+}
+
+function sumTex(m,n){
+  if(m<=4){ const a=[]; for(let i=0;i<m;i++) a.push(n); return a.join('+'); }
+  return '\\underset{'+m+' \\text{ 個}}{'+n+'+'+n+'+\\cdots+'+n+'}';
+}
+function upto(full){
+  return full===1 ? T(L1[0])+' の枝分かれで '+T(String(nV))+' 本' : T(L1[0])+' から '+T(L1[full-1])+' までの '+T(String(full))+' か所で '+T(String(nV))+' 本ずつ';
+}
+function updateCalc(g){
+  const L=g.L, u=C.unit, unitCnt=C.map?'通り':'組';
+  let h='<div>'+C.n1()+'の選び方が '+TP('m='+mV,' 通り、')+'そのおのおのに対して '+C.n2()+'の選び方が '+TP('n='+nV,' 通りずつ')+'</div>';
+  if(kV===0){
+    h+='<div>まだ 1 '+unitCnt+'も数えていません。「1 つずつ数える」をタップしましょう。</div>';
+  }else{
+    const i=Math.floor((kV-1)/nV), j=(kV-1)%nV;
+    if(C.map) h+='<div><span style="color:var(--c-orange);font-weight:700;white-space:nowrap">'+T('k='+kV)+' 通り目</span>の行き方: 道 '+T(L1[i])+' を通って '+T('\\mathrm{B}')+' へ、道 '+T(L2[j])+' を通って '+T('\\mathrm{C}')+' へ</div>';
+    else h+='<div><span style="color:var(--c-orange);font-weight:700;white-space:nowrap">'+T('k='+kV)+' 組目</span>の選び方: '+T('('+L1[i]+',\\ '+L2[j]+')')+'</div>';
+    const full=Math.floor(kV/nV), r=kV%nV;
+    if(full===0) h+='<div>ここまでの数: '+T(L1[0])+' の枝分かれで '+T(String(r))+' 本目まで</div>';
+    else if(r===0) h+='<div>ここまでの数: '+TP(full+' \\times '+nV+' = '+kV,'（')+upto(full)+'）</div>';
+    else h+='<div>ここまでの数: '+TP(full+' \\times '+nV+' + '+r+' = '+kV,'（')+upto(full)+'、'+T(L1[full])+' で '+T(String(r))+' 本）</div>';
+  }
+  h+='<div>全部で '+TP(mV+' \\times '+nV+' = '+L,' 通り'+(kV===L?'。':''))+(kV===L?'1 つずつ数えた結果と一致します。':'')+'</div>';
+  document.getElementById('live-calc').innerHTML=h;
+
+  let nt;
+  const eqT=mV===1 ? nV+' = 1 \\times '+nV : sumTex(mV,nV)+' = '+mV+' \\times '+nV+' = '+L;
+  if(C.map){
+    nt='町 '+T('\\mathrm{A}')+' から町 '+T('\\mathrm{B}')+' へどの道を通っても、そのおのおのに対して町 '+T('\\mathrm{B}')+' から町 '+T('\\mathrm{C}')+' への道の選び方は同じ '+T(String(nV))+' 通りずつです。だから行き方の数は '+TP(eqT,' です。')+'1 本目の道と 2 本目の道の組 1 つが、行き方 1 つになります。';
+  }else{
+    nt='どの'+C.n1()+'を選んでも、そのおのおのに対して'+C.n2()+'の選び方は同じ '+T(String(nV))+' 通りずつです。だから樹形図の枝の先の数は '+TP(eqT,' となり、')+(mV===1?'':'同じ数を何回も足すたし算を掛け算にまとめられます。')+'これが積の法則です。'+C.n1()+'と'+C.n2()+'の順を入れかえて '+TP(nV+' \\times '+mV,' と')+'数えても、同じ '+T(String(L))+' 通りになります。';
+  }
+  document.getElementById('note-box').innerHTML=nt;
+}
+
+function setLegend(){
+  const key=mode+'|'+LG.todo+'|'+LG.done+'|'+LG.cur; if(key===legendKey) return; legendKey=key;
+  const ring=c=>'<u style="border-color:'+c+'"></u>';
+  const dot=(f,c)=>'<u class="dot" style="background:'+f+';border-color:'+c+'"></u>';
+  const sq=(f,c)=>'<b style="background:'+f+';border:1px solid '+c+'"></b>';
+  const lgRow=(sw,body)=>'<span>'+sw+'<span>'+body+'</span></span>'; let h=''; // 見本の後ろの文と式は 1 つの span に包む（flex の gap が文と式の間に入らないように）
+  if(C.map){
+    h+=lgRow(ring('var(--c-blue)')+'<i style="background:var(--c-blue);opacity:.55"></i>',C.n1());
+    h+=lgRow('<strong>'+T('p')+'</strong><i style="background:var(--c-green);opacity:.55"></i>',C.n2());
+    if(LG.todo) h+=lgRow(dot('#fff','var(--c-green)'),'まだ数えていない行き方');
+    if(LG.done) h+=lgRow(dot(ORANGE,ORANGE),'数えた行き方');
+    if(LG.cur) h+=lgRow('<i style="background:var(--c-orange);height:5px"></i>','いま数えた行き方（点が道をたどる）');
+  }else{
+    h+=lgRow(ring('var(--c-blue)'),C.n1()+'（樹形図の丸・表の行）');
+    h+=lgRow('<strong>'+T('p')+'</strong>',C.n2()+'（枝の先・表の列）');
+    if(LG.todo) h+=lgRow(dot('#fff','var(--c-green)')+sq('#fff','#ddd'),'まだ数えていない組');
+    if(LG.done) h+=lgRow(dot(ORANGE,ORANGE)+sq(CELLON,LORANGE),'数えた組');
+    if(LG.cur) h+=lgRow('<i style="background:var(--c-orange);height:5px"></i>','いま数えた組（太い枝・太枠）');
+  }
+  document.getElementById('legend').innerHTML=h;
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function setK(v){
+  const L=mV*nV;
+  const k=Math.max(0,Math.min(L,Math.round(v)));
+  const changed=k!==kV;
+  kV=k;
+  const ks=document.getElementById('k-slider');
+  ks.max=L; ks.value=kV;
+  document.getElementById('k-value').textContent=String(kV);
+  return changed;
+}
+function syncMN(){
+  document.getElementById('m-slider').value=mV; document.getElementById('m-value').textContent=String(mV);
+  document.getElementById('n-slider').value=nV; document.getElementById('n-value').textContent=String(nV);
+  setK(kV);
+}
+function applyMode(){
+  C=MODES[mode];
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).classList.toggle('active',i===mode);
+  document.getElementById('mode-desc').innerHTML=C.desc();
+  document.getElementById('lbl-m').innerHTML=C.lblM();
+  document.getElementById('lbl-n').innerHTML=C.lblN();
+  document.getElementById('lbl-k').innerHTML='数えた'+C.unit+' '+T('k')+' =';
+  document.getElementById('drag-hint').textContent=C.map ? '左の樹形図を上下にドラッグすると、指の位置の枝までを数えた状態になります。'
+    : '左の樹形図を上下にドラッグするか、右の表のマスをタップすると、その組までを数えた状態になります。';
+  legendKey=null;
+  syncMN();
+  draw();
+}
+function animCount(){
+  stopAnim();
+  const L=mV*nV, k0=kV>=L?0:kV;
+  setK(k0); draw();
+  const per=Math.max(150,Math.min(450,3200/L));
+  let t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const target=Math.min(L,k0+1+Math.floor((ts-t0)/per));
+    if(setK(target)) draw();
+    animId=target<L?requestAnimationFrame(frame):null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ms=document.getElementById('m-slider'), ns=document.getElementById('n-slider'), ks=document.getElementById('k-slider');
+  ms.addEventListener('input',()=>{ stopAnim(); mV=parseInt(ms.value,10); syncMN(); draw(); });
+  ns.addEventListener('input',()=>{ stopAnim(); nV=parseInt(ns.value,10); syncMN(); draw(); });
+  ks.addEventListener('input',()=>{ stopAnim(); setK(parseInt(ks.value,10)); draw(); });
+  document.getElementById('anim-btn').addEventListener('click',animCount);
+  document.getElementById('reset-btn').addEventListener('click',()=>{ stopAnim(); setK(0); draw(); });
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).addEventListener('click',()=>{
+    stopAnim(); mode=i; mV=MODES[i].m; nV=MODES[i].n; kV=0; applyMode();
+  });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let region=null;
+  function toSvg(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    return {x:(cx-rect.left)/rect.width*W, y:(cy-rect.top)/rect.height*H};
+  }
+  function pick(cx,cy){
+    const p=toSvg(cx,cy), g=geom();
+    if(region==='tree'){
+      const idx=Math.max(0,Math.min(g.L-1,Math.floor((p.y-TT)/g.dy)));
+      return idx+1;
+    }
+    const col=Math.max(0,Math.min(nV-1,Math.floor((p.x-g.gx)/g.cw)));
+    const row=Math.max(0,Math.min(mV-1,Math.floor((p.y-g.gt)/g.ch)));
+    return row*nV+col+1;
+  }
+  function startDrag(cx,cy){
+    const p=toSvg(cx,cy);
+    if(p.x<SPLIT) region='tree';
+    else if(!C.map) region='grid';
+    else { region=null; return; }
+    stopAnim(); if(setK(pick(cx,cy))) draw(); else draw();
+  }
+  function moveDrag(cx,cy){ if(region && setK(pick(cx,cy))) draw(); }
+  function endDrag(){ region=null; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(region){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  document.getElementById('drag-zone').style.width=(SPLIT/W*100)+'%';
+  /* the tree half (drag-zone, touch-action:none) drags at once; on the table the first movement decides:
+     horizontal drags, vertical scrolls, a touch released without moving counts up to that cell; the road map scrolls */
+  let tp=null;
+  wrap.addEventListener('touchstart',e=>{ tp=null; if(e.touches.length!==1) return; const t=e.touches[0];
+    if(toSvg(t.clientX,t.clientY).x<SPLIT) startDrag(t.clientX,t.clientY); else if(!C.map) tp={x:t.clientX,y:t.clientY,dir:''}; },{passive:true});
+  wrap.addEventListener('touchmove',e=>{ const t=e.touches[0];
+    if(tp&&!tp.dir){ const dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(region){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',e=>{ if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(region&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ tp=null; endDrag(); });
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 選ぶものに名前をつける',
+      formula:'\\text{ケーキ } a,\\ b,\\ \\ldots,\\ g \\ (7 \\text{ 種類}), \\qquad \\text{飲み物 } p,\\ q,\\ r \\ (3 \\text{ 種類})' },
+    { label:'Step 2: まずケーキを選ぶ',
+      formula:'\\text{ケーキの選び方は } 7 \\text{ 通り}' },
+    { label:'Step 3: そのおのおのに対して飲み物を選ぶ',
+      formula:'\\text{ケーキが } a \\text{ のとき } (a,\\ p),\\ (a,\\ q),\\ (a,\\ r) \\text{ の } 3 \\text{ 通り}' },
+    { label:'Step 4: どのケーキでも飲み物の選び方は同じ数',
+      formula:'\\text{ケーキが } b,\\ c,\\ \\ldots,\\ g \\text{ のときも、飲み物の選び方はそれぞれ } 3 \\text{ 通りずつ}' },
+    { label:'Step 5: 同じ数を足すたし算にする',
+      formula:'\\underset{7 \\text{ 個}}{3+3+3+3+3+3+3} = 7 \\times 3' },
+    { label:'Step 6: 積の法則で計算する',
+      formula:'7 \\times 3 = 21 \\quad (\\text{通り})' },
+    { label:'Step 7: 図の上での意味',
+      formula:'\\text{樹形図の枝の先が } 21 \\text{ 本、表のマスが } 7 \\times 3 = 21 \\text{ 個}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function init(){
+  const spans={'f-abc':'a,\\ b,\\ c','f-pq':'p,\\ q','f-towns':'\\mathrm{A},\\ \\mathrm{B},\\ \\mathrm{C}','f-ab':'\\mathrm{A} \\text{ と } \\mathrm{B}','f-bc':'\\mathrm{B} \\text{ と } \\mathrm{C}','f-A1':'\\mathrm{A}','f-B1':'\\mathrm{B}','f-C1':'\\mathrm{C}'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('3 \\times 2 = 6 \\quad (\\text{通り})', document.getElementById('f-intro'), true);
+  tex('\\begin{aligned} & \\text{事柄 } A \\text{ の起こり方が } m \\text{ 通りあり、そのおのおのに対して} \\\\[4pt] & \\text{事柄 } B \\text{ の起こり方が } n \\text{ 通りずつあるとき、} \\\\[4pt] & \\text{事柄 } A,\\ B \\text{ がともに起こる場合の数は } m \\times n \\text{ 通り} \\end{aligned}', document.getElementById('f-rule'), true);
+  tex('3 \\times 5 = 15 \\quad (\\text{通り})', document.getElementById('f-ex'), true);
+  tex('\\begin{aligned} & \\text{ある喫茶店には } 7 \\text{ 種類のケーキと } 3 \\text{ 種類の飲み物がある。} \\\\[4pt] & \\text{ケーキと飲み物をそれぞれ } 1 \\text{ 種類ずつ選ぶとき、} \\\\[4pt] & \\text{その選び方は何通りあるか。} \\end{aligned}', document.getElementById('f-problem'), true);
+  tex('7 \\times 3 = 21 \\qquad \\text{答え } 21 \\text{ 通り}', document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

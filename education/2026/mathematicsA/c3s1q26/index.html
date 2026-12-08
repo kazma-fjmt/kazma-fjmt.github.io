@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>地図上の直線航路と緯線の円</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .problem-text { text-align: left; }
+  .problem-text > p { margin: .4rem 0; }
+  .result-text { text-align: left; }
+  .result-text > p { margin: .4rem 0; }
+  .result-text .katex, .problem-text .katex { font-size: 1.05rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; } .grab-band { position: absolute; touch-action: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.thin { height: 2px; }
+  .legend > span > i.dash { height: 2px; background: repeating-linear-gradient(90deg, #888 0 5px, transparent 5px 9px) !important; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+  .legend > span > b.ring { background: none !important; border: 3px solid var(--c-orange); width: 14px; height: 14px; }
+  .legend > span > b.sq { border-radius: 2px; opacity: .35; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>地図上の直線航路と緯線の円</h1>
+  <p class="subtitle">メルカトル図法の地図で大阪とロサンゼルスを結んだ直線が、地球の上ではどんな円のどの部分になるかを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>地球を半径 <span id="f-R"></span> の球と考えます。地球の中心を <span style="white-space:nowrap"><span id="f-O"></span>、</span>北極点を <span id="f-N"></span> とし、<span id="f-O2"></span> と <span id="f-N2"></span> を通る直線を地軸といいます。同じ緯度の点の集まりが緯線で、赤道は緯度 <span id="f-0d"></span> の緯線です。</p>
+  <p>メルカトル図法の地図では、経線はたての平行な直線、緯線は横の平行な直線でかかれます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>大阪を <span style="white-space:nowrap"><span id="f-A"></span>、</span>ロサンゼルスを <span id="f-B"></span> とします。どちらも北緯 <span id="f-34"></span> なので、地図では同じ高さにあります。では、地図の横の直線（緯線）は、地球の上でどんな図形でしょうか。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box problem-text" id="f-problem">
+    <p>大阪とロサンゼルスを地図上の直線で結んだ航路は、地球上のどの部分にあたるか。地球の中心・地軸・赤道をかき入れた図を用いて説明せよ。</p>
+  </div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">航路をたどる</button>
+    <button class="tab" id="tab2">緯線の円を切り出す</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label id="lbl-s"></label>
+    <input type="range" id="s-slider" min="0" max="107" step="1" value="30">
+    <span class="slider-val" id="s-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-main"></button>
+    <button class="btn" id="anim-spin">地球を一回りさせる</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 560" xmlns="http://www.w3.org/2000/svg"></svg><div class="grab-band" id="grab-band"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box result-text" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NW(h){return '<span style="white-space:nowrap">'+h+'</span>';}
+
+const W=600,H=560,DEG=Math.PI/180; const LAT0=34, LON_A=135, LON_B=242, KMAX=LON_B-LON_A;          // 東経 135°、西経 118° = 東経 242°
+const MX0=70, MX1=570, MY0=20, MY1=186, MS=126;                  // 地図の枠
+const GX=300, GY=390, RP=135, GTOP=214;                           // 地球の図
+const GRAB=40;                                                    // 緯度のタブで緯線をすぐ掴める上下の幅
+let mode=1, kVal=30, phiVal=0, va=188.5, ve=28; let animK=null, animSpin=null;
+
+function fmt(v){ if(Math.abs(v)<5e-13) v=0; let s=v.toFixed(6); if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,''); return s==='-0'?'0':s; }
+function rnd(v){ let r=Math.round(v*1000)/1000; if(Math.abs(r)<5e-13) r=0; return r; }
+function eqs(v){ return Math.abs(rnd(v)-v)<1e-11?'=':'\\fallingdotseq'; }
+function rTimes(v){ const r=rnd(v); if(Math.abs(r-v)<1e-11){ if(r===0) return '0'; if(r===1) return 'R'; return r.toFixed(3).replace(/0+$/,'').replace(/\.$/,'')+'R'; }
+  return apx(v)+'R'; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+function merc(phi){ return Math.log(Math.tan(Math.PI/4+phi*DEG/2)); }
+function mx(lon){ return MX0+(lon-125)*4; }
+function my(phi){ return MY1-merc(phi)*MS; }
+function lonText(lonE){
+  if(lonE<180) return '東経 '+T(lonE+'^\\circ'); if(lonE===180) return '経度 '+T('180^\\circ'); return '西経 '+T((360-lonE)+'^\\circ'); }
+
+function pt3(lat,lon){ const c=Math.cos(lat*DEG); return [c*Math.cos(lon*DEG),c*Math.sin(lon*DEG),Math.sin(lat*DEG)]; }
+function proj(p){
+  const a=va*DEG,e=ve*DEG; const u=[-Math.sin(a),Math.cos(a),0], v=[-Math.sin(e)*Math.cos(a),-Math.sin(e)*Math.sin(a),Math.cos(e)];
+  const d=[Math.cos(e)*Math.cos(a),Math.cos(e)*Math.sin(a),Math.sin(e)]; const dot=(q,w)=>q[0]*w[0]+q[1]*w[1]+q[2]*w[2];
+  return {x:GX+RP*dot(p,u), y:GY-RP*dot(p,v), z:dot(p,d)}; }
+function add(p,q,s){ return [p[0]+q[0]*s,p[1]+q[1]*s,p[2]+q[2]*s]; }
+function f2(v){ return v.toFixed(2); }
+
+let obs=[], boxes=[], mk=[];
+function obsLine(P,Q){ const n=Math.max(2,Math.ceil(Math.hypot(Q.x-P.x,Q.y-P.y)/4)); for(let i=0;i<=n;i++) obs.push([P.x+(Q.x-P.x)*i/n,P.y+(Q.y-P.y)*i/n]); }
+function seg(P,Q,attr){ obsLine(P,Q); return '<line x1="'+f2(P.x)+'" y1="'+f2(P.y)+'" x2="'+f2(Q.x)+'" y2="'+f2(Q.y)+'" '+attr+'/>'; }
+// 球面上の曲線：表側は実線、裏側は破線
+function curve(fn,n,col,wFront,wBack){
+  let fr='',bk='',prev=null,last=0; for(let i=0;i<=n;i++){ const q=proj(fn(i/n)); obs.push([q.x,q.y]); const front=q.z>=0; if(prev){
+      const isF=front&&prev.z>=0, cont=(isF?1:2)===last, piece=(cont?'':'M'+f2(prev.x)+' '+f2(prev.y))+'L'+f2(q.x)+' '+f2(q.y);   // 続く区間は 1 本の subpath にして破線の模様を途切れさせない
+      if(isF) fr+=piece; else bk+=piece; last=isF?1:2; } prev=q; } let s='';
+  if(bk) s+='<path d="'+bk+'" fill="none" stroke="'+col+'" stroke-width="'+wBack+'" stroke-dasharray="5 4" opacity=".55"/>';
+  if(fr) s+='<path d="'+fr+'" fill="none" stroke="'+col+'" stroke-width="'+wFront+'" stroke-linecap="round"/>'; return s; }
+function dot(q,col,r){ mk.push([q.x,q.y,r]); for(let i=0;i<8;i++) obs.push([q.x+r*Math.cos(i*Math.PI/4),q.y+r*Math.sin(i*Math.PI/4)]); obs.push([q.x,q.y]);
+  const back=q.z!==undefined&&q.z<-1e-9;
+  return '<circle cx="'+f2(q.x)+'" cy="'+f2(q.y)+'" r="'+r+'" fill="'+(back?'#fff':col)+'" stroke="'+col+'" stroke-width="'+(back?2:1.5)+'"/>'; }
+function lab(x,y,l,col,w){ const ww=w||22;
+  return '<foreignObject x="'+f2(x-ww/2)+'" y="'+f2(y-13)+'" width="'+ww+'" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:'+col+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(l)+'</div></foreignObject>'; }
+// 点のまわりの候補から、線にも他のラベルにも当たらない位置を探す
+function place(q,pref,l,col,ylo,yhi){
+  let best=null,bh=1e9; const angs=[0,15,-15,30,-30,45,-45,60,-60,75,-75,90,-90,105,-105,120,-120,135,-135,150,-150,165,-165,180]; for(const r of [16,21,27,33,40]) for(const da of angs){
+    const a=(pref+da)*DEG, cx=q.x+r*Math.cos(a), cy=q.y+r*Math.sin(a); let h=0; for(const o of obs) if(Math.abs(o[0]-cx)<10&&Math.abs(o[1]-cy)<11) h++;
+    for(const k of mk) if(Math.hypot(k[0]-cx,k[1]-cy)<k[2]+14) h+=10; for(const b of boxes) if(Math.abs(b[0]-cx)<20&&Math.abs(b[1]-cy)<22) h+=20; if(cy<ylo||cy>yhi||cx<12||cx>W-12) h+=100; if(h<bh){bh=h;best=[cx,cy];} if(h===0) break; }
+  boxes.push(best); return lab(best[0],best[1],l,col); }
+
+// 地図の目もり（経度・緯度）の文字
+function tick(x,y,w,jc,h){ return '<foreignObject x="'+f2(x)+'" y="'+f2(y)+'" width="'+w+'" height="16"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:'+jc+';font-size:11px;color:#999;white-space:nowrap"><span>'+h+'</span></div></foreignObject>'; }
+function drawMap(){
+  let s='<text x="'+MX0+'" y="13" font-size="11" fill="#999">地図（メルカトル図法の模式図）</text>';
+  s+='<rect x="'+MX0+'" y="'+MY0+'" width="'+(MX1-MX0)+'" height="'+(MY1-MY0)+'" fill="#eef6fc" stroke="#cfdde8"/>'; [140,160,180,200,220,240].forEach((L,i)=>{
+    s+='<line x1="'+mx(L)+'" y1="'+MY0+'" x2="'+mx(L)+'" y2="'+MY1+'" stroke="#d6e2ec"/>';
+    s+=tick(mx(L)-36,MY1+3,72,'center',['東経 '+T('140^\\circ'),'東経 '+T('160^\\circ'),T('180^\\circ'),'西経 '+T('160^\\circ'),'西経 '+T('140^\\circ'),'西経 '+T('120^\\circ')][i]); });
+  [20,40].forEach(p=>{ s+='<line x1="'+MX0+'" y1="'+f2(my(p))+'" x2="'+MX1+'" y2="'+f2(my(p))+'" stroke="#d6e2ec"/>';
+    s+=tick(0,my(p)-8,MX0-5,'flex-end','北緯 '+T(p+'^\\circ')); });
+  s+='<line x1="'+MX0+'" y1="'+MY1+'" x2="'+MX1+'" y2="'+MY1+'" stroke="var(--c-red)" stroke-width="2"/>';
+  s+='<text x="'+(MX0-6)+'" y="'+(MY1+4)+'" text-anchor="end" font-size="11" fill="var(--c-red)">赤道</text>';
+  if(mode===1) s+='<text x="'+mx(190)+'" y="'+f2(my(14))+'" text-anchor="middle" font-size="13" fill="#9db7cc">太平洋</text>'; const y34=my(LAT0);
+  const ty=(mode===2&&Math.abs(my(phiVal)-(y34+19))<14)?y34-13:y34+24;   // 緯線と重なるときは都市名を上へ
+  if(mode===2){ const yp=my(phiVal);
+    s+='<line x1="'+MX0+'" y1="'+f2(yp)+'" x2="'+MX1+'" y2="'+f2(yp)+'" stroke="var(--c-purple)" stroke-width="2.5"/>';
+    s+='<foreignObject x="'+(MX1+2)+'" y="'+f2(yp-13)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--c-purple)">'+T('\\varphi')+'</div></foreignObject>';
+  } s+='<line x1="'+mx(LON_A)+'" y1="'+f2(y34)+'" x2="'+mx(LON_B)+'" y2="'+f2(y34)+'" stroke="var(--c-orange)" stroke-width="4" stroke-linecap="round"/>';
+  s+='<circle cx="'+mx(LON_A)+'" cy="'+f2(y34)+'" r="5" fill="#333"/><circle cx="'+mx(LON_B)+'" cy="'+f2(y34)+'" r="5" fill="#333"/>';
+  s+='<text x="'+(mx(LON_A)+2)+'" y="'+f2(ty)+'" text-anchor="middle" font-size="13" font-weight="700" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">大阪</text>';
+  s+='<text x="'+(mx(LON_B)-4)+'" y="'+f2(ty)+'" text-anchor="middle" font-size="13" font-weight="700" fill="#333" stroke="#fff" stroke-width="3" paint-order="stroke">ロサンゼルス</text>';
+  if(mode===1){ const xp=mx(LON_A+kVal);
+    s+='<circle cx="'+f2(xp)+'" cy="'+f2(y34)+'" r="9" fill="none" stroke="var(--c-orange)" stroke-width="3"/><circle cx="'+f2(xp)+'" cy="'+f2(y34)+'" r="3" fill="var(--c-orange)"/>';
+    s+=lab(xp,y34-23,'\\mathrm{P}','var(--c-orange)'); } return s; }
+
+function drawGlobe(){
+  obs=[]; boxes=[]; mk=[]; const O=proj([0,0,0]), N=proj([0,0,1]), S=proj([0,0,-1]); const lat=mode===1?LAT0:phiVal, h=Math.sin(lat*DEG), rc=Math.cos(lat*DEG);
+  const C=proj([0,0,h]);
+  let g='<defs><radialGradient id="gGrad" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#f4faff"/><stop offset="1" stop-color="#cfe6f6"/></radialGradient>'+
+        '<clipPath id="gClip"><rect x="0" y="'+GTOP+'" width="'+W+'" height="'+(H-GTOP)+'"/></clipPath></defs>';
+  g+='<line x1="0" y1="'+(GTOP-6)+'" x2="'+W+'" y2="'+(GTOP-6)+'" stroke="#eee"/>'; g+='<text x="14" y="'+(GTOP+14)+'" font-size="11" fill="#999">地球（ドラッグで回る）</text>';
+  g+='<g clip-path="url(#gClip)">'; g+='<circle cx="'+GX+'" cy="'+GY+'" r="'+RP+'" fill="url(#gGrad)" stroke="#9fc3dd" stroke-width="1.5"/>';
+  for(let i=0;i<72;i++) obs.push([GX+RP*Math.cos(i*5*DEG),GY+RP*Math.sin(i*5*DEG)]); if(mode===2){   // 地軸に垂直な切り口の平面
+    const a=va*DEG, e=ve*DEG, L=Math.min(1.2,((GY-GTOP-6)/RP-Math.cos(e)*h)/Math.sin(e)), ux=-Math.sin(a), uy=Math.cos(a), dx=Math.cos(a), dy=Math.sin(a);   // 図の枠からはみ出さない大きさ
+    const cs=[[-1,-1],[1,-1],[1,1],[-1,1]].map(c=>proj([L*(c[0]*ux+c[1]*dx),L*(c[0]*uy+c[1]*dy),h]));
+    g+='<polygon points="'+cs.map(q=>f2(q.x)+','+f2(q.y)).join(' ')+'" fill="var(--c-purple)" fill-opacity=".1" stroke="var(--c-purple)" stroke-opacity=".35"/>'; }
+  g+=curve(t=>pt3(t*90,LON_A),40,'#b5b5b5',1.2,1); g+=curve(t=>pt3(t*90,LON_B),40,'#b5b5b5',1.2,1); g+=curve(t=>pt3(0,t*360),144,'var(--c-red)',2,1.5);
+  g+=curve(t=>pt3(LAT0,t*360),144,'var(--c-orange)',1.5,1.2); if(mode===2) g+=curve(t=>pt3(phiVal,t*360),144,'var(--c-purple)',2.5,1.5);
+  g+=curve(t=>pt3(LAT0,LON_A+t*KMAX),60,'var(--c-orange)',5,3); g+=seg(S,proj([0,0,1.16]),'stroke="#666" stroke-width="1.5"'); g+='</g>';
+  // 中心 C と半径、直角三角形 OCP（または OCQ）
+  const lonM=mode===1?LON_A+kVal:Math.round(va-25); const Mp=pt3(lat,lonM), M=proj(Mp), uM=[Math.cos(lonM*DEG),Math.sin(lonM*DEG),0]; if(mode===1){
+    const A=proj(pt3(LAT0,LON_A)), B=proj(pt3(LAT0,LON_B)); g+=seg(C,A,'stroke="var(--c-purple)" stroke-width="1.5" stroke-dasharray="5 4"');
+    g+=seg(C,B,'stroke="var(--c-purple)" stroke-width="1.5" stroke-dasharray="5 4"'); if(kVal>=6){   // ∠ACP の弧（地軸に垂直な平面の上）
+      let d=''; const ar=0.4*rc;
+      for(let i=0;i<=24;i++){ const L=LON_A+kVal*i/24, q=proj([ar*Math.cos(L*DEG),ar*Math.sin(L*DEG),h]); obs.push([q.x,q.y]); d+=(i?'L':'M')+f2(q.x)+' '+f2(q.y); }
+      g+='<path d="'+d+'" fill="none" stroke="var(--c-green)" stroke-width="2"/>'; } } else if(phiVal>=6){   // 緯度 φ の角（O を頂点に、赤道の半径と OQ のなす角）
+    const Q0=proj([uM[0],uM[1],0]); g+=seg(O,Q0,'stroke="var(--c-blue)" stroke-width="1.5" stroke-dasharray="5 4"'); let d=''; const ar=0.3;
+    for(let i=0;i<=20;i++){ const t=phiVal*i/20*DEG, q=proj([ar*Math.cos(t)*uM[0],ar*Math.cos(t)*uM[1],ar*Math.sin(t)]); obs.push([q.x,q.y]); d+=(i?'L':'M')+f2(q.x)+' '+f2(q.y); }
+    g+='<path d="'+d+'" fill="none" stroke="var(--c-green)" stroke-width="2"/>'; } g+=seg(O,M,'stroke="var(--c-blue)" stroke-width="2"');
+  if(lat>0) g+=seg(O,C,'stroke="var(--c-purple)" stroke-width="3.5"'); g+=seg(C,M,'stroke="var(--c-purple)" stroke-width="3"');
+  const m=Math.min(0.13,0.6*rc,lat>0?0.6*h:0.13), r1=proj(add([0,0,h],uM,m)), sg=lat>0?-1:1, r2=proj(add(add([0,0,h],uM,m),[0,0,sg],m)), r3=proj([0,0,h+sg*m]);   // C が O より上なら三角形 OCP の内側（O の向き）に
+  g+='<polyline points="'+[r1,r2,r3].map(q=>f2(q.x)+','+f2(q.y)).join(' ')+'" fill="none" stroke="#555" stroke-width="1.3"/>'; [r1,r2,r3].forEach(q=>obs.push([q.x,q.y]));
+  // 点
+  const Ap=proj(pt3(LAT0,LON_A)), Bp=proj(pt3(LAT0,LON_B)); g+=dot(Ap,'#333',5)+dot(Bp,'#333',5)+dot(N,'#333',4); g+=dot(O,'#333',4);
+  if(lat>0) g+=dot(C,'var(--c-purple)',4.5); else { mk.push([O.x,O.y,9.5]); for(let i=0;i<12;i++) obs.push([O.x+9*Math.cos(i*Math.PI/6),O.y+9*Math.sin(i*Math.PI/6)]); g+='<circle cx="'+f2(O.x)+'" cy="'+f2(O.y)+'" r="8" fill="none" stroke="var(--c-purple)" stroke-width="2.5"/>'; } if(mode===1){
+    g+='<circle cx="'+f2(M.x)+'" cy="'+f2(M.y)+'" r="9" fill="none" stroke="var(--c-orange)" stroke-width="3" opacity="'+(M.z<0?.55:1)+'"/><circle cx="'+f2(M.x)+'" cy="'+f2(M.y)+'" r="3" fill="var(--c-orange)"/>';
+    mk.push([M.x,M.y,10.5]); for(let i=0;i<12;i++) obs.push([M.x+10*Math.cos(i*Math.PI/6),M.y+10*Math.sin(i*Math.PI/6)]); } else g+=dot(M,'var(--c-purple)',5);
+  const out=q=>Math.atan2(q.y-GY,q.x-GX)/DEG; const lo=GTOP+16, hi=H-8; g+=place(N,-90,'\\mathrm{N}','#333',lo,hi); g+=place(O,150,'\\mathrm{O}','#333',lo,hi);
+  if(lat>0) g+=place(C,180,'\\mathrm{C}','var(--c-purple)',lo,hi); else g+=place(O,30,'\\mathrm{C}','var(--c-purple)',lo,hi);
+  g+=place(Ap,out(Ap),'\\mathrm{A}','#333',lo,hi); g+=place(Bp,out(Bp),'\\mathrm{B}','#333',lo,hi);
+  g+=place(M,out(M)+180,mode===1?'\\mathrm{P}':'\\mathrm{Q}',mode===1?'var(--c-orange)':'var(--c-purple)',lo,hi); return g; }
+
+let lastLegend='';
+function legendHtml(){
+  const it=(sw,txt)=>'<span>'+sw+'<span>'+txt+'</span></span>'; let s=it('<i class="thin" style="background:#666"></i>','地軸')+it('<i style="background:var(--c-red)"></i>','赤道')+it('<i class="thin" style="background:#b5b5b5"></i>',T('\\mathrm{A},\\ \\mathrm{B}')+' を通る経線')+
+        it('<i class="thin" style="background:var(--c-orange)"></i>','北緯 '+T('34^\\circ')+' の緯線')+
+        it('<i style="background:var(--c-orange);height:5px"></i>','地図上の直線航路'); if(mode===1){
+    s+=it('<b class="ring"></b>',T('\\mathrm{P}')+'（進む点）')+it('<i style="background:var(--c-purple)"></i>',T('\\mathrm{OC},\\ \\mathrm{CP}'))+
+       it('<i style="background:var(--c-blue)"></i>',T('\\mathrm{OP}')); if(kVal>=6) s+=it('<i style="background:var(--c-green)"></i>',T('\\angle\\mathrm{ACP}'));
+  } else { s+=it('<i style="background:var(--c-purple)"></i>','緯度 '+T('\\varphi')+' の緯線・'+T('\\mathrm{OC},\\ \\mathrm{CQ}'))+
+       it('<b class="sq" style="background:var(--c-purple)"></b>','地軸に垂直な平面')+it('<i style="background:var(--c-blue)"></i>',T('\\mathrm{OQ}'));
+    if(phiVal>=6) s+=it('<i style="background:var(--c-green)"></i>','緯度 '+T('\\varphi')+' の角'); } s+=it('<i class="dash"></i>','緯線・経線の破線は地球の裏側');
+  s+='<span><span>'+NW(T('\\mathrm{A}')+'：大阪')+'　'+NW(T('\\mathrm{B}')+'：ロサンゼルス')+'　'+NW(T('\\mathrm{N}')+'：北極点')+'</span></span>'; return s; }
+
+let lastCalc='';
+function liveCalc(){
+  let s; if(mode===1){ s='<div>'+T('\\mathrm{P}')+' の位置：北緯 '+NW(T('34^\\circ')+'、')+lonText(LON_A+kVal)+'</div>'+
+      '<div>'+T('\\mathrm{OP}=R,\\qquad \\mathrm{OC}=R\\sin 34^\\circ \\fallingdotseq 0.559R')+'</div>'+
+      '<div>'+NW(T('\\mathrm{CP}=R\\cos 34^\\circ \\fallingdotseq 0.829R')+'（'+T('\\mathrm{P}'))+' がどこにあっても同じ長さ）</div>'+
+      (kVal===0?'<div>'+T('\\mathrm{P}')+' は大阪 '+T('\\mathrm{A}')+' にあります</div>':'<div>'+NW(T('\\angle\\mathrm{ACP}='+kVal+'^\\circ')+'（')+'大阪から東へ進んだ経度の差）</div>');
+    if(kVal===KMAX) s+='<div style="color:var(--c-orange);font-weight:600">ロサンゼルスに着きました。'+T('\\angle\\mathrm{ACB}=107^\\circ')+'</div>'; } else {
+    const sv=Math.sin(phiVal*DEG), cv=Math.cos(phiVal*DEG); s='<div>'+T('\\mathrm{OC}=R\\sin '+phiVal+'^\\circ '+eqs(sv)+' '+rTimes(sv))+'</div>'+
+      '<div>'+NW(T('\\mathrm{CQ}=R\\cos '+phiVal+'^\\circ '+eqs(cv)+' '+rTimes(cv))+'（')+'緯線の円の半径）</div>';
+    if(phiVal===0) s+='<div style="color:var(--c-red);font-weight:600">赤道です。'+T('\\mathrm{C}')+' は '+T('\\mathrm{O}')+' と重なり、半径は地球と同じ '+T('R')+'</div>';
+    else if(phiVal===LAT0) s+='<div style="color:var(--c-orange);font-weight:600">大阪とロサンゼルスを通る緯線です</div>';
+    else s+='<div>'+T('\\mathrm{C}')+' は地軸の上、'+T('\\mathrm{O}')+' から '+T(rTimes(sv))+(eqs(sv)==='='?' だけ':' ほど')+'北にあります</div>'; }
+  if(s!==lastCalc){ lastCalc=s; document.getElementById('live-calc').innerHTML=s; } }
+
+// 緯度のタブで、地図の緯線のまわりの帯（ここだけ画面のスクロールを止めてすぐ掴む）
+function band(){ const y=my(phiVal); return [MX0-14,MX1+14,Math.max(MY0-14,y-GRAB),Math.min(MY1+14,y+GRAB)]; }
+function draw(){
+  document.getElementById('graph').innerHTML=drawMap()+drawGlobe();
+  const g=document.getElementById('grab-band').style, b=band(); g.display=mode===2?'':'none'; g.left=(b[0]/W*100)+'%'; g.width=((b[1]-b[0])/W*100)+'%'; g.top=(b[2]/H*100)+'%'; g.height=((b[3]-b[2])/H*100)+'%';
+  const lg=legendHtml(); if(lg!==lastLegend){ lastLegend=lg; document.getElementById('legend').innerHTML=lg; } liveCalc(); }
+
+function syncSlider(){
+  const sl=document.getElementById('s-slider'), v=mode===1?kVal:phiVal; sl.value=v; document.getElementById('s-value').textContent=v+'°'; }
+function setK(v){ kVal=Math.max(0,Math.min(KMAX,Math.round(v))); syncSlider(); }
+function setPhi(v){ phiVal=Math.max(0,Math.min(60,Math.round(v))); syncSlider(); }
+function stopK(){ if(animK){ cancelAnimationFrame(animK); animK=null; } }
+function stopSpin(){ if(animSpin){ cancelAnimationFrame(animSpin); animSpin=null; } }
+
+function applyMode(){
+  document.getElementById('tab1').classList.toggle('active',mode===1); document.getElementById('tab2').classList.toggle('active',mode===2);
+  const sl=document.getElementById('s-slider'); if(mode===1){
+    document.getElementById('mode-desc').innerHTML='地図の上で大阪からロサンゼルスへまっすぐ進む点 '+T('\\mathrm{P}')+' は、地球の上ではずっと北緯 '+T('34^\\circ')+' の緯線の上を動きます。'+T('\\mathrm{P}')+' から地軸に下ろした垂線 '+T('\\mathrm{CP}')+' の長さが変わらないことを確かめましょう。';
+    document.getElementById('lbl-s').innerHTML='大阪から東へ進んだ経度'; sl.max=KMAX; document.getElementById('anim-main').innerHTML='大阪から東へ飛ぶ';
+    document.getElementById('drag-hint').innerHTML='上の地図をタップするか横にドラッグすると '+T('\\mathrm{P}')+' が動きます。下の地球は横にドラッグすると回り、そのまま上下に動かすと傾きます。'+NW('図の上で指を上下に動かし始めると、画面がスクロールします。'); } else {
+    document.getElementById('mode-desc').innerHTML='地図の横の直線（緯線）は、地球を地軸に垂直な平面で切った切り口の円です。緯度 '+T('\\varphi')+' を変えると、平面の高さ '+T('\\mathrm{OC}')+' と円の半径 '+T('\\mathrm{CQ}')+' がどう変わるか確かめましょう。'+T('\\mathrm{Q}')+' は緯線の円の上の点です。';
+    document.getElementById('lbl-s').innerHTML='緯度 '+T('\\varphi'); sl.max=60; document.getElementById('anim-main').innerHTML='赤道から北緯 '+T('34^\\circ')+' へ';
+    document.getElementById('drag-hint').innerHTML='上の地図の紫の緯線を上下にドラッグするか、地図をタップすると緯度 '+T('\\varphi')+' が変わります。下の地球は横にドラッグすると回り、そのまま上下に動かすと傾きます。'+NW('紫の緯線のまわり以外で指を上下に動かし始めると、画面がスクロールします。'); } syncSlider(); draw(); }
+
+function setupControls(){
+  const sl=document.getElementById('s-slider'); sl.addEventListener('input',()=>{ const v=parseFloat(sl.value); stopK(); if(mode===1) setK(v); else setPhi(v); draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ stopK(); stopSpin(); mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ stopK(); stopSpin(); mode=2; applyMode(); });
+  document.getElementById('anim-main').addEventListener('click',()=>{ stopK(); const to=mode===1?KMAX:LAT0, dur=mode===1?3500:2500, set=mode===1?setK:setPhi;
+    let t0=null; set(0); draw();
+    function frame(ts){
+      if(!t0) t0=ts; const pr=Math.min((ts-t0)/dur,1), e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2; set(to*e); draw(); animK=pr<1?requestAnimationFrame(frame):null; }
+    animK=requestAnimationFrame(frame); }); document.getElementById('anim-spin').addEventListener('click',()=>{ stopSpin(); const a0=va; let t0=null;
+    function frame(ts){
+      if(!t0) t0=ts; const pr=Math.min((ts-t0)/6000,1); va=(a0+360*pr)%360; draw(); animSpin=pr<1?requestAnimationFrame(frame):null; }
+    animSpin=requestAnimationFrame(frame); }); }
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap'); let zone=null, gx=0, gy=0, ga=0, ge=0, lastTouch=0, off=0;
+  function pt(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  function mapSet(p){
+    if(mode===1) setK((Math.max(MX0,Math.min(MX1,p[0]))-MX0)/4+125-LON_A);
+    else { const yy=(MY1-Math.max(MY0,Math.min(MY1,p[1]+off)))/MS; setPhi((2*Math.atan(Math.exp(yy))-Math.PI/2)/DEG); } draw(); }
+  function startDrag(cx,cy,keep){   // keep: 緯線の帯で掴んだときは緯度を指の位置へ飛ばさず、そこから動かす
+    const p=pt(cx,cy); off=0; if(p[0]>MX0-14&&p[0]<MX1+14&&p[1]>MY0-14&&p[1]<MY1+14){ zone='map'; stopK(); if(keep) off=my(phiVal)-p[1]; mapSet(p); }
+    else if(Math.hypot(p[0]-GX,p[1]-GY)<RP+30){ zone='globe'; stopSpin(); gx=p[0]; gy=p[1]; ga=va; ge=ve; } }
+  function moveDrag(cx,cy){
+    const p=pt(cx,cy); if(zone==='map') mapSet(p); else if(zone==='globe'){ va=((ga-(p[0]-gx)*0.5)%360+360)%360; ve=Math.max(18,Math.min(60,ge+(p[1]-gy)*0.4)); draw(); }
+  }
+  function endDrag(){ zone=null; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(zone){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } }); window.addEventListener('mouseup',endDrag);
+  function inBand(cx,cy){ if(mode!==2) return false; const p=pt(cx,cy), b=band(); return p[0]>=b[0]&&p[0]<=b[1]&&p[1]>=b[2]&&p[1]<=b[3]; }
+  let tp=null;   // 緯線の帯ではすぐ掴む。それ以外は最初の 6px が横ならドラッグ、縦なら画面のスクロール、動かさずに離したらその位置へ
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); tp=null; endDrag(); if(e.touches.length!==1) return; const t=e.touches[0];
+    tp={x:t.clientX,y:t.clientY,dir:''}; if(inBand(t.clientX,t.clientY)){ startDrag(t.clientX,t.clientY,true); tp.dir='b'; if(zone&&e.cancelable) e.preventDefault(); } },{passive:false});
+  wrap.addEventListener('touchmove',e=>{ if(e.touches.length!==1){ tp=null; endDrag(); return; } const t=e.touches[0]; if(tp&&!tp.dir){ const dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp&&tp.dir==='b'&&Math.hypot(t.clientX-tp.x,t.clientY-tp.y)>=6) tp.dir='bm';   // 帯で掴んで動かさずに離したら、タップとしてその位置へ
+    if(zone){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(zone&&e.cancelable) e.preventDefault(); } else if(tp&&tp.dir==='b'&&zone==='map'){ off=0; mapSet(pt(tp.x,tp.y)); } tp=null; endDrag(); },{passive:false});
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); tp=null; endDrag(); }); }
+
+function initWalkthrough(){
+  const P=T('\\mathrm{P}'); const steps=[
+    { label:'Step 1: 2 つの都市は同じ緯度にある',
+      formula:'\\mathrm{A}\\ (\\text{大阪})\\text{：北緯 }34^\\circ,\\qquad \\mathrm{B}\\ (\\text{ロサンゼルス})\\text{：北緯 }34^\\circ' },
+    { label:'Step 2: メルカトル図法では緯線は横の直線だから、地図上の直線は緯線に重なる',
+      formula:'\\text{地図上の直線航路は、ずっと北緯 }34^\\circ\\text{ の緯線の上を通る}' },
+    { label:'Step 3: 北緯 '+T('34^\\circ')+' の点 '+P+' を地球の中心 '+T('\\mathrm{O}')+' と結ぶ',
+      formula:'\\mathrm{OP}=R,\\qquad \\mathrm{OP}\\text{ と赤道の面のなす角は }34^\\circ' },
+    { label:'Step 4: '+P+' から地軸に垂線 '+T('\\mathrm{PC}')+' を下ろす'+NW('（'+T('\\mathrm{PC}'))+' は赤道の面に平行なので錯角が等しい）',
+      formula:'\\angle\\mathrm{OCP}=90^\\circ,\\qquad \\angle\\mathrm{OPC}=34^\\circ' },
+    { label:'Step 5: 直角三角形 '+T('\\mathrm{OCP}')+' で三角比を使う',
+      formula:'\\mathrm{OC}=R\\sin 34^\\circ,\\qquad \\mathrm{CP}=R\\cos 34^\\circ' },
+    { label:'Step 6: '+P+' が北緯 '+T('34^\\circ')+' のどこにあっても '+T('\\mathrm{C}')+' の位置と '+T('\\mathrm{CP}')+' の長さは変わらない',
+      formula:'\\text{北緯 }34^\\circ\\text{ の点は、地軸に垂直な平面の上で、中心 }\\mathrm{C}\\text{、半径 }R\\cos 34^\\circ\\text{ の円をえがく}' },
+    { label:'Step 7: 東経 '+T('135^\\circ')+' の大阪から経度 '+T('180^\\circ')+' をこえて西経 '+T('118^\\circ')+' のロサンゼルスまで東へ進む',
+      formula:'\\angle\\mathrm{ACB}=(180^\\circ-135^\\circ)+(180^\\circ-118^\\circ)=107^\\circ' },
+    { label:'Step 8: 図の上での意味（「航路をたどる」で '+P+' を動かすと、オレンジの太い弧の上を動く）',
+      formula:'\\text{航路は、この円のうち中心角 }107^\\circ\\text{ の弧 }\\mathrm{AB}\\ (\\text{太平洋の上を通るほう})' } ]; let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter'); const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html=''; for(let i=0;i<=c;i++){ html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>'; } box.innerHTML=html; cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1; } pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} }); render(); }
+
+function init(){
+  const spans={'f-R':'R','f-O':'\\mathrm{O}','f-O2':'\\mathrm{O}','f-N':'\\mathrm{N}','f-N2':'\\mathrm{N}','f-0d':'0^\\circ',
+               'f-A':'\\mathrm{A}','f-B':'\\mathrm{B}','f-34':'34^\\circ'}; for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\text{地図の横の直線}\\quad\\longleftrightarrow\\quad\\text{地球の上の緯線（同じ緯度の点の集まり）}',document.getElementById('f-rule'),true);
+  document.getElementById('result-box').innerHTML=
+    '<p>北緯 '+T('34^\\circ')+' の緯線の一部にあたる。北緯 '+T('34^\\circ')+' の緯線は、地軸に垂直な平面（赤道の面に平行な平面）で地球を切った切り口の円で、中心 '+T('\\mathrm{C}')+' は地軸上にあり '+NW(T('\\mathrm{OC}=R\\sin 34^\\circ')+'、')+'半径は '+T('R\\cos 34^\\circ')+' である。</p>'+
+    '<p>地図上の直線航路は、この円のうち大阪 '+T('\\mathrm{A}')+' から東へロサンゼルス '+T('\\mathrm{B}')+' まで進む弧（中心角 '+NW(T('\\angle\\mathrm{ACB}=107^\\circ')+'、')+'太平洋の上を通るほう）である。この円の中心は地球の中心 '+T('\\mathrm{O}')+' ではなく、半径も地球の半径 '+T('R')+' より小さい。</p>';
+  document.getElementById('note-box').innerHTML='緯線の円の中心が地球の中心 '+T('\\mathrm{O}')+' と重なるのは、赤道（緯度 '+NW(T('0^\\circ')+'）')+'のときだけです。北緯 '+T('34^\\circ')+' の緯線は地球の中心を通らない円なので、地球儀の上でひもを緩みなく張ってできる航路とは別の円の上にあります。大阪・ロサンゼルスの経度は、東経 '+NW(T('135^\\circ')+'、')+'西経 '+T('118^\\circ')+' として図にかいています。';
+  initWalkthrough(); setupControls(); setupDrag(); applyMode(); }
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init(); else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);} });
+</script>
+</body>
+</html>

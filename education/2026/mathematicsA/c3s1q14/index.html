@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>ヒエログリフの仕組みと利点</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .formula-box > .prose { text-align: left; font-size: 1rem; }
+  .formula-box > .prose > p { margin: .4rem 0; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents; keep hit-testing on the wrapper */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 5.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > svg { display: inline-block; width: 18px; height: 18px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>ヒエログリフの仕組みと利点</h1>
+  <p class="subtitle">骨に刻む切り込みとくらべながら、10 ずつのまとまりを 1 つの記号で表すヒエログリフの仕組みと、その利点を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>記号（文字）を規則的に並べて数を表す方法を<b>記数法</b>といいます。旧石器時代の人たちは、骨に刻んだ切り込みの数と、ものの個数や太陽が昇った回数などを 1 対 1 に対応させて数を数えていたと考えられています。切り込み 1 本がいつも 1 を表すので、<span id="f-n0"></span> を表すには切り込みが <span id="f-n1"></span> 本いります。</p>
+  <p>古代エジプトでは、ヒエログリフとよばれる象形文字で、次のような記号を使って数を表していました。</p>
+  <div class="svg-container">
+    <svg id="def-fig" viewBox="0 0 600 132" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <p>例えば、1000 の記号 1 個、100 の記号 2 個、10 の記号 3 個、1 の記号 4 個を並べると「1234」を表します。</p>
+  <div class="formula-box" id="f-rule"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"><div class="prose"><p>ヒエログリフを用いた記数法について、旧石器時代の数の表し方（骨に切り込みを刻む方法）よりも優れていると思われる仕組みと、その利点をあげよ。</p></div></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">10 ずつまとめる</button>
+    <button class="tab" id="tab2">大きな数でくらべる</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="row-n">
+    <label>表す数</label>
+    <input type="range" id="n-slider" min="1" max="399" step="1" value="136">
+    <span class="slider-val" id="n-value">136</span>
+  </div>
+  <div class="slider-row" id="row-u">
+    <label>まとめる段階</label>
+    <input type="range" id="u-slider" min="0" max="2" step="0.01" value="0">
+    <span class="slider-val" id="u-value">0 / 2</span>
+  </div>
+  <div class="slider-row" id="row-k" style="display:none">
+    <label>表す数</label>
+    <input type="range" id="k-slider" min="0" max="10" step="1" value="3">
+    <span class="slider-val" id="k-value">1234</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim">10 ずつまとめる</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 180" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"><div class="prose">
+    <p><b>仕組み</b>：1, 10, 100, 1000, … のように 10 倍ごとのまとまりを表す記号を別々に用意し、同じ記号が 10 個集まると 1 つ上の記号 1 個に置きかえて表す。つまり、10 ずつのまとまりを 1 つの記号で表している。</p>
+    <p><b>利点</b>：切り込みのように 1 対 1 で並べなくてよいので、大きな数でも少ない記号で表せ、書く手間や場所が少なくてすむ（「1234」は切り込みでは 1234 本いるが、ヒエログリフでは 10 個の記号ですむ）。また、どの記号も 9 個以下なので、記号の種類ごとに数えればよく、数の大きさが読み取りやすく、数え間違いも起きにくい。</p>
+  </div></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// formula plus the punctuation right after it, kept on one line
+function TN(l,after){return '<span style="white-space:nowrap">'+T(l)+(after||'')+'</span>';}
+
+// glyphs drawn in a 40x40 box (centre 20,20)
+const GL={
+  1:'M20 4 L20 36',
+  10:'M9 36 L9 17 Q9 5 20 5 Q31 5 31 17 L31 36',
+  100:'M21 36 Q13 28 15 18 Q16 9 23 8 Q30 8 29 14 Q28 19 23 18 Q19 17 21 13',
+  1000:'M20 33 L20 12 M13 4 Q14 12 20 12 Q26 12 27 4 M16 4 Q20 9 24 4 M12 37 L20 31 L28 37 M13 37 L27 37',
+  10000:'M17 35 L16 9 Q16 3 21 3 Q26 3 26 9 L25 32 Q24 37 20 37 Q17 37 17 35 M18 9 Q21 7 24 9',
+  100000:'M14 8 Q18 3 24 5 Q30 8 29 16 Q28 24 22 26 Q17 30 23 37 M14 8 L10 10 L14 11 M22 26 Q17 24 16 17',
+  1000000:'M20 14 L20 27 M20 17 Q11 16 9 4 M20 17 Q29 16 31 4 M20 27 L11 35 L29 35 M20 27 L24 33'
+};
+const PLACES=[1000000,100000,10000,1000,100,10,1];
+const NAVY='#2b3a55', CUT='#7a5c3a';
+function glyph(v,cx,cy,s,col,op){
+  if(op!==undefined && op<0.02) return '';
+  let g='<g transform="translate('+(cx-20*s).toFixed(2)+' '+(cy-20*s).toFixed(2)+') scale('+s.toFixed(3)+')"'+
+    (op!==undefined&&op<1?' opacity="'+op.toFixed(3)+'"':'')+'>';
+  g+='<path d="'+GL[v]+'" fill="none" stroke="'+col+'" stroke-width="'+(2.4/s).toFixed(2)+'" stroke-linecap="round" stroke-linejoin="round"/>';
+  if(v===1000000) g+='<circle cx="20" cy="9" r="3.6" fill="none" stroke="'+col+'" stroke-width="'+(2.2/s).toFixed(2)+'"/>';
+  if(v===100000) g+='<circle cx="23" cy="10" r="1.4" fill="'+col+'"/>';
+  return g+'</g>';
+}
+const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+function clamp01(v){ return Math.max(0,Math.min(1,v)); }
+function ease(p){ p=clamp01(p); return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+function sm(a,b,p){ const t=clamp01((p-a)/(b-a)); return t*t*(3-2*t); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function digitsOf(n){ return PLACES.map(p=>Math.floor(n/p)%10); }
+// "2040 = 2\times 1000 + 4\times 10" (zero terms omitted)
+function expand(n,places){
+  const parts=[]; let rest=n;
+  places.forEach((p,i)=>{
+    const d=i===0?Math.floor(rest/p):Math.floor(rest/p)%10;
+    if(d>0) parts.push(d+'\\times '+p);
+  });
+  return parts.join('+');
+}
+function countSum(arr){
+  const nz=arr.filter(d=>d>0), s=nz.reduce((a,b)=>a+b,0);
+  return nz.length>1 ? nz.join('+')+'='+s : String(s);
+}
+
+let mode=1, nVal=136, uVal=0, uTo=2, kIdx=3, animId=null, legendKey=null;
+const EX=[7,36,136,1234,2040,3618,9999,20261,123456,1000000,2345678];
+
+function init(){
+  document.getElementById('f-n0').innerHTML=T('1234');
+  document.getElementById('f-n1').innerHTML=T('1234');
+  tex('1234=1\\times 1000+2\\times 100+3\\times 10+4\\times 1', document.getElementById('f-rule'), true);
+  drawDef();
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function drawDef(){
+  let s='';
+  [1,10,100,1000,10000,100000,1000000].forEach((v,i)=>{
+    const x=60+80*i;
+    s+=glyph(v,x,50,1.15,NAVY);
+    s+='<text x="'+x+'" y="112" text-anchor="middle" font-size="15" fill="#555"'+HALO+'>'+v+'</text>';
+  });
+  document.getElementById('def-fig').innerHTML=s;
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 切り込みでの表し方を確かめる',
+      formula:'\\text{切り込み 1 本} \\longleftrightarrow \\text{1 個}, \\qquad 1234 \\text{ を表すには } 1234 \\text{ 本}' },
+    { label:'Step 2: ヒエログリフでは 10 倍ごとに別の記号を使う',
+      formula:'1,\\ 10,\\ 100,\\ 1000,\\ 10000,\\ \\ldots \\text{ にそれぞれ 1 つの記号}' },
+    { label:'Step 3: 10 個集まると 1 つ上の記号 1 個に置きかえる',
+      formula:'10\\times 1=10, \\qquad 10\\times 10=100, \\qquad 10\\times 100=1000' },
+    { label:'Step 4: 1234 をまとまりに分ける',
+      formula:'1234=1\\times 1000+2\\times 100+3\\times 10+4\\times 1' },
+    { label:'Step 5: 使う記号の個数を数えてくらべる',
+      formula:'1+2+3+4=10 \\text{ 個} \\qquad (\\text{切り込みでは } 1234 \\text{ 本})' },
+    { label:'Step 6: どの記号も 9 個以下ですむ',
+      formula:'\\text{同じ記号が 10 個になれば上の記号 1 個にするので、各記号は } 9 \\text{ 個以下}' },
+    { label:'Step 7: 仕組みと利点をまとめる',
+      formula:'\\text{少ない記号で大きな数を表せ、記号ごとに数えれば大きさも読み取りやすい}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+// ---- tab 1: group the cuts by tens ----
+const RW=88, RT=14;
+function cutX(g,j){ return 21+g*57+j*5; }
+function draw1(){
+  const n=nVal, rows=Math.max(1,Math.ceil(n/100)), H=rows*RW+4;
+  const p1=ease(uVal), p2=ease(uVal-1);
+  const tens=Math.floor(n/10), hund=Math.floor(n/100);
+  const svg=document.getElementById('graph');
+  svg.setAttribute('viewBox','0 0 600 '+H);
+  let s='', drawn={cut:false,ten:false,hun:false};
+  for(let r=0;r<rows;r++){
+    const y=RT+r*RW;
+    s+='<rect x="10" y="'+y+'" width="580" height="64" rx="26" fill="#f6eedf" stroke="#e4d5bb"/>';
+  }
+  for(let k=0;k<n;k++){
+    const r=Math.floor(k/100), g=Math.floor((k%100)/10), j=k%10, y=RT+r*RW;
+    let x=cutX(g,j), op=1;
+    if(Math.floor(k/10)<tens){ x=lerp(x,cutX(g,0)+22.5,p1); op=1-sm(0.45,0.9,p1); }
+    if(op<0.02) continue;
+    drawn.cut=true;
+    s+='<line x1="'+x.toFixed(2)+'" y1="'+(y+12)+'" x2="'+x.toFixed(2)+'" y2="'+(y+52)+'" stroke="'+CUT+'" stroke-width="2.2" stroke-linecap="round"'+(op<1?' opacity="'+op.toFixed(3)+'"':'')+'/>';
+  }
+  for(let gi=0;gi<tens;gi++){
+    const r=Math.floor(gi/10), g=gi%10, y=RT+r*RW;
+    let x=cutX(g,0)+22.5, op=sm(0.55,1,p1);
+    if(r<hund){ x=lerp(x,300,p2); op*=1-sm(0.45,0.9,p2); }
+    if(op<0.02) continue;
+    drawn.ten=true;
+    s+=glyph(10,x,y+32,0.95,'var(--c-green)',op);
+  }
+  for(let r=0;r<hund;r++){
+    const op=sm(0.55,1,p2);
+    if(op<0.02) continue;
+    drawn.hun=true;
+    s+=glyph(100,300,RT+r*RW+32,1.35,'var(--c-purple)',op);
+  }
+  svg.innerHTML=s;
+
+  const key='1'+(drawn.cut?'c':'')+(drawn.ten?'t':'')+(drawn.hun?'h':'');
+  if(key!==legendKey){
+    legendKey=key;
+    let lg='';
+    if(drawn.cut) lg+='<span><i style="background:'+CUT+'"></i>切り込み（1 本で 1）</span>';
+    if(drawn.ten) lg+='<span>'+legendGlyph(10,'var(--c-green)')+'10 を表す記号</span>';
+    if(drawn.hun) lg+='<span>'+legendGlyph(100,'var(--c-purple)')+'100 を表す記号</span>';
+    document.getElementById('legend').innerHTML=lg;
+  }
+
+  const st=Math.floor(uVal+1e-9);
+  const c=n%10, t1=tens, b=tens%10, a=hund;
+  let h='<div>切り込みのまま：切り込みは '+T(String(n))+' 本（記号 '+T(String(n))+' 個）</div>';
+  if(st>=1){
+    h+= t1===0
+      ? '<div style="color:var(--c-green)">10 本に満たないので、まとめられる切り込みはありません（記号は '+T(String(n))+' 個のまま）</div>'
+      : '<div style="color:var(--c-green)">10 本ずつまとめると '+T(n+'='+expand(n,[10,1]))+' より、記号は '+T(countSum([t1,c]))+' 個</div>';
+  }
+  if(st>=2){
+    h+= a===0
+      ? (t1===0
+        ? '<div style="color:var(--c-purple)">10 を表す記号がないので、これ以上はまとめられません</div>'
+        : '<div style="color:var(--c-purple)">10 を表す記号が 10 個に満たないので、これ以上はまとめられません</div>')
+      : '<div style="color:var(--c-purple)">さらに 10 個ずつまとめると '+T(n+'='+expand(n,[100,10,1]))+' より、記号は '+T(countSum([a,b,c]))+' 個</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+  document.getElementById('u-value').textContent=st+' / 2';
+  document.getElementById('anim').textContent=uTo>=2?'10 ずつまとめる':'切り込みにもどす';
+}
+function legendGlyph(v,col){
+  return '<svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">'+glyph(v,20,20,1,col).replace(/stroke-width="[0-9.]+"/,'stroke-width="3.4"')+'</svg>';
+}
+
+// ---- tab 2: compare with large numbers ----
+const AX0=150, AX1=570, DEC=8;
+const TICKL=['1','10','100','1000','1万','10万','100万','1000万','1億'];
+let disp={s:Math.log10(10),n:Math.log10(1234)};
+function lx(l){ return AX0+l/DEC*(AX1-AX0); }
+function draw2(){
+  const n=EX[kIdx], dg=digitsOf(n), S=dg.reduce((a,b)=>a+b,0);
+  const svg=document.getElementById('graph');
+  svg.setAttribute('viewBox','0 0 600 312');
+  let s='<text x="14" y="22" font-size="13" fill="#888"'+HALO+'>ヒエログリフで書くと</text>';
+  // clusters, largest place on the left
+  const cl=[];
+  PLACES.forEach((p,i)=>{ const d=dg[i]; if(d>0){ const cols=d<=4?d:(d===9?3:Math.ceil(d/2)); cl.push({p,d,cols,rows:Math.ceil(d/cols)}); } });
+  const PL={1:'1',10:'10',100:'100',1000:'1000',10000:'1万',100000:'10万',1000000:'100万'};
+  const tot0=cl.reduce((a,c)=>a+Math.max(c.cols*22,34),0)+20*(cl.length-1);
+  const f=Math.min(1,570/tot0), CW=22*f, CH=34*f, GAP=20*f;
+  const wOf=c=>Math.max(c.cols*CW,34*f);
+  const tot=cl.reduce((a,c)=>a+wOf(c),0)+GAP*(cl.length-1);
+  const labY=(88+Math.max(...cl.map(c=>c.rows))*CH/2+16).toFixed(1);
+  let x=300-tot/2;
+  cl.forEach(c=>{
+    const top=88-c.rows*CH/2, w=wOf(c), x0=x+(w-c.cols*CW)/2;
+    for(let i=0;i<c.d;i++){
+      const col=i%c.cols, row=Math.floor(i/c.cols);
+      s+=glyph(c.p,x0+CW*col+CW/2,top+CH*row+CH/2,0.72*f,NAVY);
+    }
+    s+='<text x="'+(x+w/2).toFixed(1)+'" y="'+labY+'" text-anchor="middle" font-size="11" fill="#999"'+HALO+'>'+PL[c.p]+'</text>';
+    x+=w+GAP;
+  });
+  // log bars
+  for(let d=0;d<=DEC;d++){
+    const X=lx(d);
+    s+='<line x1="'+X+'" y1="180" x2="'+X+'" y2="282" stroke="#eee"/>';
+  }
+  s+='<line x1="'+AX0+'" y1="282" x2="'+AX1+'" y2="282" stroke="#999" stroke-width="1.5"/>';
+  const bars=[{y:194,l:disp.s,col:NAVY,name:'ヒエログリフ',val:S+' 個'},{y:240,l:disp.n,col:'#b08d64',name:'切り込み',val:n+' 本'}];
+  const barDrawn=[false,false];
+  bars.forEach((b,i)=>{
+    const w=Math.max(0,lx(b.l)-AX0);
+    s+='<text x="'+(AX0-10)+'" y="'+(b.y+19)+'" text-anchor="end" font-size="13" fill="#555"'+HALO+'>'+b.name+'</text>';
+    if(w<0.05) return;
+    barDrawn[i]=true;
+    s+='<rect x="'+AX0+'" y="'+b.y+'" width="'+w.toFixed(2)+'" height="26" rx="3" fill="'+b.col+'" opacity="0.85"/>';
+  });
+  bars.forEach(b=>{
+    s+='<text x="'+(lx(b.l)+8).toFixed(2)+'" y="'+(b.y+19)+'" font-size="13" font-weight="700" fill="'+b.col+'"'+HALO+'>'+b.val+'</text>';
+  });
+  for(let d=0;d<=DEC;d++) s+='<text x="'+lx(d)+'" y="300" text-anchor="middle" font-size="11" fill="#aaa"'+HALO+'>'+TICKL[d]+'</text>';
+  svg.innerHTML=s;
+
+  const key2='2'+(barDrawn[0]?'s':'')+(barDrawn[1]?'n':'');
+  if(key2!==legendKey){
+    legendKey=key2;
+    let lg='';
+    if(barDrawn[0]) lg+='<span><b style="background:'+NAVY+';opacity:.85"></b>ヒエログリフの記号の個数</span>';
+    if(barDrawn[1]) lg+='<span><b style="background:#b08d64;opacity:.85"></b>切り込みの本数</span>';
+    document.getElementById('legend').innerHTML=lg;
+  }
+  const mm=n*5;
+  document.getElementById('live-calc').innerHTML=
+    '<div>'+T(dg.filter(d=>d>0).length>1||dg[6]!==n ? n+'='+expand(n,PLACES) : String(n))+'</div>'+
+    '<div style="color:'+NAVY+'">ヒエログリフの記号：'+T(countSum(dg))+' 個</div>'+
+    '<div style="color:#8a6a43">切り込み：'+T(String(n))+' 本（1 本あたり 5 mm の幅をとるとすると、長さは '+TN(n+'\\times 5\\,\\text{mm}='+(mm/1000)+'\\,\\text{m}','）')+'</div>';
+  document.getElementById('k-value').textContent=n;
+  document.getElementById('anim').textContent='数を大きくしていく';
+}
+
+function draw(){ if(mode===1) draw1(); else draw2(); }
+
+function setN(v){ nVal=Math.round(Math.max(1,Math.min(399,v))); document.getElementById('n-slider').value=nVal; document.getElementById('n-value').textContent=nVal; }
+function setU(v){ uVal=Math.max(0,Math.min(2,v)); document.getElementById('u-slider').value=uVal; }
+function setK(v){ kIdx=Math.max(0,Math.min(EX.length-1,v)); document.getElementById('k-slider').value=kIdx; }
+function snapDisp(){ const n=EX[kIdx]; disp={s:Math.log10(digitsOf(n).reduce((a,b)=>a+b,0)),n:Math.log10(n)}; }
+
+function applyMode(){
+  stopAnim();
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  document.getElementById('row-n').style.display=mode===1?'':'none';
+  document.getElementById('row-u').style.display=mode===1?'':'none';
+  document.getElementById('row-k').style.display=mode===2?'':'none';
+  legendKey=null;
+  if(mode===1){
+    document.getElementById('mode-desc').innerHTML=
+      '「表す数」だけ骨に切り込みを刻みました（10 本ごとに少しすき間をあけています）。「10 ずつまとめる」をタップすると、'+
+      '切り込み 10 本が 10 を表す記号 1 個に、さらに 10 を表す記号 10 個が 100 を表す記号 1 個にまとまります。まとめるたびに記号の個数がどれだけ減るかを下の式で確かめましょう。';
+    document.getElementById('note-box').innerHTML=
+      'まとめずに残った切り込みは、ヒエログリフの 1 を表す縦線と同じです。まとめ終わると、どの記号も 9 個以下になります（10 個そろえば 1 つ上の記号 1 個に置きかわるため）。';
+  }else{
+    document.getElementById('mode-desc').innerHTML=
+      'いろいろな数について、ヒエログリフで書いたときの記号の個数と、切り込みで表したときの本数をくらべます。棒の長さの目もりは、1 つ右へ進むごとに 10 倍になっています。'+
+      '「数を大きくしていく」をタップすると、数が順に大きくなります。';
+    document.getElementById('note-box').innerHTML=
+      '切り込みの本数は数そのものなので、数が 10 倍になると本数も 10 倍になります。ヒエログリフの記号の個数は各位の数字の和なので、7 けたの数でも 63 個以下ですみます。';
+    snapDisp();
+  }
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function animStages(){
+  stopAnim();
+  const from=uVal, to=uTo, dur=Math.max(300,Math.abs(to-from)*1700);
+  uTo = to>=2 ? 0 : 2;
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    setU(from+(to-from)*pr);
+    draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function animNumbers(){
+  stopAnim();
+  const restart = kIdx>=EX.length-1;
+  if(restart){ setK(0); snapDisp(); draw(); }
+  let tLast=performance.now(), from={...disp};
+  const STEP=1100, TW=500;
+  if(!restart) setK(kIdx+1);
+  function frame(){
+    const now=performance.now(), el=now-tLast, n=EX[kIdx];
+    const to={s:Math.log10(digitsOf(n).reduce((a,b)=>a+b,0)),n:Math.log10(n)}, e=ease(el/TW);
+    disp={s:lerp(from.s,to.s,e),n:lerp(from.n,to.n,e)};
+    draw();
+    if(el>=STEP){
+      if(kIdx>=EX.length-1){ animId=null; return; }
+      from={...to}; tLast=now; setK(kIdx+1);
+    }
+    animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ns=document.getElementById('n-slider'), us=document.getElementById('u-slider'), ks=document.getElementById('k-slider');
+  ns.addEventListener('input',()=>{ stopAnim(); setN(parseFloat(ns.value)); draw(); });
+  us.addEventListener('input',()=>{ stopAnim(); setU(parseFloat(us.value)); uTo = uVal>=2 ? 0 : 2; draw(); });
+  ks.addEventListener('input',()=>{ stopAnim(); setK(parseInt(ks.value,10)); snapDisp(); draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+  document.getElementById('anim').addEventListener('click',()=>{ if(mode===1) animStages(); else animNumbers(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

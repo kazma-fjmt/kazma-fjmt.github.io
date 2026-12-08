@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>期待値が等しくなる小遣いの金額</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* the bar-1 column: drag there starts at once; elsewhere a vertical swipe scrolls */
+  .drag-band { position: absolute; touch-action: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { width: 24px; height: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--c-green) 0 9px, transparent 9px 15px); }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.gap { background: #e3edff; border: 1.5px dashed #8fb4f7; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>期待値が等しくなる小遣いの金額</h1>
+  <p class="subtitle">さいころで決まる小遣いの期待値が、毎日決まった額の小遣いと等しくなるように、1 の目が出た日の金額を決めましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>期待値は、日常の判断にも使えます。小遣いをもらう方法として、次の 2 つの選択肢があるとします。</p>
+  <p><b>[1]</b> 毎日 200 円の小遣いをもらう。<br><b>[2]</b> 毎日 1 個のさいころを投げて、1 の目が出た日は 600 円、その他の目が出た日は 100 円をもらう。</p>
+  <p>[1] の小遣いの期待値は 200 円と見なせます。[2] の小遣いと確率は次の表のようになるので、期待値は小遣いと確率の積の和です。</p>
+  <div class="formula-box" id="f-table"></div>
+  <div class="formula-box" id="f-calc"></div>
+  <p><span id="f-cmp"></span> なので、小遣いの期待値の大きさで判断すれば、毎日 200 円もらう [1] のほうが有利と考えられます。記号 <span id="f-approx"></span> は「ほぼ等しい」ことを示します。</p>
+  <p>上の 183 円は、金額なので円未満を四捨五入した概算（円単位）です。下の「動かして確かめよう」では、同じ期待値を計算値として小数第 3 位まで <span id="f-apx-live"></span> のように示します。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>1 の目の日の小遣い（円）</label>
+    <input type="range" id="a-slider" min="100" max="1000" step="10" value="600">
+    <span class="slider-val" id="a-value">600</span>
+  </div>
+  <div class="slider-row">
+    <label>移したかたまり</label>
+    <input type="range" id="k-slider" min="0" max="5" step="1" value="0">
+    <span class="slider-val" id="k-value">0 / 5</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-u">かたまりを移す</button>
+    <button class="btn" id="anim-a">金額を変えてみる</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 378" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="drag-band" id="drag-band"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">左端の 1 の目の棒の列を上下にドラッグすると、<span style="white-space:nowrap">1 の目の日の小遣い <span id="f-a2"></span> が指の高さの金額（10 円きざみ）になります。</span><span style="white-space:nowrap">図のほかの所は、タップするとその高さの金額になり、</span><span style="white-space:nowrap">横に動かし始めるとドラッグできます。</span><span style="white-space:nowrap">ほかの所で指を上下に動かすと、画面がスクロールします。</span></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="ev-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=378,mL=60,mR=24,PW=W-mL-mR;
+const TT=28,TH=300,BASE=TT+TH,YMAX=1100,CW=PW/6,BW=56;
+const AMIN=100,AMAX=1000,FIX=200,LOW=100,UDUR=700;
+let aVal=600, uVal=0, animId=null, animKind=null, uDir=5, lastKey='';
+
+function py(v){ return BASE-v/YMAX*TH; }
+function cx(i){ return mL+(i+0.5)*CW; }
+function ease(p){ return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+function gcd(a,b){ while(b){ const t=a%b; a=b; b=t; } return a; }
+function fracTex(n,d){ const g=gcd(n,d); n/=g; d/=g; return d===1 ? String(n) : '\\dfrac{'+n+'}{'+d+'}'; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+function pieceH(){ return aVal>FIX ? (aVal-FIX)/5 : 0; }
+
+function init(){
+  const spans={'f-a2':'a','f-approx':'\\fallingdotseq','f-cmp':'\\dfrac{550}{3}<200','f-apx-live':'\\dfrac{550}{3}\\fallingdotseq '+apx(550/3)};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\begin{array}{c|cc|c} \\text{目} & 1 & 2,\\,3,\\,4,\\,5,\\,6 & \\text{計}\\\\ \\hline '+
+      '\\text{小遣い（円）} & 600 & 100 & \\\\[6pt] \\text{確率} & \\dfrac{1}{6} & \\dfrac{5}{6} & 1 \\end{array}',
+      document.getElementById('f-table'), true);
+  // The worked example rounds the expected amount to whole yen (183), as money is counted in yen;
+  // this is a deliberate rounding to the yen, stated next to the value, not a truncated apx() result.
+  // The live calculation below shows the computed value with apx() (183.333).
+  tex('600\\times\\dfrac{1}{6}+100\\times\\dfrac{5}{6}=\\dfrac{1100}{6}=\\dfrac{550}{3}\\fallingdotseq 183 \\ (\\text{円})\\quad \\text{（円未満を四捨五入）}',
+      document.getElementById('f-calc'), true);
+  tex('\\begin{gathered}\\text{[2] の小遣いの期待値が 200 円に等しくなるには、}\\\\ '+
+      '\\text{1 の目が出た日の小遣いをいくらにすればよいか}\\end{gathered}',
+      document.getElementById('f-problem'), true);
+  tex('\\text{1 の目が出た日の小遣いを } 700 \\text{ 円にすればよい}', document.getElementById('result-box'), true);
+  document.getElementById('mode-desc').innerHTML=
+    'さいころの 6 つの目はどれも確率 '+T('\\dfrac{1}{6}')+' で出ます。そこで、目ごとの小遣いを高さとする 6 本の棒をならべると、'+
+    '[2] の期待値は 6 本の高さの平均になります（紫の線）。1 の目の棒のうち 200 円を超える部分（赤）を 5 等分し、'+
+    'ほかの 5 本の足りない部分（点線の枠）へ 1 かたまりずつ移してみましょう。移しても高さの合計は変わらないので、紫の線は動きません。'+
+    '6 本とも 200 円ちょうどにそろえば、期待値は [1] の 200 円（緑の破線）と等しくなり、2 本の線が重なります。';
+  document.getElementById('note-box').innerHTML=
+    '期待値は「さいころを何日も投げ続けたときの 1 日あたりの小遣いの平均」の目安です。'+
+    '1 の目の日を '+T('700')+' 円にしても、実際にもらう額は日によって '+T('700')+' 円か '+T('100')+' 円で、毎日 '+T('200')+' 円になるわけではありません。'+
+    '期待値が等しいので、期待値の大きさでは [1] と [2] のどちらが有利ともいえなくなります。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  setA(aVal); syncU();
+  draw();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 求める金額を文字でおく',
+      formula:'\\text{1 の目が出た日の小遣いを } a \\text{ 円とする}' },
+    { label:'Step 2: 小遣いと確率の表をつくる',
+      formula:'\\begin{array}{c|cc|c} \\text{目} & 1 & 2,\\,3,\\,4,\\,5,\\,6 & \\text{計}\\\\ \\hline \\text{小遣い（円）} & a & 100 & \\\\[6pt] \\text{確率} & \\dfrac{1}{6} & \\dfrac{5}{6} & 1 \\end{array}' },
+    { label:'Step 3: 小遣いと確率の積を足して期待値を式で表す',
+      formula:'a\\times\\dfrac{1}{6}+100\\times\\dfrac{5}{6}=\\dfrac{a+500}{6} \\quad (\\text{円})' },
+    { label:'Step 4: 期待値が [1] の 200 円に等しいとおく',
+      formula:'\\dfrac{a+500}{6}=200' },
+    { label:'Step 5: 両辺に 6 を掛けて方程式を解く',
+      formula:'a+500=1200 \\quad\\text{より}\\quad a=1200-500=700' },
+    { label:'Step 6: 求めた金額で期待値を計算して確かめる',
+      formula:'700\\times\\dfrac{1}{6}+100\\times\\dfrac{5}{6}=\\dfrac{1200}{6}=200 \\quad (\\text{円})' },
+    { label:'Step 7: 図の上での意味（1 の目の棒が 200 円を超える分と、ほかの 5 本の足りない分の合計が等しい）',
+      formula:'700-200=500=(200-100)\\times 5' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+// piece p (0 = bottom of the red block) goes to bar p+1; the top piece moves first
+function piecePos(p,h){
+  const s=Math.max(0,Math.min(1,uVal-(4-p))), y0=FIX+p*h;
+  if(s<=0.5) return { x:cx(0)+(cx(p+1)-cx(0))*ease(s/0.5), y:y0 };
+  return { x:cx(p+1), y:y0+(LOW-y0)*ease((s-0.5)/0.5) };
+}
+function landed(){ return Math.floor(uVal+1e-9); }
+
+function die(i){
+  const n=i+1, x0=cx(i), y0=BASE+24, d=7;
+  const P={1:[[0,0]],2:[[-d,-d],[d,d]],3:[[-d,-d],[0,0],[d,d]],4:[[-d,-d],[d,-d],[-d,d],[d,d]],
+           5:[[-d,-d],[d,-d],[0,0],[-d,d],[d,d]],6:[[-d,-d],[d,-d],[-d,0],[d,0],[-d,d],[d,d]]};
+  let s='<rect x="'+(x0-14)+'" y="'+(y0-14)+'" width="28" height="28" rx="5" fill="#fff" stroke="'+(n===1?'var(--c-orange)':'#aaa')+'" stroke-width="'+(n===1?2.2:1.4)+'"/>';
+  P[n].forEach(q=>{ s+='<circle cx="'+(x0+q[0])+'" cy="'+(y0+q[1])+'" r="'+(n===1?4.5:2.6)+'" fill="'+(n===1?'var(--c-red)':'#444')+'"/>'; });
+  return s;
+}
+
+function draw(){
+  const a=aVal, h=pieceH(), E=(a+500)/6;
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  let s='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  for(let v=100;v<YMAX;v+=100) s+='<line x1="'+mL+'" y1="'+py(v)+'" x2="'+(mL+PW)+'" y2="'+py(v)+'" stroke="#eee"/>';
+
+  // gaps up to 200 (dashed frames), drawn behind the bars and pieces
+  const gap=(i,lo)=>'<rect x="'+(cx(i)-BW/2)+'" y="'+py(FIX)+'" width="'+BW+'" height="'+(py(lo)-py(FIX))+'" fill="#e3edff" stroke="#8fb4f7" stroke-width="1.5" stroke-dasharray="4 3"/>';
+  if(a<FIX) s+=gap(0,a);
+  for(let i=1;i<6;i++) s+=gap(i,LOW);
+
+  s+='<rect x="'+(cx(0)-BW/2)+'" y="'+py(Math.min(a,FIX))+'" width="'+BW+'" height="'+(BASE-py(Math.min(a,FIX)))+'" fill="var(--c-orange)" opacity="0.85"/>';
+  for(let i=1;i<6;i++) s+='<rect x="'+(cx(i)-BW/2)+'" y="'+py(LOW)+'" width="'+BW+'" height="'+(BASE-py(LOW))+'" fill="var(--c-blue)" opacity="0.7"/>';
+
+  if(h>0){
+    const hp=h/YMAX*TH;
+    for(let p=0;p<5;p++){
+      const q=piecePos(p,h);
+      s+='<rect x="'+(q.x-BW/2).toFixed(2)+'" y="'+py(q.y+h).toFixed(2)+'" width="'+BW+'" height="'+hp.toFixed(2)+'" fill="var(--c-red)" opacity="0.88" stroke="#fff" stroke-width="1.2"/>';
+    }
+  }
+
+  s+='<line x1="'+mL+'" y1="'+py(E).toFixed(2)+'" x2="'+(mL+PW)+'" y2="'+py(E).toFixed(2)+'" stroke="var(--c-purple)" stroke-width="3"/>';
+  s+='<line x1="'+mL+'" y1="'+py(FIX)+'" x2="'+(mL+PW)+'" y2="'+py(FIX)+'" stroke="var(--c-green)" stroke-width="3" stroke-dasharray="9 6"/>';
+  s+='<line x1="'+mL+'" y1="'+BASE+'" x2="'+(mL+PW)+'" y2="'+BASE+'" stroke="#999" stroke-width="1.5"/>';
+
+  for(let v=0;v<YMAX;v+=100) s+='<text x="'+(mL-8)+'" y="'+(py(v)+4)+'" text-anchor="end" font-size="11" fill="#999"'+HALO+'>'+v+'</text>';
+  s+='<text x="'+(mL-8)+'" y="'+(TT-10)+'" text-anchor="end" font-size="11" fill="#999">（円）</text>';
+  for(let i=0;i<6;i++) s+=die(i);
+  document.getElementById('graph').innerHTML=s;
+
+  const hasGap=!(a>=700 && uVal>=5-1e-9);
+  const key=a+'|'+landed()+'|'+hasGap;
+  if(key!==lastKey){ lastKey=key; buildText(hasGap); }
+}
+
+function buildText(hasGap){
+  const a=aVal, h=pieceH(), num=a+500, Et=fracTex(num,6);
+  let lg='<span><b style="background:var(--c-orange);opacity:.85"></b><span>1 の目の日の小遣い '+T('a')+' 円'+(h>0?'（200 円を超える分は赤）':'')+'</span></span>'+
+         '<span><b style="background:var(--c-blue);opacity:.7"></b><span>その他の目の日の小遣い 100 円</span></span>';
+  if(h>0) lg+='<span><b style="background:var(--c-red);opacity:.88"></b><span>200 円を超える分を 5 等分したかたまり</span></span>';
+  if(hasGap) lg+='<span><b class="gap"></b><span>200 円に足りない分</span></span>';
+  lg+='<span><i class="dash"></i><span>[1] の小遣い 200 円</span></span>'+
+      '<span><i style="background:var(--c-purple);height:3px;border-radius:0"></i><span>[2] の期待値（6 本の高さの平均）</span></span>';
+  document.getElementById('legend').innerHTML=lg;
+
+  let ex=a+'\\times\\dfrac{1}{6}+100\\times\\dfrac{5}{6}=\\dfrac{'+num+'}{6}';
+  if(num%6===0) ex+='='+(num/6);
+  else { if(gcd(num,6)>1) ex+='='+Et; ex+='\\fallingdotseq '+apx(num/6); }
+  let cmp;
+  if(num<1200) cmp=T(Et+'<200')+' なので、期待値で比べると [1] のほうが有利です。';
+  else if(num===1200) cmp='期待値がちょうど '+T('200')+' 円になり、[1] の 200 円と等しくなります。';
+  else cmp=T(Et+'>200')+' なので、期待値で比べると [2] のほうが有利です。';
+  let bal;
+  if(h>0){
+    bal='<div style="color:var(--c-red)">200 円を超える分 '+T(a+'-200='+(a-FIX))+' を 5 等分すると、1 かたまりは '+T((a-FIX)+'\\div 5='+h)+'</div>';
+    if(h<100) bal+='<div>ほかの 5 本はどれも 200 円まで '+T('200-100=100')+' 足りないので、移しても '+T('100-'+h+'='+(100-h))+' ずつ足りません。</div>';
+    else if(h===100) bal+='<div>ほかの 5 本の足りない分 '+T('200-100=100')+' とちょうど同じなので、移すと 6 本とも 200 円にそろいます。</div>';
+    else bal+='<div>ほかの 5 本の足りない分 '+T('200-100=100')+' より大きいので、移すと '+T(h+'-100='+(h-100))+' ずつ 200 円からあふれます。</div>';
+    bal+='<div style="color:var(--muted)">移し終えたかたまり '+T(landed()+'')+' 個（全部で 5 個）</div>';
+  } else {
+    bal='<div>1 の目の日も 200 円以下なので、200 円を超える分がなく、移すかたまりはありません。</div>';
+  }
+  document.getElementById('live-calc').innerHTML=
+    '<div style="color:var(--c-orange)">1 の目の日 '+T('a='+a)+' 円、その他の目の日 '+T('100')+' 円</div>'+
+    '<div style="color:var(--c-purple)">[2] の期待値 '+T(ex)+'</div>'+
+    '<div>'+cmp+'</div>'+bal;
+
+  document.getElementById('ev-table').innerHTML=
+    '<tr><th class="rowhead">目</th><td>'+T('1')+'</td><td>'+T('2,\\,3,\\,4,\\,5,\\,6')+'</td><td class="rowhead">計</td></tr>'+
+    '<tr><th class="rowhead">小遣い（円）</th><td class="mark">'+T(String(a))+'</td><td>'+T('100')+'</td><td></td></tr>'+
+    '<tr><th class="rowhead">確率</th><td>'+T('\\dfrac{1}{6}')+'</td><td>'+T('\\dfrac{5}{6}')+'</td><td>'+T('1')+'</td></tr>';
+}
+
+function setA(v){
+  aVal=Math.round(Math.max(AMIN,Math.min(AMAX,v))/10)*10;
+  document.getElementById('a-slider').value=aVal;
+  document.getElementById('a-value').textContent=aVal;
+  syncU(); updateButtons();
+}
+function syncU(){
+  // a<=200: no blocks exist, so show 0 moved (uVal is kept for when a goes back above 200)
+  const k=aVal<=FIX?0:landed();
+  document.getElementById('k-slider').value=k;
+  document.getElementById('k-value').textContent=k+' / 5';
+}
+function nextU(){ return animKind==='u' ? (uDir===5?0:5) : (uVal>=5-1e-9?0:5); }
+function updateButtons(){
+  const none=aVal<=FIX, bu=document.getElementById('anim-u');
+  bu.disabled=none; document.getElementById('k-slider').disabled=none;
+  bu.textContent=(none||nextU()===5)?'かたまりを移す':'もとに戻す';
+}
+
+function stopAnim(snap){
+  if(animId){ cancelAnimationFrame(animId); animId=null; }
+  if(snap && animKind==='u'){ uVal=Math.round(uVal); syncU(); }
+  animKind=null; updateButtons();
+}
+// stages: {kind:'a'|'u'|'hold', from, to, dur}
+function runStages(kind,stages){
+  stopAnim(false);
+  animKind=kind;
+  let i=0, t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const st=stages[i], pr=st.dur>0?Math.min((ts-t0)/st.dur,1):1;
+    if(st.kind==='a') setA(st.from+(st.to-st.from)*ease(pr));
+    else if(st.kind==='u'){ uVal=st.from+(st.to-st.from)*pr; syncU(); }
+    draw();
+    if(pr>=1){ i++; t0=ts; if(i>=stages.length){ animId=null; animKind=null; updateButtons(); return; } }
+    animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+  updateButtons();
+}
+function sweepU(){
+  const to=nextU();
+  uDir=to;
+  runStages('u',[{kind:'u',from:uVal,to:to,dur:Math.abs(to-uVal)*UDUR}]);
+}
+function sweepA(){
+  const from=aVal, to=from>=900?AMIN:AMAX, dur=d=>Math.max(900,Math.abs(d)/900*3600);
+  const st=[];
+  if((from-700)*(to-700)<0){
+    st.push({kind:'a',from:from,to:700,dur:dur(700-from)});
+    st.push({kind:'hold',dur:900});
+    st.push({kind:'a',from:700,to:to,dur:dur(to-700)});
+  } else st.push({kind:'a',from:from,to:to,dur:dur(to-from)});
+  runStages('a',st);
+}
+
+function setupControls(){
+  const as=document.getElementById('a-slider'), ks=document.getElementById('k-slider');
+  as.addEventListener('input',()=>{ stopAnim(true); setA(parseFloat(as.value)); draw(); });
+  ks.addEventListener('input',()=>{ stopAnim(false); uVal=parseInt(ks.value,10); syncU(); updateButtons(); draw(); });
+  document.getElementById('anim-u').addEventListener('click',sweepU);
+  document.getElementById('anim-a').addEventListener('click',sweepA);
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap'), band=document.getElementById('drag-band');
+  // bar-1 column (viewBox units); the touch-action:none band and the grab test share these numbers
+  const BX0=40, BX1=mL+CW+10, BY0=TT-12, BY1=BASE+12;
+  band.style.left=(BX0/W*100)+'%'; band.style.width=((BX1-BX0)/W*100)+'%';
+  band.style.top=(BY0/H*100)+'%'; band.style.height=((BY1-BY0)/H*100)+'%';
+  let dragging=false, lastTouch=0, tp=null;
+  function toS(cx0,cy){ const r=svg.getBoundingClientRect(); return { x:(cx0-r.left)/r.width*W, y:(cy-r.top)/r.height*H }; }
+  function inPlot(p){ return p.x>=BX0 && p.x<=W-mR+10 && p.y>=BY0 && p.y<=BY1; }
+  // a follows the height of the finger on the yen axis
+  function setY(sy){ setA((BASE-sy)/TH*YMAX); draw(); }
+  function startDrag(cx0,cy){ const p=toS(cx0,cy); if(!inPlot(p)) return; stopAnim(true); dragging=true; setY(p.y); }
+  function moveDrag(cy){ if(dragging) setY(toS(0,cy).y); }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  // on the band: grab at once; elsewhere: the first 6px decide (sideways drags, up/down scrolls, a still tap jumps)
+  wrap.addEventListener('touchstart', e=>{
+    lastTouch=Date.now(); tp=null;
+    if(e.touches.length!==1){ endDrag(); return; }
+    const t=e.touches[0];
+    if(e.target===band){ startDrag(t.clientX,t.clientY); if(dragging&&e.cancelable) e.preventDefault(); }
+    else tp={x:t.clientX, y:t.clientY, dir:''};
+  }, {passive:false});
+  wrap.addEventListener('touchmove', e=>{
+    const t=e.touches[0], dx=tp?t.clientX-tp.x:0, dy=tp?t.clientY-tp.y:0;
+    if(tp&&!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientY); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

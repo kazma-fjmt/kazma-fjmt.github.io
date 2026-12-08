@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>余りの長方形で求める黒板の縦横比</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>余りの長方形で求める黒板の縦横比</h1>
+  <p class="subtitle">ひもで縦の長さを横の中にとり、余った縦長の長方形でもう一度長さをとる手順を動かして、黒板の縦と横の比を求めましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>巻尺が無くても、ひもで短い辺の長さをとり、長い辺の中にその長さが何個分とれるかは調べられます。とれた個数と余りを使うと、長い辺は次のように表せます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>余りがあるときは、余りの長さを 1 辺にもつ長方形も縦横比の分からない長方形と考え、同じように長辺の中に短辺が何個分とれるかを調べます。ちょうどとれて余りが無くなったら、最後の余りの長さを 1 つの単位にして、縦も横もその何個分かで表せます。</p>
+
+  <h2>解く問題</h2>
+  <p>黒板の横の長さの中に、縦の長さは 4 個分と少しとれました。さらに、その「少し」の長さを 1 辺にもつ縦長の長方形について、長辺の中に短辺の長さがちょうど 3 個分とれました。</p>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">黒板（4 個分と少し、3 個分）</button>
+    <button class="tab" id="tab2">個数を変えてみる</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="row-m">
+    <label>横の中にとれる縦の個数 <span id="lbl-m"></span></label>
+    <input type="range" id="m-slider" min="1" max="6" step="1" value="4">
+    <span class="slider-val" id="m-value">4</span>
+  </div>
+  <div class="slider-row" id="row-n">
+    <label>縦の中にとれる少しの長さの個数 <span id="lbl-n"></span></label>
+    <input type="range" id="n-slider" min="2" max="5" step="1" value="3">
+    <span class="slider-val" id="n-value">3</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-a">横の中に縦をとる</button>
+    <button class="btn" id="anim-b">余りの中でとり直す</button>
+    <button class="btn" id="anim-c">方眼で数える</button>
+  </div>
+  <div class="slider-row">
+    <label>進み具合</label>
+    <input type="range" id="p-slider" min="0" max="1000" step="1" value="0">
+    <span class="slider-val" id="p-value">0%</span>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 176" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="count-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NW(h){return '<span style="white-space:nowrap">'+h+'</span>';}
+
+const BOARD='#2f6e62', STRIP='#5aa28e', FRAME='#8a6a43', CHALK='#ffffff';
+const UNIT_MS=550, COUNT_U=0.32, EPS=1e-6; // a stage boundary belongs to the stage that ends there
+let mode=1, mVal=4, nVal=3, pVal=0, animId=null, lastCalc='', lastLegend='';
+
+function M(){ return mode===1?4:mVal; }
+function N(){ return mode===1?3:nVal; }
+function ka(k){ return k===1?'a':k+'a'; }
+function geom(){
+  const m=M(), n=N();
+  const u=Math.min(562/((m+1)*n), 200/n);
+  const x0=30, top=24, h=n*u, Wb=(m*n+1)*u;
+  return {m,n,u,x0,top,h,Wb,R:x0+Wb,B:top+h,H:Math.round(top+h+40),cols:m*n+1};
+}
+// stage boundaries (in units of UNIT_MS)
+function stages(){
+  const m=M(), n=N(), cols=m*n+1;
+  const A1=2*m+1, B0=A1, Bc=A1+1, B1=Bc+2*n, C0=B1, Cf=C0+1, C1=Cf+COUNT_U*cols;
+  return {A1,B0,Bc,B1,C0,Cf,C1,U:C1};
+}
+
+function init(){
+  document.getElementById('lbl-m').innerHTML=T('m');
+  document.getElementById('lbl-n').innerHTML=T('n');
+  tex('(\\text{長い辺})=(\\text{短い辺})\\times(\\text{とれた個数})+(\\text{余り})', document.getElementById('f-rule'), true);
+  tex('\\begin{gathered}\\text{横の中に縦が } 4 \\text{ 個分と少し、縦の中に少しの長さがちょうど } 3 \\text{ 個分}\\\\ \\text{このとき、黒板の縦横比 }(\\text{縦}:\\text{横})\\text{ を求める}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('\\text{縦}:\\text{横}=3:13', document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const ta=T('a');
+  const steps=[
+    { label:'Step 1: 横の中に縦の長さをとった結果を式にする',
+      formula:'(\\text{横})=(\\text{縦})\\times 4+(\\text{少し})' },
+    { label:'Step 2: 少しの長さを '+T('a')+' とおく',
+      formula:'(\\text{横})=(\\text{縦})\\times 4+a' },
+    { label:'Step 3: 余りの縦長の長方形を見る（長辺は黒板の縦、短辺は '+NW(ta+'）'),
+      formula:'\\text{長辺の中に短辺がちょうど } 3 \\text{ 個分だから}\\quad (\\text{縦})=a\\times 3=3a' },
+    { label:'Step 4: 横の式に縦を代入する',
+      formula:'(\\text{横})=3a\\times 4+a=12a+a=13a' },
+    { label:'Step 5: 縦と横を '+T('a')+' で表して比をつくる',
+      formula:'(\\text{縦}):(\\text{横})=3a:13a=3:13' },
+    { label:'Step 6: 図の上での意味',
+      formula:'\\text{黒板は 1 辺 } a \\text{ の正方形に、縦に } 3 \\text{ 個、横に } 13 \\text{ 個並ぶようにすきまなく分けられる}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+// string segment: from pivot (px,py), length len, direction deg (SVG angle, 0 = right, 90 = down)
+function segEnd(px,py,len,deg){ const r=deg*Math.PI/180; return [px+len*Math.cos(r), py+len*Math.sin(r)]; }
+function line(x1,y1,x2,y2,col,w,extra){
+  return '<line x1="'+x1.toFixed(2)+'" y1="'+y1.toFixed(2)+'" x2="'+x2.toFixed(2)+'" y2="'+y2.toFixed(2)+'" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round"'+(extra||'')+'/>';
+}
+function stringAt(g,S,p){
+  // returns {px,py,len,deg,over,cutFade}
+  const m=g.m, n=g.n, h=g.h, a=g.u;
+  if(p<2*m){
+    const k=Math.floor(p/2), f=p-2*k;
+    if(f<1) return {px:g.x0+k*h, py:g.top, len:h, deg:90*(1-f)};
+    return {px:g.x0+(k+1)*h, py:g.top, len:h, deg:180-90*(f-1)};
+  }
+  if(p<S.A1) return {px:g.x0+m*h, py:g.top, len:h, deg:90*(1-(p-2*m)), over:1};
+  if(p<S.Bc) return {px:g.x0+m*h, py:g.top, len:h, deg:0, over:1-(p-S.A1)};
+  const q=Math.min(p-S.Bc, 2*n-1e-9), j=Math.floor(q/2), f=q-2*j;
+  if(p>=S.B1) return {px:g.R, py:g.B, len:a, deg:180};
+  if(f<1) return {px:g.R, py:g.top+j*a, len:a, deg:180-90*f};
+  return {px:g.R, py:g.top+(j+1)*a, len:a, deg:270-90*(f-1)};
+}
+
+function draw(){
+  const g=geom(), S=stages(), p=pVal+1e-9, m=g.m, n=g.n, h=g.h, a=g.u;
+  const svg=document.getElementById('graph');
+  svg.setAttribute('viewBox','0 0 600 '+g.H);
+  const HALO=' paint-order="stroke" stroke="'+BOARD+'" stroke-width="4" stroke-linejoin="round"';
+  const used={board:1};
+  let s='';
+  s+='<rect x="'+(g.x0-4)+'" y="'+(g.top-4)+'" width="'+(g.Wb+8)+'" height="'+(h+8)+'" rx="4" fill="'+FRAME+'"/>';
+  s+='<rect x="'+g.x0+'" y="'+g.top+'" width="'+g.Wb+'" height="'+h+'" fill="'+BOARD+'"/>';
+  const stripOn=p>S.A1+EPS, gridOn=p>S.C0+EPS;
+  if(stripOn){ used.strip=1; s+='<rect x="'+(g.x0+m*h)+'" y="'+g.top+'" width="'+a+'" height="'+h+'" fill="'+STRIP+'"/>'; }
+
+  // stage C: grid of squares with side a
+  let colK=0, hiCol='';
+  const opC=gridOn?Math.min(1,p-S.C0):0;
+  if(gridOn){
+    const op=opC;
+    colK=p>=S.Cf?Math.min(g.cols,Math.floor((p-S.Cf)/COUNT_U)+1):0;
+    if(colK>0 && p<S.C1) hiCol='<rect x="'+(g.x0+(colK-1)*a)+'" y="'+g.top+'" width="'+a+'" height="'+h+'" fill="#fff" opacity="0.22"/>';
+    let gl='';
+    for(let c=1;c<g.cols;c++) gl+=line(g.x0+c*a,g.top,g.x0+c*a,g.B,CHALK,1,' stroke-dasharray="2 3"');
+    for(let r=1;r<n;r++) gl+=line(g.x0,g.top+r*a,g.R,g.top+r*a,CHALK,1,' stroke-dasharray="2 3"');
+    s+='<g opacity="'+(0.75*op).toFixed(3)+'">'+gl+'</g>';
+    used.grid=1;
+  }
+  // stage A marks
+  const kA=Math.min(m,Math.floor(p/2));
+  const fsA=Math.min(18,h*0.4);
+  // n even: the digit centre (h/2 = (n/2)a) falls on a grid crossing, so lay a board-coloured chip under it
+  if(opC>0 && n%2===0){
+    const cw=fsA*0.62+8, chh=fsA*0.8+8;
+    for(let i=1;i<=kA;i++) s+='<rect x="'+(g.x0+(i-0.5)*h-cw/2).toFixed(2)+'" y="'+(g.top+h/2-chh/2).toFixed(2)+'" width="'+cw.toFixed(2)+'" height="'+chh.toFixed(2)+'" rx="4" fill="'+BOARD+'"/>';
+  }
+  s+=hiCol;
+  for(let i=1;i<=kA;i++){
+    s+=line(g.x0+i*h,g.top,g.x0+i*h,g.B,CHALK,1.6,' stroke-dasharray="6 5"');
+    s+='<text x="'+(g.x0+(i-0.5)*h).toFixed(2)+'" y="'+(g.top+h/2+fsA*0.36).toFixed(2)+'" text-anchor="middle" font-size="'+fsA.toFixed(1)+'" font-weight="700" fill="#fff"'+HALO+'>'+i+'</text>';
+  }
+  if(kA>0) used.mark=1;
+  // stage B marks
+  const jB=p>=S.Bc?Math.min(n,Math.floor((p-S.Bc)/2)):0;
+  const fsB=Math.min(14,a*0.6);
+  for(let j=1;j<=jB;j++){
+    if(j<n) s+=line(g.R-a,g.top+j*a,g.R,g.top+j*a,CHALK,1.6,' stroke-dasharray="6 5"');
+    s+='<text x="'+(g.R-a/2).toFixed(2)+'" y="'+(g.top+(j-0.5)*a+fsB*0.36).toFixed(2)+'" text-anchor="middle" font-size="'+fsB.toFixed(1)+'" font-weight="700" fill="#fff" paint-order="stroke" stroke="'+STRIP+'" stroke-width="3">'+j+'</text>';
+  }
+  if(jB>0) used.mark=1;
+  // grid labels
+  if(gridOn){
+    const op=Math.min(1,p-S.C0).toFixed(3);
+    for(let r=1;r<=n;r++) s+='<text x="'+(g.x0-10)+'" y="'+(g.top+(r-0.5)*a+4).toFixed(2)+'" text-anchor="end" font-size="11" fill="#888" opacity="'+op+'">'+r+'</text>';
+    const every=a>=20?1:5;
+    for(let c=1;c<=colK;c++){
+      const cur=c===colK && p<S.C1;
+      if(every===1 || c===colK || (c%5===0 && colK-c>=2)) s+='<text x="'+(g.x0+(c-0.5)*a).toFixed(2)+'" y="'+(g.B+20)+'" text-anchor="middle" font-size="11" font-weight="'+(cur?'700':'400')+'" fill="'+(cur?'#e67e22':'#888')+'">'+c+'</text>';
+    }
+  }
+  // the string
+  const st=stringAt(g,S,p);
+  const [ex,ey]=segEnd(st.px,st.py,st.len,st.deg);
+  let ox=ex, oy=ey;
+  if(st.over!==undefined && ex>g.R+0.01){
+    const t=(g.R-st.px)/(ex-st.px); ox=st.px+(ex-st.px)*t; oy=st.py+(ey-st.py)*t;
+    if(st.over>0.02){ s+=line(ox,oy,ex,ey,'#d9534f',5,' opacity="'+st.over.toFixed(3)+'"'); used.over=1; }
+  }
+  s+=line(st.px,st.py,ox,oy,'#e67e22',5);
+  s+='<circle cx="'+st.px.toFixed(2)+'" cy="'+st.py.toFixed(2)+'" r="5" fill="#e67e22" stroke="#fff" stroke-width="2"/>';
+  svg.innerHTML=s;
+
+  updateLegend(used);
+  updateCalc(g,S,p,kA,jB,colK);
+  updateTable(S,p);
+  document.getElementById('p-slider').value=Math.round(pVal/S.U*1000);
+  document.getElementById('p-value').textContent=Math.floor(pVal/S.U*100+1e-9)+'%';
+}
+
+function updateLegend(used){
+  let L='<span><b style="background:'+BOARD+'"></b>黒板</span>';
+  L+='<span><i style="background:#e67e22"></i>ひも（丸はおさえている端）</span>';
+  if(used.over) L+='<span><i style="background:#d9534f"></i>黒板からはみ出した部分</span>';
+  if(used.mark) L+='<span><i style="background:repeating-linear-gradient(90deg,#fff 0 5px,'+BOARD+' 5px 9px)"></i>ひもでとった区切り（白の破線）と個数</span>';
+  if(used.strip) L+='<span><b style="background:'+STRIP+'"></b>余りの縦長の長方形</span>';
+  if(used.grid) L+='<span><i style="background:repeating-linear-gradient(90deg,#fff 0 2px,'+BOARD+' 2px 5px)"></i><span>1 辺 '+T('a')+' の方眼</span></span>';
+  if(L!==lastLegend){ lastLegend=L; document.getElementById('legend').innerHTML=L; }
+}
+
+function updateCalc(g,S,p,kA,jB,colK){
+  const m=g.m, n=g.n, cols=g.cols;
+  const rows=[];
+  if(p<2*m) rows.push('横の中に縦の長さをとっています。とれた個数 '+T(String(kA)));
+  else if(p<S.A1) rows.push(T(String(m+1))+' 個目をとろうとすると、ひもが横の右はしからはみ出します。');
+  else rows.push('横の中に縦が '+T(String(m))+' 個分と少し：'+T('(\\text{横})=(\\text{縦})\\times '+m+'+(\\text{少し})'));
+  if(p>S.A1+EPS && p<S.Bc) rows.push('はみ出した部分を除いて、ひもを「少し」の長さ '+T('a')+' にとり直します。');
+  else if(p>=S.Bc && p<S.B1) rows.push('余りの長方形の長辺（黒板の縦）の中に '+T('a')+' をとっています。とれた個数 '+T(String(jB)));
+  else if(p>=S.B1) rows.push('縦の中に '+T('a')+' がちょうど '+T(String(n))+' 個分で余りなし：'+T('(\\text{縦})=a\\times '+n+'='+ka(n)));
+  if(p>S.C0+EPS && colK===0) rows.push('少しの長さ '+T('a')+' を 1 辺とする方眼をかきます。');
+  else if(p>S.C0+EPS && p<S.C1) rows.push('横に並ぶ方眼のマスを左から数えています：'+T(String(colK))+' 個目');
+  if(p>=S.C1-1e-6) rows.push('方眼のマスは縦に '+T(String(n))+' 個、横に '+T(String(cols))+' 個並びます。');
+  if(p>=S.C1-1e-6) rows.push(T('(\\text{横})='+ka(n)+'\\times '+m+'+a='+(m*n)+'a+a='+cols+'a'));
+  if(p>=S.C1-1e-6) rows.push('<b>'+T('(\\text{縦}):(\\text{横})='+ka(n)+':'+cols+'a='+n+':'+cols)+'</b>');
+  const html=rows.map(r=>'<div>'+r+'</div>').join('');
+  if(html!==lastCalc){ lastCalc=html; document.getElementById('live-calc').innerHTML=html; }
+}
+
+function updateTable(S,p){
+  const m=M(), n=N();
+  const q='<td style="color:#aaa">?</td>';
+  const aDone=p>=S.A1, bDone=p>=S.B1, ta=T('a');
+  let t='<tr><th class="rowhead">調べたこと</th><th class="rowhead">とれた個数</th><th class="rowhead">余り</th></tr>';
+  t+='<tr><td>横の中に縦の長さ</td>'+(aDone?'<td>'+T(String(m))+'</td><td>'+NW('少し（'+ta+'）')+'</td>':q+q)+'</tr>';
+  t+='<tr><td>縦の中に少しの長さ '+T('a')+'</td>'+(bDone?'<td>'+T(String(n))+'</td><td>なし</td>':q+q)+'</tr>';
+  t+='<tr><td class="rowhead">縦 : 横</td><td colspan="2" class="'+(p>=S.C1-1e-6?'mark':'')+'">'+(p>=S.C1-1e-6?T(n+':'+(m*n+1)):'?')+'</td></tr>';
+  const el=document.getElementById('count-table');
+  if(el.dataset.k!==t){ el.dataset.k=t; el.innerHTML=t; }
+}
+
+function applyMode(){
+  stopAnim();
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  document.getElementById('row-m').style.display=mode===2?'':'none';
+  document.getElementById('row-n').style.display=mode===2?'':'none';
+  const tna=T('na');
+  document.getElementById('mode-desc').innerHTML=mode===1
+    ? '3 つのボタンを順にタップすると、ひもの端をおさえて回しながら長さをとる様子が動きます。はじめに黒板の縦の長さを横の中にとり、余った縦長の長方形で「少し」の長さ '+T('a')+' を縦の中にとり、最後に 1 辺 '+T('a')+' の方眼で縦と横のマスを数えます。「進み具合」で好きな場面に戻すこともできます。'
+    : '横の中に縦が '+T('m')+' 個分と少し、縦の中に少しの長さ '+T('a')+' がちょうど '+T('n')+' 個分とれる長方形に変えられます。縦は '+NW(tna+'、')+'横は '+T('(\\text{縦})\\times m+a')+' となります。個数を変えると最後の場面が表示されるので、ボタンで手順を動かし直してみましょう。';
+  document.getElementById('note-box').innerHTML=
+    '最後の余り '+T('a')+' を単位にすると、縦も横も '+T('a')+' の何個分かという整数で表せるので、比が整数の比になります。'+
+    '黒板では横は縦の '+T('\\dfrac{13}{3}')+' 倍、つまり縦 '+T('4')+' 個分に縦の '+T('\\dfrac{1}{3}')+' を足した長さです。「4 個分と少し」の「少し」が縦の '+T('\\dfrac{1}{3}')+' にあたります。'+
+    'また、余りの長方形で個数を数えたとき余りが出ていたら、その余りでさらにとり直していきます。';
+  pVal=0; lastCalc=''; lastLegend='';
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function play(from,to){
+  stopAnim();
+  pVal=from; draw();
+  const dur=(to-from)*UNIT_MS; let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    pVal=from+(to-from)*pr;
+    draw();
+    animId=pr<1?requestAnimationFrame(frame):null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ps=document.getElementById('p-slider'), ms=document.getElementById('m-slider'), ns=document.getElementById('n-slider');
+  ps.addEventListener('input',()=>{ const v=parseFloat(ps.value); stopAnim(); pVal=v/1000*stages().U; draw(); });
+  ms.addEventListener('input',()=>{ const v=parseInt(ms.value,10); stopAnim(); mVal=v; document.getElementById('m-value').textContent=v; pVal=stages().U; draw(); });
+  ns.addEventListener('input',()=>{ const v=parseInt(ns.value,10); stopAnim(); nVal=v; document.getElementById('n-value').textContent=v; pVal=stages().U; draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+  document.getElementById('anim-a').addEventListener('click',()=>play(0,stages().A1));
+  document.getElementById('anim-b').addEventListener('click',()=>{ const S=stages(); play(S.B0,S.B1); });
+  document.getElementById('anim-c').addEventListener('click',()=>{ const S=stages(); play(S.C0,S.C1); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

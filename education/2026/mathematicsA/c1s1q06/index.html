@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>同じ文字を含む並べ方の樹形図</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ring { border-radius: 50%; background: #fff; border: 2px solid; }
+  .legend > span > b.card { width: 11px; height: 14px; border-radius: 2px; background: #fff; border: 2px solid #999; }
+  .legend > span > b.ghost { width: 11px; height: 14px; border-radius: 2px; background: #fff; border: 2px dashed #bbb; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>同じ文字を含む並べ方の樹形図</h1>
+  <p class="subtitle">同じ文字が入ったカードから 3 枚を選んで並べるとき、同じ並べ方を 2 回数えないように樹形図をかいて数えましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>数字 <span id="f-ex-items"></span> の 4 個のうち 3 個を使ってできる 3 けたの整数を考えます。百の位、十の位、一の位の順に使う数字を決めていく樹形図をかくと、次の 12 個が得られます。</p>
+  <div class="formula-box" id="f-ex"></div>
+  <p>1 は 2 個ありますが、どちらの 1 を使っても同じ整数になります。そこで同じ数字は区別せず、<b>枝は、その時点で残っている数字の「種類」ごとに 1 本ずつ</b>出します。たとえば百の位に 2 を使うと、残りは 1, 1, 3 なので、十の位の枝は 1 と 3 の 2 本だけです。</p>
+  <div class="formula-box" id="f-rule"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label id="k-label">数えた並べ方の数</label>
+    <input type="range" id="k-slider" min="0" max="18" step="1" value="18">
+    <span class="slider-val" id="k-value">18</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-all">はじめからかく</button>
+    <button class="btn" id="anim-one">1 つ進める</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 556" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="count-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function md(s){return s.replace(/\$([^$]+)\$/g,(m,l)=>T(l));}
+
+const W=600,H=556,TOP=62,AREA=480;
+const X0=24,XA=98,XB=186,XC=274,XT=306,XN=396;
+const PX=446,SX=532,CW=34,CH=40,PY0=62,PG=50;
+const GC=['#2a6df4','#28a745','#e67e22'], GCL=['#eaf1fe','#e9f6ec','#fff4e6'];
+const LF='KaTeX_Main,Times New Roman,serif';
+const CASES={
+  q:{items:['a','a','b','b','c'],heads:['1 文字目','2 文字目','3 文字目'],first:'1 文字目',seqHead:'並べ方',noun:'並べ方',unit:'通り',countHead:'並べ方の数',
+     panel:'並べた列',done:'3 個並べ終わり',sliderLbl:'数えた並べ方の数'},
+  ex:{items:['1','1','2','3'],heads:['百の位','十の位','一の位'],first:'百の位',seqHead:'整数',noun:'整数',unit:'個',countHead:'整数の個数',
+     panel:'並べた数字',done:'3 けたの整数ができた',sliderLbl:'数えた整数の個数'}
+};
+let C=CASES.q, kinds=[], leaves=[], pVal=0, animId=null, lastKey='', legendKey=null, LG=null;
+
+function isLetter(ch){ return /[a-z]/.test(ch); }
+function lt(ch){ return isLetter(ch)?'\\mathrm{'+ch+'}':ch; }
+function seqT(seq){ return isLetter(seq[0])?'\\mathrm{'+seq.join('')+'}':seq.join(''); }
+function listT(arr){ return arr.map(lt).join(',\\ '); }
+function distinct(arr){ return Array.from(new Set(arr)).sort(); }
+function removeOne(arr,ch){ const r=arr.slice(), i=r.indexOf(ch); if(i>=0) r.splice(i,1); return r; }
+
+function buildLeaves(items){
+  const out=[];
+  (function rec(rem,seq){
+    if(seq.length===3){ out.push({seq:seq.slice()}); return; }
+    distinct(rem).forEach(k=>{ seq.push(k); rec(removeOne(rem,k),seq); seq.pop(); });
+  })(items.slice(),[]);
+  out.forEach((L,i)=>{
+    const P=i>0?out[i-1].seq:null;
+    L.newA=!P||P[0]!==L.seq[0];
+    L.newB=L.newA||P[1]!==L.seq[1];
+  });
+  return out;
+}
+function groupsOf(){
+  const g=[];
+  leaves.forEach((L,i)=>{ if(L.newA) g.push({a:L.seq[0],first:i,last:i}); else g[g.length-1].last=i; });
+  return g;
+}
+function layout(){
+  const N=leaves.length, sp=Math.min(30,AREA/N), off=TOP+(AREA-N*sp)/2;
+  const r=Math.min(11,sp*0.42), ys=leaves.map((L,i)=>off+sp*(i+0.5));
+  const acc={};
+  leaves.forEach((L,i)=>{
+    [L.seq[0],L.seq[0]+L.seq[1]].forEach(key=>{ (acc[key]=acc[key]||[]).push(ys[i]); });
+  });
+  const gy={};
+  for(const key in acc) gy[key]=(acc[key][0]+acc[key][acc[key].length-1])/2;
+  return {sp:sp,r:r,ys:ys,gy:gy,rootY:TOP+AREA/2};
+}
+function colOf(L){ return GC[kinds.indexOf(L.seq[0])]; }
+function pick(seq){
+  const used=[];
+  seq.forEach(ch=>{ for(let i=0;i<C.items.length;i++){ if(C.items[i]===ch&&used.indexOf(i)<0){ used.push(i); break; } } });
+  return used;
+}
+
+function branchTable(items,a){
+  const rem=removeOne(items,a);
+  let rows='', parts=[];
+  distinct(rem).forEach(b=>{
+    const r2=removeOne(rem,b), ks=distinct(r2);
+    rows+=lt(b)+' & '+listT(r2)+' & '+listT(ks)+' & '+ks.length+' \\\\ ';
+    parts.push(ks.length);
+  });
+  const sum=parts.reduce((s,v)=>s+v,0);
+  return '\\begin{array}{c|c|c|c} \\text{2 文字目} & \\text{残りのカード} & \\text{3 文字目の枝} & \\text{本数} \\\\ \\hline '+rows+
+         '\\end{array} \\qquad '+parts.join('+')+'='+sum;
+}
+
+function init(){
+  document.getElementById('f-ex-items').innerHTML=T('1,\\ 1,\\ 2,\\ 3');
+  tex('\\begin{gathered}112,\\ 113,\\ 121,\\ 123,\\ 131,\\ 132,\\\\ 211,\\ 213,\\ 231,\\ 311,\\ 312,\\ 321\\end{gathered} \\qquad (12 \\text{ 個})',document.getElementById('f-ex'),true);
+  tex('\\text{残りのカード } 1,\\ 1,\\ 3 \\;\\longrightarrow\\; \\text{次の枝は } 1,\\ 3 \\text{ の 2 本}',document.getElementById('f-rule'),true);
+  tex('\\begin{gathered}\\text{5 個の文字 } \\mathrm{a},\\ \\mathrm{a},\\ \\mathrm{b},\\ \\mathrm{b},\\ \\mathrm{c} \\text{ から 3 個の文字を選んで、}\\\\ \\text{1 列に並べる方法は何通りあるか。}\\end{gathered}',document.getElementById('f-problem'),true);
+  tex('7+7+4=18 \\qquad \\text{よって } 18 \\text{ 通り}',document.getElementById('result-box'),true);
+  document.getElementById('tab1').innerHTML='文字 '+T('\\mathrm{a},\\mathrm{a},\\mathrm{b},\\mathrm{b},\\mathrm{c}');
+  document.getElementById('tab2').innerHTML='数字 '+T('1,1,2,3');
+  document.getElementById('note-box').innerHTML=
+    '同じ文字のカードが 2 枚あっても、どちらを取り出したかは並べ方に関係しません。もし 2 枚の '+T('\\mathrm{a}')+' を別のものとして枝を出すと、'+
+    T('\\mathrm{aab}')+' のような並べ方を 2 回数えてしまいます。図の右側で、取り出すカードはいつも上にある方に決めてあるのはそのためです。'+
+    '文字の場合、1 文字目が '+T('\\mathrm{c}')+' の枝が少ないのは、'+T('\\mathrm{c}')+' が 1 枚しかなく、2 文字目に '+T('\\mathrm{c}')+' を続けられないからです。';
+  initWalkthrough();
+  setupControls();
+  applyMode('q');
+}
+
+function initWalkthrough(){
+  const Q=CASES.q.items;
+  const steps=[
+    { label:'Step 1: 同じ文字は区別しないで、残っている文字の種類ごとに枝を 1 本ずつ出す',
+      formula:'\\mathrm{a},\\ \\mathrm{a},\\ \\mathrm{b},\\ \\mathrm{b},\\ \\mathrm{c} \\text{ の文字の種類は } \\mathrm{a},\\ \\mathrm{b},\\ \\mathrm{c} \\text{ の 3 つ}' },
+    { label:'Step 2: 1 文字目が $\\mathrm{a}$ のとき（残りのカードは $'+listT(removeOne(Q,'a'))+'$）',
+      formula:branchTable(Q,'a') },
+    { label:'Step 3: 1 文字目が $\\mathrm{b}$ のとき（残りのカードは $'+listT(removeOne(Q,'b'))+'$）',
+      formula:branchTable(Q,'b') },
+    { label:'Step 4: 1 文字目が $\\mathrm{c}$ のとき（残りのカードは $'+listT(removeOne(Q,'c'))+'$）',
+      formula:branchTable(Q,'c') },
+    { label:'Step 5: 1 文字目ごとの数を足す',
+      formula:'7+7+4=18' },
+    { label:'Step 6: 別の見方で確かめる（3 文字とも異なる並べ方）',
+      formula:'\\mathrm{abc},\\ \\mathrm{acb},\\ \\mathrm{bac},\\ \\mathrm{bca},\\ \\mathrm{cab},\\ \\mathrm{cba} \\qquad 6 \\text{ 通り}' },
+    { label:'Step 7: 別の見方で確かめる（同じ文字を 2 個含む並べ方）',
+      formula:'\\begin{aligned}&\\mathrm{aab},\\ \\mathrm{aba},\\ \\mathrm{baa},\\ \\mathrm{aac},\\ \\mathrm{aca},\\ \\mathrm{caa},\\\\ &\\mathrm{bba},\\ \\mathrm{bab},\\ \\mathrm{abb},\\ \\mathrm{bbc},\\ \\mathrm{bcb},\\ \\mathrm{cbb} \\quad 12 \\text{ 通り}\\\\ &6+12=18\\end{aligned}' },
+    { label:'Step 8: 図の上での意味',
+      formula:'\\text{樹形図の 3 文字目の段にある丸の個数が } 18 \\text{ 個}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function line(P,Q,f,col,w){
+  const x=P[0]+(Q[0]-P[0])*f, y=P[1]+(Q[1]-P[1])*f;
+  return '<line x1="'+P[0].toFixed(2)+'" y1="'+P[1].toFixed(2)+'" x2="'+x.toFixed(2)+'" y2="'+y.toFixed(2)+
+         '" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round"/>';
+}
+function node(x,y,r,v,col,filled){
+  const fs=Math.max(11,r*1.3).toFixed(1);
+  return '<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="'+r.toFixed(2)+'" fill="'+(filled?col:'#fff')+'" stroke="'+col+'" stroke-width="2"/>'+
+         '<text x="'+x.toFixed(2)+'" y="'+(y+fs*0.3).toFixed(2)+'" text-anchor="middle" font-family="'+LF+'" font-size="'+fs+'" font-weight="700" fill="'+(filled?'#fff':col)+'">'+v+'</text>';
+}
+function card(x,y,ch,stroke,fg,dashed){
+  return '<rect x="'+x.toFixed(2)+'" y="'+y.toFixed(2)+'" width="'+CW+'" height="'+CH+'" rx="5" fill="#fff" stroke="'+stroke+'" stroke-width="2"'+
+         (dashed?' stroke-dasharray="4 3"':'')+'/>'+
+         '<text x="'+(x+CW/2).toFixed(2)+'" y="'+(y+CH/2+7).toFixed(2)+'" text-anchor="middle" font-family="'+LF+'" font-size="21" fill="'+fg+'">'+ch+'</text>';
+}
+// shorten a branch so it starts and ends on the edges of the circles instead of their centers
+function trim(P,Q,r0,r1){
+  const dx=Q[0]-P[0], dy=Q[1]-P[1], d=Math.hypot(dx,dy), ux=dx/d, uy=dy/d;
+  return [[P[0]+ux*r0,P[1]+uy*r0],[Q[0]-ux*r1,Q[1]-uy*r1]];
+}
+function segsOf(i,Ly){
+  const L=leaves[i], y=Ly.ys[i], ay=Ly.gy[L.seq[0]], by=Ly.gy[L.seq[0]+L.seq[1]], out=[];
+  if(L.newA) out.push({P:[X0,Ly.rootY],Q:[XA,ay],lv:0});
+  if(L.newB) out.push({P:[XA,ay],Q:[XB,by],lv:1});
+  out.push({P:[XB,by],Q:[XC,y],lv:2});
+  out.forEach(q=>{ const t=trim(q.P,q.Q,q.lv===0?5:Ly.r,Ly.r); q.P0=t[0]; q.Q0=t[1]; });
+  return out;
+}
+function ease(t){ return t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2; }
+
+function panel(idx,f){
+  let s='';
+  s+='<text x="'+(PX+CW/2)+'" y="40" text-anchor="middle" font-size="12" fill="#999">カード</text>';
+  s+='<text x="'+(SX+CW/2)+'" y="40" text-anchor="middle" font-size="12" fill="#999">'+C.panel+'</text>';
+  const L=idx>=0?leaves[idx]:null, col=L?colOf(L):'#999', used=L?pick(L.seq):[];
+  C.items.forEach((ch,i)=>{
+    const j=used.indexOf(i), y=PY0+i*PG;
+    if(j>=0&&f[j]>0){ s+=card(PX,y,ch,'#bbb','#ccc',true); LG.ghost=true; }
+    else{ s+=card(PX,y,ch,'#999','#333',false); LG.card=true; }
+  });
+  let fly='';
+  for(let j=0;j<3;j++){
+    const y=PY0+j*PG;
+    s+='<rect x="'+SX+'" y="'+y+'" width="'+CW+'" height="'+CH+'" rx="5" fill="#fafafa" stroke="#ddd" stroke-width="1.5" stroke-dasharray="3 3"/>';
+    if(!L||f[j]<=0) s+='<text x="'+(SX+CW/2)+'" y="'+(y+CH/2+5)+'" text-anchor="middle" font-size="14" fill="#ccc">'+(j+1)+'</text>';
+    if(!L||f[j]<=0) continue;
+    const e=ease(f[j]), fx=PX+(SX-PX)*e, fy=PY0+used[j]*PG+(y-PY0-used[j]*PG)*e;
+    fly+=card(fx,fy,L.seq[j],col,col,false); LG.placed=col;
+  }
+  s+=fly;
+  const m=f.filter(v=>v>=1).length;
+  if(m<3){
+    const rem=C.items.filter((ch,i)=>used.slice(0,m).indexOf(i)<0), ks=distinct(rem);
+    s+='<text x="'+PX+'" y="336" font-size="12" fill="#999">次に出せる枝</text>';
+    if(ks.length) LG.next=true;
+    ks.forEach((k,j)=>{
+      const cx=PX+15+j*42;
+      s+='<circle cx="'+cx+'" cy="362" r="14" fill="#fff" stroke="#999" stroke-width="2"/>'+
+         '<text x="'+cx+'" y="368" text-anchor="middle" font-family="'+LF+'" font-size="17" fill="#555">'+k+'</text>';
+    });
+  }else{
+    s+='<text x="'+PX+'" y="336" font-size="12" fill="'+col+'" font-weight="600">'+C.done+'</text>';
+  }
+  return s;
+}
+
+function draw(){
+  const N=leaves.length, Ly=layout(), k=Math.floor(pVal+1e-9), cur=k-1;
+  let s='', nodes='', texts='';
+  LG={kinds:{}, hl:null, card:false, ghost:false, placed:null, next:false};
+  s+='<text x="'+X0+'" y="40" text-anchor="middle" font-size="12" fill="#999">出発</text>';
+  [XA,XB,XC].forEach((x,j)=>{ s+='<text x="'+x+'" y="40" text-anchor="middle" font-size="12" fill="#999">'+C.heads[j]+'</text>'; });
+  s+='<text x="'+XT+'" y="40" font-size="12" fill="#999">'+C.seqHead+'</text>';
+  s+='<text x="'+XN+'" y="40" text-anchor="end" font-size="12" fill="#999">番号</text>';
+  s+='<line x1="'+(XN+14)+'" y1="'+(TOP-8)+'" x2="'+(XN+14)+'" y2="'+(TOP+AREA)+'" stroke="#eee"/>';
+  s+='<line x1="'+(XN+26)+'" y1="24" x2="'+(XN+26)+'" y2="'+(H-10)+'" stroke="#e3e3e3"/>';
+
+  for(let i=0;i<N;i++){
+    const g=Math.max(0,Math.min(1,pVal-i));
+    if(g<=0) break;
+    const L=leaves[i], col=colOf(L), sg=segsOf(i,Ly), n=sg.length;
+    sg.forEach((q,j)=>{
+      const f=Math.max(0,Math.min(1,g*n-j));
+      if(f<=0) return;
+      s+=line(q.P0,q.Q0,f,col,2); LG.kinds[L.seq[0]]=true;
+      if(f>=1-1e-9){
+        const onHL=cur>=0&&(q.lv===0?L.seq[0]===leaves[cur].seq[0]:q.lv===1?(L.seq[0]+L.seq[1])===(leaves[cur].seq[0]+leaves[cur].seq[1]):i===cur);
+        if(!onHL) nodes+=node(q.Q[0],q.Q[1],Ly.r,L.seq[q.lv],col,false);
+      }
+    });
+    if(g>=1-1e-9){
+      texts+='<text x="'+XT+'" y="'+(Ly.ys[i]+5).toFixed(2)+'" font-family="'+LF+'" font-size="16" fill="'+col+'">'+L.seq.join('')+'</text>';
+      texts+='<text x="'+XN+'" y="'+(Ly.ys[i]+4.5).toFixed(2)+'" text-anchor="end" font-size="12" fill="#999">'+(i+1)+'</text>';
+    }
+  }
+  let hl='';
+  if(cur>=0){
+    const L=leaves[cur], col=colOf(L), y=Ly.ys[cur], ay=Ly.gy[L.seq[0]], by=Ly.gy[L.seq[0]+L.seq[1]];
+    LG.hl=col;
+    [[[X0,Ly.rootY],[XA,ay],5],[[XA,ay],[XB,by],Ly.r],[[XB,by],[XC,y],Ly.r]].forEach(e=>{ const t=trim(e[0],e[1],e[2],Ly.r); hl+=line(t[0],t[1],1,col,4.5); });
+    hl+=node(XA,ay,Ly.r,L.seq[0],col,true)+node(XB,by,Ly.r,L.seq[1],col,true)+node(XC,y,Ly.r,L.seq[2],col,true);
+    hl+='<circle cx="'+XC+'" cy="'+y.toFixed(2)+'" r="'+Ly.r.toFixed(2)+'" fill="none" stroke="'+col+'" stroke-width="2" opacity="0.6">'+
+        '<animate attributeName="r" values="'+Ly.r.toFixed(1)+';'+(Ly.r+6).toFixed(1)+';'+Ly.r.toFixed(1)+'" dur="1.6s" repeatCount="indefinite"/>'+
+        '<animate attributeName="opacity" values="0.6;0;0.6" dur="1.6s" repeatCount="indefinite"/></circle>';
+  }
+  s+=nodes+hl+texts;
+  s+='<circle cx="'+X0+'" cy="'+Ly.rootY+'" r="5" fill="#999"/>';
+
+  const frac=pVal-k, pi=(frac>1e-9&&k<N)?k:cur, pg=pi===k?frac:1, pf=[1,1,1];
+  if(pi<0) pf.fill(0);
+  else{ const sg=segsOf(pi,Ly); sg.forEach((q,j)=>{ pf[q.lv]=Math.max(0,Math.min(1,pg*sg.length-j)); }); }
+  s+=panel(pi,pf);
+  document.getElementById('graph').innerHTML=s;
+  buildLegend();
+
+  const key=C.noun+'_'+k;
+  if(key!==lastKey){ lastKey=key; updateText(k); }
+  document.getElementById('anim-one').disabled=(k>=N);
+}
+
+function updateText(k){
+  const N=leaves.length, gs=groupsOf();
+  let h='';
+  if(k===0){
+    h+='<div>まだ 1 つも数えていません。</div>';
+  }else{
+    const L=leaves[k-1], col=colOf(L), used=pick(L.seq);
+    const rem=C.items.filter((ch,i)=>used.indexOf(i)<0);
+    h+='<div style="color:'+col+'">いま数えた'+C.noun+'　'+T(seqT(L.seq))+'</div>';
+    h+='<div>使ったカード '+T(listT(L.seq))+'　残りのカード '+T(listT(rem))+'</div>';
+    const parts=[];
+    gs.forEach(g=>{
+      const done=Math.max(0,Math.min(g.last,k-1)-g.first+1);
+      if(done>0) parts.push('\\textcolor{'+GC[kinds.indexOf(g.a)]+'}{'+done+'}');
+    });
+    const expr=parts.length>1?parts.join('+')+'='+k:String(k);
+    h+='<div>'+(k<N?'ここまでに数えた'+C.noun:'数え終わり。全部で')+'　'+T(expr)+' '+C.unit+'</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+
+  const curA=k>0?leaves[k-1].seq[0]:null;
+  let r1='<tr><th class="rowhead">'+C.first+'</th>', r2='<tr><th class="rowhead">残りのカード</th>',
+      r3='<tr><th class="rowhead">'+C.countHead+'</th>', r4='<tr><th class="rowhead">数えた数</th>';
+  gs.forEach(g=>{
+    const gi=kinds.indexOf(g.a), m=g.a===curA?' class="mark" style="color:'+GC[gi]+';background:'+GCL[gi]+'"':'';
+    const nb=g.last-g.first+1, done=Math.max(0,Math.min(g.last,k-1)-g.first+1);
+    r1+='<td'+m+'>'+T(lt(g.a))+'</td>';
+    r2+='<td'+m+'>'+T(listT(removeOne(C.items,g.a)))+'</td>';
+    r3+='<td'+m+'>'+T(String(nb))+'</td>';
+    r4+='<td'+m+'>'+(done>0?T(String(done)):'')+'</td>';
+  });
+  r1+='<td class="rowhead">合計</td>'; r2+='<td class="rowhead"></td>';
+  r3+='<td class="rowhead">'+T(String(N))+'</td>'; r4+='<td class="rowhead">'+T(String(k))+'</td>';
+  document.getElementById('count-table').innerHTML=r1+'</tr>'+r2+'</tr>'+r3+'</tr>'+r4+'</tr>';
+}
+
+function buildLegend(){
+  const ks=kinds.filter(a=>LG.kinds[a]);
+  const key=C.noun+'|'+ks.join(',')+'|'+LG.hl+'|'+LG.card+'|'+LG.ghost+'|'+LG.placed+'|'+LG.next;
+  if(key===legendKey) return;
+  legendKey=key;
+  const row=(sw,body)=>'<span>'+sw+'<span>'+body+'</span></span>';
+  let h=row('<b style="background:#999;border-radius:50%"></b>','出発点');
+  ks.forEach(a=>{
+    h+=row('<b class="ring" style="border-color:'+GC[kinds.indexOf(a)]+'"></b>',C.first+'が '+T(lt(a))+' の枝');
+  });
+  if(LG.hl) h+=row('<i style="background:'+LG.hl+';height:5px"></i><b style="background:'+LG.hl+';border-radius:50%"></b>','いま数えた'+C.noun+'（太い線・塗った丸・広がる輪）');
+  if(LG.next) h+=row('<b class="ring" style="border-color:#999"></b>','次に出せる枝');
+  if(LG.card) h+=row('<b class="card"></b>','残っているカード');
+  if(LG.ghost) h+=row('<b class="ghost"></b>','取り出したカードの跡');
+  if(LG.placed) h+=row('<b class="card" style="border-color:'+LG.placed+'"></b>','並べたカード');
+  document.getElementById('legend').innerHTML=h;
+}
+
+function applyMode(key){
+  stopAnim();
+  C=CASES[key];
+  document.getElementById('tab1').classList.toggle('active',key==='q');
+  document.getElementById('tab2').classList.toggle('active',key==='ex');
+  kinds=distinct(C.items);
+  leaves=buildLeaves(C.items);
+  document.getElementById('k-label').textContent=C.sliderLbl;
+  document.getElementById('k-slider').max=String(leaves.length);
+  const what=key==='q'?'文字':'数字';
+  document.getElementById('mode-desc').innerHTML=
+    '「はじめからかく」をタップすると、'+C.heads.join('、')+'の順に枝が 1 本ずつ伸び、右側ではカード '+T(listT(C.items))+' から選んだ'+what+'が「'+C.panel+'」へ移ります。'+
+    '枝は、その時点で残っている'+what+'の種類ごとに 1 本ずつ出ます（「次に出せる枝」の丸）。前に数えたものと途中まで同じ枝をたどるときは、その部分のカードは置いたままです。太い線と塗った丸が、いま数えた'+C.noun+'です。並べたカードは枝と同じ色になります。'+
+    '「'+C.sliderLbl+'」のスライダーで前後に行き来できます。';
+  lastKey=''; legendKey=null;
+  setP(leaves.length,false);
+  draw();
+}
+function setP(v,cont){
+  const N=leaves.length;
+  v=Math.max(0,Math.min(N,v));
+  pVal=cont?v:Math.round(v);
+  const k=Math.floor(pVal+1e-9);
+  document.getElementById('k-slider').value=k;
+  document.getElementById('k-value').textContent=String(k);
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function sweep(from,to,duration,eased){
+  stopAnim();
+  let t0=null;
+  setP(from,true); draw();
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    const e=eased?ease(pr):pr;
+    setP(from+(to-from)*e,pr<1);
+    draw();
+    animId=pr<1?requestAnimationFrame(frame):null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ks=document.getElementById('k-slider');
+  ks.addEventListener('input',()=>{ stopAnim(); setP(parseFloat(ks.value),false); draw(); });
+  document.getElementById('anim-all').addEventListener('click',()=>{
+    const N=leaves.length;
+    sweep(0,N,Math.max(1500,Math.min(9000,N*480)),false);
+  });
+  document.getElementById('anim-one').addEventListener('click',()=>{
+    const N=leaves.length, k=Math.floor(pVal+1e-9);
+    if(k<N) sweep(pVal,k+1,900,true);
+  });
+  document.getElementById('tab1').addEventListener('click',()=>applyMode('q'));
+  document.getElementById('tab2').addEventListener('click',()=>applyMode('ex'));
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

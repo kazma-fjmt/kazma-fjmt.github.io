@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>数取りゲームで先手が勝つ消し方</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+    --t-red: #c0392b; --t-green: #1e7e34; --t-orange: #a04e00;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .problem-text, .result-text { text-align: left; }
+  .problem-text > p, .result-text > p { margin: .4rem 0; }
+  .result-text .katex, .problem-text .katex { font-size: 1.05rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; overflow-y: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  .rules { margin: .2rem 0; padding-left: 1.4rem; }
+  .rules > li { margin: .2rem 0; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>数取りゲームで先手が勝つ消し方</h1>
+  <p class="subtitle">1 から 30 までの数を大きいほうから消していくゲームで、先手が必ず勝つための消し方を、勝てる状態を遡って確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <div class="formula-box problem-text">
+    <p><b>数取りゲームのルール</b></p>
+    <ol class="rules">
+      <li>1 から <span id="f-n"></span> までの自然数を順番に一列に並べる。</li>
+      <li>2 人は先手・後手を決め、交互に、何個かの数を大きいほうから順に消していく。</li>
+      <li>1 回の手番で、必ず 1 個以上 3 個以下の数を消す。</li>
+      <li>最後の数、すなわち「1」を消したほうが負け。</li>
+    </ol>
+  </div>
+  <p>残っている数のうち最も大きい数が <span id="f-k"></span> の状態で相手に手番を渡すことを<span id="f-k2"></span>とよびます。状態 1 を渡された相手は 1 を消すしかないので、状態 1 は必ず勝てる状態です。ここから遡って、どの状態を渡せば必ず勝てるかを調べます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box problem-text" id="f-problem">
+    <p><span id="f-n30"></span> で、あなたが先手とする。あなたが勝つためには、どのように数を消していくとよいか説明せよ。</p>
+  </div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">勝てる状態を遡る</button>
+    <button class="tab" id="tab2">必勝法で対戦</button>
+    <button class="tab" id="tab3">自分で消してみる</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div id="ctl1">
+    <div class="slider-row">
+      <label>調べる状態</label>
+      <input type="range" id="k-slider" min="1" max="30" step="1" value="8">
+      <span class="slider-val" id="k-value">8</span>
+    </div>
+    <div class="anim-btn-row">
+      <button class="btn primary" id="anim-sweep">状態 1 から順に調べる</button>
+    </div>
+  </div>
+  <div id="ctl2">
+    <div class="anim-btn-row">
+      <button class="btn" id="mv1"></button>
+      <button class="btn" id="mv2"></button>
+      <button class="btn" id="mv3"></button>
+    </div>
+    <div class="anim-btn-row">
+      <button class="btn primary" id="auto">おまかせで最後まで対戦</button>
+      <button class="btn" id="reset">最初から</button>
+    </div>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 160" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box result-text" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// keep an inline formula together with the brackets / punctuation next to it
+function NW(l,pre,post){return '<span style="white-space:nowrap">'+(pre||'')+T(l)+(post||'')+'</span>';}
+
+const N=30, W=600, H=160, X0=21, DX=19.2, CW=17, CY=78, CH=34;
+const STEP=200, PAUSE=380, SWEEP_STEP=380;
+const OPP_SEQ=[2,3,1,3,2,1,2];
+const COL={1:'var(--c-blue)',2:'var(--c-orange)'};
+function cx(k){ return X0+(k-1)*DX; }
+
+// 状態 1 から遡って、各状態が「渡した側の勝ち」かを本文の考え方どおりに決める
+const V=[false,true];
+for(let k=2;k<=N;k++){ let bad=false; for(let m=1;m<=3;m++) if(k-m>=1 && V[k-m]) bad=true; V[k]=!bad; }
+
+let mode=1, kDone=8, animId=null;
+let G=null, queue=[], cur=null, autoIdx=-1, tLast=0, pauseUntil=0, lastLive='', lastLegend='';
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function newGame(){ G={rm:new Array(N+1).fill(0),hist:[],turn:1,over:0}; queue=[]; cur=null; autoIdx=-1; pauseUntil=0; }
+function topK(){ let k=N; while(k>=1 && G.rm[k]) k--; return k; }
+function busy(){ return !!(cur || queue.length); }
+function run(){ if(!animId){ tLast=performance.now()-STEP; animId=requestAnimationFrame(tick); } }
+
+function tick(){
+  const now=performance.now();
+  if(!cur){
+    if(now<pauseUntil){ animId=requestAnimationFrame(tick); return; }
+    if(!queue.length){ animId=null; draw(); return; }
+    const mv=queue.shift();
+    cur={who:mv.who,m:mv.m,from:topK(),done:0}; tLast=now-STEP;
+  }
+  if(now-tLast>=STEP){
+    tLast=now;
+    G.rm[cur.from-cur.done]=cur.who; cur.done++;
+    if(cur.done===cur.m || G.rm[1]){ finishMove(); pauseUntil=now+PAUSE; }
+    draw();
+  }
+  animId=requestAnimationFrame(tick);
+}
+function finishMove(){
+  G.hist.push({who:cur.who,m:cur.done,from:cur.from});
+  if(G.rm[1]) G.over=cur.who;
+  G.turn=cur.who===1?2:1; cur=null;
+  if(G.over){ queue=[]; return; }
+  const k=topK();
+  if(mode===2){
+    if(G.turn===1){ const last=G.hist[G.hist.length-1]; queue.push({who:1,m:Math.min(4-last.m,k)}); }
+    else if(autoIdx>=0){ queue.push({who:2,m:Math.min(OPP_SEQ[autoIdx%OPP_SEQ.length],k)}); autoIdx++; }
+  }else if(mode===3 && G.turn===2){
+    const r=(k-1)%4; queue.push({who:2,m:k===1?1:(r>0?r:1)});
+  }
+}
+function startGame(auto){
+  stopAnim(); newGame();
+  if(mode===2){ if(auto) autoIdx=0; queue.push({who:1,m:1}); run(); }
+  draw();
+}
+
+function setK(v){
+  kDone=Math.max(1,Math.min(N,Math.round(v)));
+  document.getElementById('k-slider').value=kDone;
+  document.getElementById('k-value').textContent=kDone;
+}
+function sweep(){
+  stopAnim(); setK(1); draw(); tLast=performance.now();
+  function f(){
+    const now=performance.now();
+    if(now-tLast>=SWEEP_STEP){ tLast=now; setK(kDone+1); draw(); }
+    animId=kDone<N?requestAnimationFrame(f):null;
+  }
+  animId=requestAnimationFrame(f);
+}
+
+function txt(x,y,s,o){ o=o||{}; return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+(o.a||'middle')+'" font-size="'+(o.fs||11)+'" font-weight="'+(o.fw||400)+'" fill="'+(o.c||'#333')+'" stroke="#fff" stroke-width="3" paint-order="stroke">'+s+'</text>'; }
+function ring(k){
+  const x=cx(k)-CW/2-3.5, y=CY-3.5;
+  return '<rect x="'+x.toFixed(1)+'" y="'+y+'" width="'+(CW+7)+'" height="'+(CH+7)+'" rx="6" fill="none" stroke="var(--c-purple)" stroke-width="3">'+
+    '<animate attributeName="stroke-opacity" values="1;0.35;1" dur="1.2s" repeatCount="indefinite"/></rect>';
+}
+
+function draw(){
+  let s='', items=[];
+  const k1=kDone, hint=showHint();
+  // tab1: arrows from the examined state to the states the opponent can make
+  if(mode===1 && k1>=2){
+    for(let m=Math.min(3,k1-1);m>=1;m--){
+      const j=k1-m, xa=cx(k1), xb=cx(j), h=10+9*m, yy=CY-4;
+      s+='<path d="M '+xa.toFixed(1)+' '+yy+' Q '+((xa+xb)/2).toFixed(1)+' '+(yy-2*h)+' '+(xb+1.5).toFixed(1)+' '+(yy-1)+'" fill="none" stroke="#999" stroke-width="1.6"/>';
+      s+='<polygon points="'+(xb-4).toFixed(1)+','+(yy-7)+' '+(xb+5).toFixed(1)+','+(yy-6)+' '+(xb+1).toFixed(1)+','+(yy+1)+'" fill="#999"/>';
+    }
+    items.push('arc');
+  }
+  for(let k=1;k<=N;k++){
+    let fill='#fff', st='#cfd6e4', tc='#333';
+    if(mode===1 && k<=k1){ fill=V[k]?'#e3f5e8':'#fde8e7'; st=V[k]?'var(--c-green)':'var(--c-red)'; }
+    if(mode!==1 && G.rm[k]){ fill='#f2f2f2'; tc='#777'; }
+    const x=cx(k);
+    s+='<rect x="'+(x-CW/2).toFixed(1)+'" y="'+CY+'" width="'+CW+'" height="'+CH+'" rx="4" fill="'+fill+'" stroke="'+st+'" stroke-width="1.3"/>';
+    // a removed number keeps its digits readable: the mark sits on the tile's lower edge, below the digits
+    if(mode!==1 && G.rm[k]) s+='<line x1="'+(x-5.5).toFixed(1)+'" y1="'+(CY+CH-5)+'" x2="'+(x+5.5).toFixed(1)+'" y2="'+(CY+CH-5)+'" stroke="'+COL[G.rm[k]]+'" stroke-width="2.6" stroke-linecap="round"/>';
+    s+='<text x="'+x.toFixed(1)+'" y="'+(CY+21)+'" text-anchor="middle" font-size="11" font-weight="600" fill="'+tc+'" stroke="#fff" stroke-width="3" paint-order="stroke">'+k+'</text>';
+    if(mode===1 && k<=k1) s+=txt(x,CY+CH+17,V[k]?'勝':'負',{c:V[k]?'var(--t-green)':'var(--t-red)',fw:700});
+    if(mode!==1 && hint && V[k]) s+='<circle cx="'+x.toFixed(1)+'" cy="'+(CY+CH+11)+'" r="3.5" fill="var(--c-green)"/>';
+  }
+  if(mode===1){
+    if(k1>=1){ items.push('win'); }
+    if(k1>=2){ items.push('lose'); }
+    s+=ring(k1); items.push('ring1');
+    s+=txt(14,22,'状態 '+k1+' を調べています',{a:'start',fs:14,fw:700,c:'var(--c-purple)'});
+  }else{
+    const moves=G.hist.slice(); if(cur && cur.done>0) moves.push({who:cur.who,m:cur.done,from:cur.from});
+    moves.forEach(mv=>{
+      const x1=cx(mv.from-mv.m+1)-CW/2+1, x2=cx(mv.from)+CW/2-1, y=CY-8;
+      s+='<path d="M '+x1.toFixed(1)+' '+(y+5)+' V '+y+' H '+x2.toFixed(1)+' V '+(y+5)+'" fill="none" stroke="'+COL[mv.who]+'" stroke-width="2.5"/>';
+    });
+    if(moves.some(mv=>mv.who===1)) items.push('you');
+    if(moves.some(mv=>mv.who===2)) items.push('opp');
+    if(hint) items.push('dot');
+    const k=topK();
+    if(!G.over && k>=1){ s+=ring(k); items.push('ring2'); }
+    const b=banner();
+    s+=txt(14,22,b.t,{a:'start',fs:14,fw:700,c:b.c});
+  }
+  document.getElementById('graph').innerHTML=s;
+  updateLegend(items);
+  updateLive();
+  updateButtons();
+}
+// tab 3 keeps the winning numbers hidden until the first move has been made
+function showHint(){ return mode===2 || (G && G.hist.length>0); }
+function banner(){
+  if(G.over) return G.over===2?{t:'あなた（先手）の勝ち',c:'var(--c-blue)'}:{t:'相手の勝ち',c:'var(--t-orange)'};
+  const who=cur?cur.who:(queue.length?queue[0].who:G.turn);
+  return who===1?{t:'あなたの番',c:'var(--c-blue)'}:{t:'相手の番',c:'var(--t-orange)'};
+}
+
+function updateLegend(items){
+  const key=items.join(',');
+  if(key===lastLegend) return; lastLegend=key;
+  const L={
+    win:'<span><b style="background:#e3f5e8;border:1.5px solid var(--c-green)"></b>勝てる状態（勝）</span>',
+    lose:'<span><b style="background:#fde8e7;border:1.5px solid var(--c-red)"></b>負ける状態（負）</span>',
+    arc:'<span><i style="background:#999"></i>相手が消したあとの状態</span>',
+    ring1:'<span><b style="border:2.5px solid var(--c-purple)"></b>いま調べている状態</span>',
+    you:'<span><i style="background:var(--c-blue)"></i>あなたが消した数</span>',
+    opp:'<span><i style="background:var(--c-orange)"></i>相手が消した数</span>',
+    dot:'<span><b style="background:var(--c-green);border-radius:50%;width:8px;height:8px"></b>勝てる状態になる数</span>',
+    ring2:'<span><b style="border:2.5px solid var(--c-purple)"></b>残っている最大の数</span>'
+  };
+  document.getElementById('legend').innerHTML=items.map(t=>L[t]).join('');
+}
+
+function stateList(arr){ return arr.length? T(arr.join('\\;\\to\\;')):''; }
+function updateLive(){
+  let h='';
+  if(mode===1){
+    const k=kDone;
+    h+='<div><b>状態 '+k+'</b></div>';
+    if(k===1){
+      h+='<div>相手は 1 を消すしかないので、相手の負けです。</div>';
+    }else{
+      const js=[]; for(let m=1;m<=3;m++) if(k-m>=1) js.push(k-m);
+      const tail=k<=3?'（'+k+' 個すべて消すと 1 も消えて相手の負け）':'';
+      h+='<div>'+(js.length===1?'相手は 1 個消して、状態 '+js[0]+' をあなたに渡せます'+tail:'相手は 1〜'+js.length+' 個消して、'+js.map(j=>'状態 '+j).join('・')+' のどれかをあなたに渡せます'+tail)+'。</div>';
+      const bad=js.filter(j=>V[j]);
+      if(bad.length) h+='<div style="color:var(--t-red);font-weight:600">状態 '+bad[0]+' は勝てる状態なので、相手がそれをつくると相手の勝ち。よって状態 '+k+' は負ける状態です。</div>';
+      else h+='<div style="color:var(--t-green);font-weight:600">どれも負ける状態です。相手がどれを渡してきても、あなたは次の番で状態 '+(k-4)+' をつくれるので、状態 '+k+' は勝てる状態です。</div>';
+    }
+    const ws=[]; for(let j=1;j<=k;j++) if(V[j]) ws.push(j);
+    h+='<div>ここまでに見つかった勝てる状態：'+T(ws.join(',\\;'))+(ws.length>=2?NW('4','（')+' ずつ大きくなっています）':'')+'</div>';
+  }else{
+    const b=banner();
+    let msg;
+    if(G.over) msg=G.over===2?'相手が 1 を消したので、先手のあなたの勝ちです。':'あなたが 1 を消したので、相手の勝ちです。';
+    else if(busy()) msg=b.t==='あなたの番'?'あなたが消しています。':'相手が消しています。';
+    else if(mode===2) msg='相手の番です。相手が消す個数を上のボタンで選んでください。';
+    else msg='あなたの番です。消す個数を上のボタンで選んでください。';
+    h+='<div style="font-weight:700;color:'+b.c+'">'+msg+'</div>';
+    const handed=G.hist.filter(mv=>mv.who===1 && mv.from-mv.m>=1).map(mv=>{ const j=mv.from-mv.m; return mode===3?'\\textcolor{'+(V[j]?'#1e7e34':'#c0392b')+'}{'+j+'\\text{（'+(V[j]?'勝':'負')+'）}}':String(j); });
+    if(handed.length) h+='<div>あなたが相手に渡した状態：'+stateList(handed)+'</div>';
+    if(mode===2){
+      const hs=G.hist, n=hs.length;
+      if(n>=3 && hs[n-1].who===1 && hs[n-2].who===2){
+        const m=hs[n-2].m;
+        h+='<div>'+T('\\text{相手 }'+m+'\\text{ 個}+\\text{あなた }'+(4-m)+'\\text{ 個}=4\\text{ 個}')+'</div>';
+      }
+    }else if(!G.over && !busy()){
+      const k=topK(), r=(k-1)%4;
+      if(!showHint()) h+='<div>まず 1〜3 個のどれかを選んで消してみましょう。</div>';
+      else if(k===1) h+='<div>残りは 1 だけなので、1 を消すしかありません。</div>';
+      else if(r>0) h+='<div>いまの最大の数は '+k+'。'+r+' 個消すと勝てる状態 '+(k-r)+' を相手に渡せます。</div>';
+      else h+='<div>状態 '+k+' は、相手があなたに渡した勝てる状態です（渡した相手の側が勝てます）。あなたが何個消しても、勝てる状態を相手に渡すことはできません。</div>';
+    }
+    if(mode===3 && handed.length) h+='<div style="font-size:.9rem;color:var(--muted)">緑の（勝）は勝てる状態、赤の（負）は負ける状態を渡したことを表します。</div>';
+  }
+  if(h!==lastLive){ lastLive=h; document.getElementById('live-calc').innerHTML=h; }
+}
+
+function updateButtons(){
+  if(mode===1) return;
+  const side=mode===2?2:1, k=topK();
+  for(let m=1;m<=3;m++){
+    document.getElementById('mv'+m).disabled=busy() || !!G.over || G.turn!==side || m>k;
+  }
+  // 初期状態（mode 2 は最初の 30 を消し終えただけ、mode 3 は何も消していない）では「最初から」を押しても何も変わらない
+  document.getElementById('reset').disabled=!busy() && G.hist.length<=(mode===2?1:0);
+}
+
+function applyMode(){
+  stopAnim();
+  ['tab1','tab2','tab3'].forEach((id,i)=>document.getElementById(id).classList.toggle('active',mode===i+1));
+  document.getElementById('ctl1').style.display=mode===1?'':'none';
+  document.getElementById('ctl2').style.display=mode===1?'none':'';
+  document.getElementById('auto').style.display=mode===2?'':'none';
+  for(let m=1;m<=3;m++) document.getElementById('mv'+m).textContent=(mode===2?'相手が ':'')+m+' 個消す';
+  const d={
+    1:'状態 1 から順に、状態 '+T('k')+' が勝てる状態か負ける状態かを決めていきます。灰色の矢印は、状態 '+T('k')+' を渡された相手が 1〜3 個消したあとの状態です。その中に勝てる状態が 1 つでもあれば、相手がそれをつくって勝ちます。',
+    2:'あなたは先手で、最初に 30 を 1 個だけ消します。そのあとは、相手が消した個数と合わせて 4 個になるように自動で消します。相手が消す個数をボタンで選んでも、「おまかせ」で再生しても、相手の番のたびに最大の数が 29, 25, 21 のように 4 ずつ小さくなることを確かめましょう。',
+    3:'先手のあなたが消す個数を選びます。相手は、勝てる状態をつくれるときは必ずつくってきます。最初に何個消すとよいか、いろいろ試してみましょう。1 回消すと、勝てる状態になる数に緑の点がつき、次の手の手がかりも出ます。'
+  };
+  document.getElementById('mode-desc').innerHTML=d[mode];
+  lastLegend=''; lastLive='';
+  if(mode===1){ G=null; draw(); } else startGame(false);
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 勝つために最後につくる状態',
+      formula:'\\text{状態 }1\\text{ を相手に渡せば、相手は }1\\text{ を消すしかない}' },
+    { label:'Step 2: 状態 2, 3, 4 は負ける状態',
+      formula:'\\text{状態 }2,\\,3,\\,4\\text{ を渡すと、相手がそれぞれ }1,\\,2,\\,3\\text{ 個消して状態 }1\\text{ をつくれる}' },
+    { label:'Step 3: 状態 5 は勝てる状態',
+      formula:'\\text{相手が }m\\text{ 個}\\;(m=1,\\,2,\\,3)\\text{ 消したら、自分は }4-m\\text{ 個消して状態 }1\\text{ をつくる}' },
+    { label:'Step 4: 同じ考えで、さらに遡る',
+      formula:'\\text{状態 }6,\\,7,\\,8\\text{ は負ける状態},\\quad\\text{状態 }9\\text{ は勝てる状態（次に状態 }5\\text{ をつくれる）}' },
+    { label:'Step 5: 勝てる状態は 4 ずつ大きくなる',
+      formula:'1,\\;5,\\;9,\\;13,\\;17,\\;21,\\;25,\\;29\\quad(4\\text{ で割ると }1\\text{ 余る数})' },
+    { label:'Step 6: '+T('n=30')+' の先手の最初の手',
+      formula:'30\\text{ だけを }1\\text{ 個消して、状態 }29\\text{ を相手に渡す}' },
+    { label:'Step 7: そのあとの消し方',
+      formula:'\\text{相手が }m\\text{ 個消したら }4-m\\text{ 個消す}:\\quad 29\\to 25\\to 21\\to 17\\to 13\\to 9\\to 5\\to 1' },
+    { label:'Step 8: 結論',
+      formula:'\\text{状態 }1\\text{ を渡された相手が }1\\text{ を消すので、先手のあなたが勝つ}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+    box.scrollTop=box.scrollHeight;
+  }
+  // fix the box height (all steps stacked, capped) so the buttons below stay under the finger; past the cap it scrolls to the current step
+  function refit(){
+    const keep=c; box.style.height='';
+    let mx=0;
+    for(c=0;c<steps.length;c++){ render(); mx=Math.max(mx,box.offsetHeight); }
+    c=keep; box.style.height=Math.min(mx,400)+'px'; render();
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  refit();
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
+  let rw=window.innerWidth;
+  window.addEventListener('resize',()=>{ if(window.innerWidth!==rw){ rw=window.innerWidth; refit(); } });
+}
+
+function setupControls(){
+  const ks=document.getElementById('k-slider');
+  ks.addEventListener('input',()=>{ const v=parseFloat(ks.value); stopAnim(); setK(v); draw(); });
+  document.getElementById('anim-sweep').addEventListener('click',sweep);
+  [1,2,3].forEach(i=>document.getElementById('tab'+i).addEventListener('click',()=>{ mode=i; applyMode(); }));
+  [1,2,3].forEach(m=>document.getElementById('mv'+m).addEventListener('click',()=>{
+    if(mode===1 || busy() || G.over) return;
+    queue.push({who:mode===2?2:1,m:m}); run(); draw();
+  }));
+  document.getElementById('auto').addEventListener('click',()=>startGame(true));
+  document.getElementById('reset').addEventListener('click',()=>startGame(false));
+}
+
+function init(){
+  document.getElementById('f-n').innerHTML=T('n');
+  document.getElementById('f-k').innerHTML=T('k');
+  document.getElementById('f-k2').innerHTML=NW('k','「状態 ','」');
+  document.getElementById('f-n30').innerHTML=T('n=30');
+  document.getElementById('note-box').innerHTML='相手が何個消しても、2 人で消した個数の合計が '+T('4')+' 個になるように消せば、相手の番が来るたびに残っている最大の数がちょうど '+T('4')+' ずつ小さくなります。勝てる状態が '+T('4')+' ずつ並んでいるのはこのためです。';
+  document.getElementById('result-box').innerHTML=
+    '<p>勝てる状態は、状態 1 から 4 ずつ遡った '+T('1,\\;5,\\;9,\\;13,\\;17,\\;21,\\;25,\\;29')+'（4 で割ると 1 余る数）である。</p>'+
+    '<p><b>最初の手番で 30 だけを 1 個消して、状態 29 を相手に渡す。</b></p>'+
+    '<p>そのあとは、相手が '+T('m')+' '+NW('m=1,\\,2,\\,3','個（','）')+'消したら、自分は '+T('4-m')+' 個消す。すると相手に渡す状態は '+T('29\\to 25\\to 21\\to 17\\to 13\\to 9\\to 5\\to 1')+' となり、最後に相手が 1 を消すしかなくなるので、先手のあなたが必ず勝つ。</p>';
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

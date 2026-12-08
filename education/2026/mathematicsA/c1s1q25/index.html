@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>組合せの記号の値を求める</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 5.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > b { display: inline-block; width: 24px; height: 15px; border-radius: 4px; }
+  .legend > span > b.lg-chip { background: #eef4ff; border: 1.5px solid var(--c-blue); }
+  .legend > span > b.lg-hl { background: #fff4e6; border: 1.5px solid var(--c-orange); }
+  .legend > span > b.lg-ghost { background: #f5f5f5; border: 1.5px dashed #c4c4c4; }
+  .legend > span > b.lg-box { background: #fff; border: 1.5px dashed #9fb0d0; }
+  .legend > span > b.lg-card { background: #f1edff; border: 2px solid var(--c-purple); }
+  .legend > span > b.dot { width: 9px; height: 9px; border-radius: 50%; } .legend > span > b.sq { width: 9px; height: 9px; border-radius: 0; }
+  .legend > span > b.dot.big { width: 12px; height: 12px; }
+
+  .nw { white-space: nowrap; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>組合せの記号の値を求める</h1>
+  <p class="subtitle">順序を考えた並びを「同じ組」ごとに箱へ集めて、組合せの総数が順列の総数を 1 組の並べ方の数で割れば求まることを確かめ、値を計算しましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>4 枚のカード <span id="f-c4"></span> から 3 枚取り出す取り出し方は、次の 4 通りです。</p>
+  <div class="formula-box" id="f-ex4"></div>
+  <p>取り出した <span id="f-s123"></span> を 1 列に並べると <span id="f-l123"></span> の <span id="f-3f"></span>（通り）の並びができます。ほかの取り出し方でも同じなので、4 枚から 3 枚とる並びの総数は、ちょうど取り出し方の総数に <span id="f-tot"></span> を掛けた数になります。</p>
+  <div class="formula-box" id="f-rel4"></div>
+  <p>このように、並べる順序を考えに入れないで取り出して 1 組にしたものを <b>組合せ</b> といいます。異なる <span id="f-n1"></span> 個のものから <span id="f-r1"></span> 個とる組合せの総数を <span id="f-C1"></span> で表します。どの組合せからも <span id="f-rf"></span> 通りずつ並びができるので、<span id="f-rel"></span> が成り立ち、次の公式が得られます。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>分子も分母も <span id="f-r2"></span> 個の数の積です。上の式が <span id="f-r0"></span> でも成り立つように、<span id="f-C0"></span> と定めます。たとえば、次のようになります。</p>
+  <div class="formula-box" id="f-ex"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs" id="tabs"></div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>まとめる段階</label>
+    <input type="range" id="p-slider" min="0" max="2" step="0.02" value="0">
+    <span class="slider-val" id="p-value">並び</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-go">まとめる</button>
+    <button class="btn" id="anim-back" disabled>はじめにもどす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 300" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="case-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600, X0=15, AW=570;
+const CASES=[
+  {tag:'例',  n:4, r:3, fs:14, gap:5, fc:12, gIn:3,  gPer:4},
+  {tag:'(1)', n:5, r:2, fs:16, gap:5, fc:10, gIn:2,  gPer:5},
+  {tag:'(2)', n:6, r:3, fs:12, gap:3, fc:16, gIn:3,  gPer:5},
+  {tag:'(3)', n:10,r:4, dots:true,   fc:126, gIn:6, gPer:21},
+  {tag:'(4)', n:5, r:5, fs:11, gap:3, fc:12, gIn:12, gPer:1}
+];
+const STAGE_WORDS=['並び','移動中','箱の中','まとめ中','組合せ'];
+let ci=1, L=null, pVal=0, hg=0, animId=null, lastKey='', curHits=[];
+
+function fact(k){ let v=1; for(let i=2;i<=k;i++) v*=i; return v; }
+function perm(n,r){ let v=1; for(let k=0;k<r;k++) v*=n-k; return v; }
+function Ctex(n,r){ return '{}_{'+n+'}\\mathrm{C}_{'+r+'}'; }
+function Ptex(n,r){ return '{}_{'+n+'}\\mathrm{P}_{'+r+'}'; }
+function setTex(a){ return '\\{'+a.join(',')+'\\}'; }
+function down(n,r){ const a=[]; for(let k=0;k<r;k++) a.push(n-k); return a.join('\\times '); }
+function clamp01(v){ return v<0?0:(v>1?1:v); }
+function ease(t){ t=clamp01(t); return t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2; }
+function f2(v){ return v.toFixed(2); }
+
+function permList(n,r){
+  const out=[], cur=[], used=[];
+  (function rec(){
+    if(cur.length===r){ out.push(cur.slice()); return; }
+    for(let v=1;v<=n;v++){ if(used[v]) continue; used[v]=true; cur.push(v); rec(); cur.pop(); used[v]=false; }
+  })();
+  return out;
+}
+function comboList(n,r){
+  const out=[], cur=[];
+  (function rec(st){
+    if(cur.length===r){ out.push(cur.slice()); return; }
+    for(let v=st;v<=n;v++){ cur.push(v); rec(v+1); cur.pop(); }
+  })(1);
+  return out;
+}
+
+// two panels: every arrangement at the top, one box per combination below
+function buildLayout(C){
+  const P=permList(C.n,C.r), G=comboList(C.n,C.r), f=fact(C.r), N=P.length;
+  const key=new Map(G.map((c,i)=>[c.join(','),i]));
+  const cnt=G.map(()=>0);
+  const items=P.map(p=>{ const g=key.get(p.slice().sort((a,b)=>a-b).join(',')); return {d:p.join(''), a:p, g, k:cnt[g]++}; });
+  let cw,ch,fg,ig,pad,hb,gbx,gby;
+  if(C.dots){ cw=ch=2.6; fg=1.8; ig=1; pad=2; hb=0; gbx=2; gby=3; }
+  else{ cw=Math.round(C.r*0.62*C.fs+0.8*C.fs); ch=Math.round(C.fs*1.45); fg=ig=C.gap; pad=Math.max(3,Math.round(C.fs*0.35)); hb=Math.round(C.fs*1.45); gbx=gby=C.dots?2:(C.fs>=14?8:6); }
+  const topRows=Math.ceil(N/C.fc), topW=C.fc*(cw+fg)-fg, topH=topRows*(ch+fg)-fg;
+  const gr=Math.ceil(f/C.gIn), inW=Math.min(f,C.gIn)*(cw+ig)-ig, inH=gr*(ch+ig)-ig;
+  const inset=hb>0?hb:pad, bw=inW+2*pad, bh=inset+inH+pad;
+  const per=Math.min(C.gPer,G.length), boxRows=Math.ceil(G.length/per);
+  const botW=per*bw+(per-1)*gbx, botH=boxRows*bh+(boxRows-1)*gby;
+  const s=Math.min(1,AW/Math.max(topW,botW));
+  const topY0=26, topX0=X0+(AW-topW*s)/2, labY=topY0+topH*s+20, boxY0=topY0+topH*s+28, botX0=X0+(AW-botW*s)/2;
+  const boxes=G.map((c,g)=>{
+    const x=botX0+(g%per)*(bw+gbx)*s, y=boxY0+Math.floor(g/per)*(bh+gby)*s;
+    return {set:c, x, y, w:bw*s, h:bh*s, cx:x+bw*s/2, cy:y+(inset+inH/2)*s, hy:y+hb*s/2+2,
+            lab:C.dots?'':T(setTex(c))};
+  });
+  items.forEach((it,i)=>{
+    it.tx=topX0+(i%C.fc)*(cw+fg)*s; it.ty=topY0+Math.floor(i/C.fc)*(ch+fg)*s;
+    const b=boxes[it.g];
+    it.bx=b.x+(pad+(it.k%C.gIn)*(cw+ig))*s; it.by=b.y+(inset+Math.floor(it.k/C.gIn)*(ch+ig))*s;
+    it.j=it.g*f+it.k; it.dl=N>1?0.7*it.j/(N-1):0;
+  });
+  return {C, items, boxes, f, N, G:G.length, cw:cw*s, ch:ch*s, fs:(C.fs||0)*s, s, labY, H:Math.ceil(boxY0+botH*s+12)};
+}
+
+function init(){
+  const spans={'f-c4':'1,\\ 2,\\ 3,\\ 4','f-s123':'\\{1,2,3\\}','f-l123':'123,\\ 132,\\ 213,\\ 231,\\ 312,\\ 321','f-3f':'3!=6',
+    'f-n1':'n','f-r1':'r','f-C1':'{}_n\\mathrm{C}_r','f-rf':'r!','f-rel':'{}_n\\mathrm{C}_r\\times r!={}_n\\mathrm{P}_r',
+    'f-r2':'r','f-tot':'3!','f-r0':'r=0','f-C0':'{}_n\\mathrm{C}_0=1'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\{1,2,3\\},\\quad \\{1,2,4\\},\\quad \\{1,3,4\\},\\quad \\{2,3,4\\}', document.getElementById('f-ex4'), true);
+  tex('(\\text{取り出し方の総数})\\times 3!={}_4\\mathrm{P}_3 \\quad\\text{より}\\quad \\dfrac{{}_4\\mathrm{P}_3}{3!}=\\dfrac{4\\times 3\\times 2}{3\\times 2\\times 1}=4', document.getElementById('f-rel4'), true);
+  tex('{}_n\\mathrm{C}_r=\\dfrac{{}_n\\mathrm{P}_r}{r!}=\\dfrac{\\overbrace{n(n-1)(n-2)\\cdots(n-r+1)}^{r\\text{ 個}}}{r(r-1)(r-2)\\cdots 3\\times 2\\times 1}=\\dfrac{n!}{r!\\,(n-r)!}', document.getElementById('f-rule'), true);
+  tex('{}_9\\mathrm{C}_3=\\dfrac{9\\times 8\\times 7}{3\\times 2\\times 1}=84', document.getElementById('f-ex'), true);
+  tex('\\text{次の値を求める：}\\quad (1)\\ {}_5\\mathrm{C}_2 \\qquad (2)\\ {}_6\\mathrm{C}_3 \\qquad (3)\\ {}_{10}\\mathrm{C}_4 \\qquad (4)\\ {}_5\\mathrm{C}_5', document.getElementById('f-problem'), true);
+  tex('\\begin{gathered}(1)\\ {}_5\\mathrm{C}_2=\\dfrac{5\\times 4}{2\\times 1}=10 \\qquad (2)\\ {}_6\\mathrm{C}_3=\\dfrac{6\\times 5\\times 4}{3\\times 2\\times 1}=20\\\\[6pt] (3)\\ {}_{10}\\mathrm{C}_4=\\dfrac{10\\times 9\\times 8\\times 7}{4\\times 3\\times 2\\times 1}=210 \\qquad (4)\\ {}_5\\mathrm{C}_5=\\dfrac{5\\times 4\\times 3\\times 2\\times 1}{5\\times 4\\times 3\\times 2\\times 1}=1\\end{gathered}', document.getElementById('result-box'), true);
+  document.getElementById('mode-desc').innerHTML=
+    'タブで問題を選び、「まとめる」をタップするか「まとめる段階」のスライダーを動かします。上の段には順序を考えた並びがすべて並んでいて、'+
+    'それぞれが同じ組の箱（下の段）へ移ります。箱がそろったら、各箱の並びを順序を考えない 1 組にまとめます。'+
+    '図の並びや箱をタップすると、その組がオレンジになります。';
+  document.getElementById('note-box').innerHTML=
+    '(4) のように、'+T('n')+' 個すべてを取り出す組合せは 1 通りしかありません<span class="nw">（'+T('{}_n\\mathrm{C}_n=1')+'）。</span>並びは '+T('n!')+' 通りできますが、どれも同じ組の箱に入ります。'+
+    '(3) のように数が大きいときは、分子と分母を先に約分してから掛けると計算が楽になります<span class="nw">（'+T('8=4\\times 2')+'、</span><span class="nw">'+T('9=3\\times 3')+'）。</span>';
+  const tb=document.getElementById('tabs');
+  tb.innerHTML=CASES.map((c,i)=>'<button class="tab" data-i="'+i+'">'+c.tag+' '+T(Ctex(c.n,c.r))+'</button>').join('');
+  initWalkthrough();
+  setupControls();
+  setCase(1);
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 1 組の組合せから、並べ方の数だけ並びができる',
+      formula:'{}_n\\mathrm{C}_r\\times r!={}_n\\mathrm{P}_r' },
+    { label:'Step 2: 両辺を並べ方の数で割る',
+      formula:'{}_n\\mathrm{C}_r=\\dfrac{{}_n\\mathrm{P}_r}{r!}=\\dfrac{n(n-1)\\cdots(n-r+1)}{r(r-1)\\cdots 2\\times 1}' },
+    { label:'Step 3: (1) 分子は 5 から 2 個、分母は 2 から 2 個',
+      formula:'{}_5\\mathrm{C}_2=\\dfrac{5\\times 4}{2\\times 1}=\\dfrac{20}{2}=10' },
+    { label:'Step 4: (2) 分子は 6 から 3 個、分母は 3 から 3 個',
+      formula:'{}_6\\mathrm{C}_3=\\dfrac{6\\times 5\\times 4}{3\\times 2\\times 1}=\\dfrac{120}{6}=20' },
+    { label:'Step 5: (3) 分子は 10 から 4 個、分母は 4 から 4 個',
+      formula:'{}_{10}\\mathrm{C}_4=\\dfrac{10\\times 9\\times 8\\times 7}{4\\times 3\\times 2\\times 1}' },
+    { label:'Step 6: (3) 掛ける前に約分する',
+      formula:'\\dfrac{10\\times (3\\times 3)\\times (4\\times 2)\\times 7}{(4\\times 2)\\times 3\\times 1}=10\\times 3\\times 7=210' },
+    { label:'Step 7: (4) 分子と分母がまったく同じになる',
+      formula:'{}_5\\mathrm{C}_5=\\dfrac{5\\times 4\\times 3\\times 2\\times 1}{5\\times 4\\times 3\\times 2\\times 1}=1' },
+    { label:'Step 8: 図の上では、(4) の 120 通りの並びがすべて 1 つの箱に入る',
+      formula:'{}_5\\mathrm{C}_5\\times 5!={}_5\\mathrm{P}_5\\quad (1\\times 120=120)' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function stageOf(p){ return p<=1e-9?0:(p<1-1e-9?1:(Math.abs(p-1)<1e-9?2:(p<2-1e-9?3:4))); }
+
+function draw(){
+  const {C,items,boxes,cw,ch,fs,N,G,f}=L, p=pVal, pa=Math.min(p,1), q=Math.max(0,p-1);
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  // opacities below 0.01 are treated as 0 so that the legend never lists a mark that is not visible
+  const vis=v=>v<0.01?0:v;
+  const conv=ease(q/0.6), fade=vis(1-clamp01(q/0.6)), lab=vis(ease((q-0.35)/0.5));
+  let s='';
+  s+='<text x="'+X0+'" y="17" font-size="12" fill="#666"'+HALO+'>並び（順序を考える）：全部で '+N+' 通り'+(C.dots?'（点 1 つが並び 1 つ）':'')+'</text>';
+  s+='<text x="'+X0+'" y="'+f2(L.labY)+'" font-size="12" fill="#666"'+HALO+'>同じ組の並びを集める箱：'+G+' 個'+(G===1?'（'+f+' 通りすべてが入る）':'（1 箱に '+f+' 通りずつ）')+'</text>';
+  curHits=[];
+  boxes.forEach((b,g)=>{
+    const hl=g===hg;
+    s+='<rect x="'+f2(b.x)+'" y="'+f2(b.y)+'" width="'+f2(b.w)+'" height="'+f2(b.h)+'" rx="'+(C.dots?2:6)+'" fill="#fff" stroke="'+(hl?'var(--c-orange)':'#9fb0d0')+'" stroke-width="'+(hl?2:(C.dots?0.8:1.3))+'" stroke-dasharray="'+(C.dots?'2 1.5':'5 3')+'"/>';
+    curHits.push({x:b.x,y:b.y,w:b.w,h:b.h,g});
+  });
+  const pos=items.map(it=>{
+    const t=clamp01((pa-it.dl)/0.3), e=ease(t);
+    let x=it.tx+(it.bx-it.tx)*e, y=it.ty+(it.by-it.ty)*e;
+    if(q>0){ const b=boxes[it.g]; x+=(b.cx-cw/2-x)*conv; y+=(b.cy-ch/2-y)*conv; }
+    return {x,y,t};
+  });
+  if(C.dots){
+    let dg='', dn='', dh='';
+    items.forEach((it,i)=>{
+      const P=pos[i], r=' h'+f2(cw)+' v'+f2(ch)+' h-'+f2(cw)+' z';
+      if(P.t>0) dg+='M'+f2(it.tx)+' '+f2(it.ty)+r;
+      if(fade>0){ if(it.g===hg) dh+='M'+f2(P.x)+' '+f2(P.y)+r; else dn+='M'+f2(P.x)+' '+f2(P.y)+r; }
+    });
+    if(dg) s+='<path d="'+dg+'" fill="#d6d6d6"/>';
+    if(dn) s+='<path d="'+dn+'" fill="var(--c-blue)" opacity="'+fade.toFixed(3)+'"/>';
+    if(dh) s+='<path d="'+dh+'" fill="var(--c-orange)" opacity="'+fade.toFixed(3)+'"/>';
+    if(lab>0) boxes.forEach((b,g)=>{ s+='<circle cx="'+f2(b.cx)+'" cy="'+f2(b.cy)+'" r="4" fill="var(--c-purple)" opacity="'+lab.toFixed(3)+'"/>'; });
+  }else{
+    // chips in flight go underneath the resting ones; the chosen combination is drawn last
+    const rank=i=>(pos[i].t>0&&pos[i].t<1?0:2)+(items[i].g===hg?1:0);
+    const order=items.map((it,i)=>i).sort((a,b)=>rank(a)-rank(b));
+    items.forEach((it,i)=>{ if(pos[i].t>0) s+='<rect x="'+f2(it.tx)+'" y="'+f2(it.ty)+'" width="'+f2(cw)+'" height="'+f2(ch)+'" rx="4" fill="#f5f5f5" stroke="#c4c4c4" stroke-width="1.2" stroke-dasharray="4 3"/>'; });
+    if(fade>0) order.forEach(i=>{
+      const it=items[i], P=pos[i], hl=it.g===hg;
+      s+='<rect x="'+f2(P.x)+'" y="'+f2(P.y)+'" width="'+f2(cw)+'" height="'+f2(ch)+'" rx="4" fill="'+(hl?'#fff4e6':'#eef4ff')+'" stroke="'+(hl?'var(--c-orange)':'var(--c-blue)')+'" stroke-width="1.5"'+(fade<1?' opacity="'+fade.toFixed(3)+'"':'')+'/>';
+      if((P.t===0||P.t===1) && q<0.02)
+        s+='<text x="'+f2(P.x+cw/2)+'" y="'+f2(P.y+ch/2+fs*0.36)+'" text-anchor="middle" font-size="'+f2(fs)+'" font-weight="700" fill="'+(hl?'#b35a00':'#1d4fb8')+'">'+it.d+'</text>';
+      if(P.t===0 || P.t===1) curHits.push({x:P.x,y:P.y,w:cw,h:ch,g:it.g,chip:true});
+    });
+    const lfs=fs*0.95, lh=fs*2;
+    boxes.forEach((b,g)=>{
+      const hl=g===hg, y=b.hy+(b.cy-b.hy)*lab;
+      if(lab>0){
+        const cwid=Math.min(b.w-6,(C.r*1.1+1.4)*lfs+10), chei=lfs*1.6+6;
+        s+='<rect x="'+f2(b.cx-cwid/2)+'" y="'+f2(y-chei/2)+'" width="'+f2(cwid)+'" height="'+f2(chei)+'" rx="6" fill="#f1edff" stroke="var(--c-purple)" stroke-width="2" opacity="'+lab.toFixed(3)+'"/>';
+      }
+      s+='<foreignObject x="'+f2(b.x)+'" y="'+f2(y-lh/2)+'" width="'+f2(b.w)+'" height="'+f2(lh)+'"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;font-size:'+f2(lfs)+'px;color:'+(hl?'var(--c-orange)':(lab>0.5?'var(--c-purple)':'#555'))+'">'+b.lab+'</div></foreignObject>';
+    });
+  }
+  document.getElementById('graph').innerHTML=s;
+  const key=[ci,hg,stageOf(p),fade>0,lab>0].join('|');
+  if(key!==lastKey){ lastKey=key; renderCalc(fade>0,lab>0); }
+}
+
+function renderCalc(chipsVis,cardVis){
+  const {C,G,f,N,boxes}=L, st=stageOf(pVal), set=boxes[hg].set, n=C.n, r=C.r;
+  const dotW=C.dots?' sq':'', lg=[], LI=(b,t)=>'<span>'+b+'<span>'+t+'</span></span>';
+  if(chipsVis && G>1) lg.push(LI('<b class="lg-chip'+dotW+'"'+(C.dots?' style="background:var(--c-blue);border:none"':'')+'></b>','1 つの並び（順序を考える）'));
+  if(chipsVis) lg.push(LI('<b class="lg-hl'+dotW+'"'+(C.dots?' style="background:var(--c-orange);border:none"':'')+'></b>',G>1?'選んだ組 '+T(setTex(set))+' の並びと、その箱':'1 つの並び（どれも同じ組 <span class="nw">'+T(setTex(set))+'）と、</span>その箱'));
+  else lg.push(LI('<b class="lg-box" style="border:2px dashed var(--c-orange)"></b>','選んだ組 '+T(setTex(set))+' の箱'));
+  if(pVal>1e-9) lg.push(LI('<b class="lg-ghost'+dotW+'"'+(C.dots?' style="background:#d6d6d6;border:none"':'')+'></b>','箱へ移った並びのぬけたあと'));
+  if(G>1) lg.push(LI('<b class="lg-box"></b>','同じ組の並びを集める箱'));
+  if(cardVis) lg.push(LI('<b class="lg-card'+(C.dots?' dot big':'')+'"'+(C.dots?' style="background:var(--c-purple);border:none"':'')+'></b>','順序を考えない 1 組（組合せ）'));
+  document.getElementById('legend').innerHTML=lg.join('');
+
+  const msg=[
+    '並びは全部で '+T(Ptex(n,r)+'='+N)+' 通りあります。「まとめる」をタップすると、同じ組の並びが下の箱に集まります。',
+    '同じ組の並びを、下の箱に集めています。',
+    G===1?'すべての並びが同じ 1 つの箱に入りました。どの並びも同じ組 '+T(setTex(set))+' です。'
+         :N+' 通りの並びが、'+T(r+'!='+f)+' 通りずつ '+G+' 個の箱に分かれました。',
+    G===1?'箱の中の並びを、順序を考えない 1 組にまとめています。':'各箱の並びを、順序を考えない 1 組にまとめています。',
+    '箱 1 つが組合せ 1 つです。組合せの総数は '+T(Ctex(n,r)+'='+G)+' 通りです。'][st];
+  let h='<div>'+msg+'</div>';
+  h+='<div>'+T(Ctex(n,r)+'\\times '+r+'!='+Ptex(n,r)+'\\quad ('+G+'\\times '+f+'='+N+')')+'</div>';
+  let calc=Ctex(n,r)+'=\\dfrac{'+Ptex(n,r)+'}{'+r+'!}=\\dfrac{'+down(n,r)+'}{'+down(r,r)+'}';
+  if(n===10) calc+='=10\\times 3\\times 7';
+  h+='<div>'+T(calc+'='+G)+'</div>';
+  const mine=L.items.filter(it=>it.g===hg).map(it=>n>=10?'('+it.a.join(',')+')':it.d);
+  const list=mine.length<=6?mine.join(',\\ '):mine.slice(0,3).join(',\\ ')+',\\ \\ldots';
+  h+='<div style="color:var(--c-orange)">オレンジの組 '+T(setTex(set))+' からできる並び：'+T(list)+'<span class="nw">（'+T(r+'!='+f)+' 通り）</span></div>';
+  document.getElementById('live-calc').innerHTML=h;
+
+  let h2='<tr><th class="rowhead"></th><th class="rowhead">並びの総数</th><th class="rowhead">1 組からできる並び</th><th class="rowhead">組合せの総数</th></tr>';
+  CASES.forEach((c,i)=>{
+    const mk=i===ci?' class="mark"':'', P=perm(c.n,c.r), F=fact(c.r);
+    h2+='<tr><th class="rowhead">'+c.tag+' '+T(Ctex(c.n,c.r))+'</th><td'+mk+'>'+T(Ptex(c.n,c.r)+'='+P)+'</td><td'+mk+'>'+T(c.r+'!='+F)+'</td><td'+mk+'>'+T(P+'\\div '+F+'='+(P/F))+'</td></tr>';
+  });
+  document.getElementById('case-table').innerHTML=h2;
+}
+
+function setP(v,cont){
+  v=Math.max(0,Math.min(2,v));
+  pVal=cont?v:Math.round(v*50)/50;
+  document.getElementById('p-slider').value=pVal;
+  document.getElementById('p-value').textContent=STAGE_WORDS[stageOf(pVal)];
+  document.getElementById('anim-back').disabled=pVal<=1e-9;
+}
+
+function setCase(i){
+  stopAnim();
+  ci=i; L=buildLayout(CASES[i]); hg=0; lastKey='';
+  document.getElementById('graph').setAttribute('viewBox','0 0 '+W+' '+L.H);
+  document.querySelectorAll('#tabs .tab').forEach((b,k)=>b.classList.toggle('active',k===i));
+  setP(0,false);
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function play(segs){
+  stopAnim();
+  let k=0, t0=null, from=pVal;
+  function frame(ts){
+    const sg=segs[k];
+    if(t0===null){ t0=ts; from=pVal; }
+    const pr=Math.min((ts-t0)/sg.dur,1);
+    if(sg.to!==undefined){ setP(from+(sg.to-from)*pr, pr<1); draw(); }
+    if(pr>=1){ k++; t0=null; if(k>=segs.length){ animId=null; return; } }
+    animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  document.querySelectorAll('#tabs .tab').forEach(b=>b.addEventListener('click',()=>setCase(parseInt(b.dataset.i,10))));
+  const ps=document.getElementById('p-slider');
+  ps.addEventListener('input',()=>{ stopAnim(); setP(parseFloat(ps.value),false); draw(); });
+  document.getElementById('anim-go').addEventListener('click',()=>{
+    stopAnim();
+    if(pVal>=2-1e-9){ setP(0,false); draw(); }
+    const segs=[];
+    if(pVal<1) segs.push({to:1,dur:3800*(1-pVal)+200},{dur:600});
+    segs.push({to:2,dur:2000*(2-Math.max(1,pVal))+200});
+    play(segs);
+  });
+  document.getElementById('anim-back').addEventListener('click',()=>{ play([{to:0,dur:1000*pVal+300}]); });
+  // tap an arrangement or a box to highlight that combination
+  const wrap=document.getElementById('svg-wrap'), svg=document.getElementById('graph');
+  wrap.addEventListener('click',e=>{
+    const rect=svg.getBoundingClientRect();
+    const sx=(e.clientX-rect.left)/rect.width*W, sy=(e.clientY-rect.top)/rect.height*L.H;
+    let hit=null;
+    if(L.C.dots){
+      let bd=6;
+      L.items.forEach((it,i)=>{ if(clamp01((Math.min(pVal,1)-it.dl)/0.3)>0) return; const d=Math.hypot(it.tx+1.3-sx,it.ty+1.3-sy); if(d<bd){bd=d;hit=it.g;} });
+    }
+    if(hit===null) for(const h of curHits){ if(sx>=h.x-2&&sx<=h.x+h.w+2&&sy>=h.y-2&&sy<=h.y+h.h+2){ hit=h.g; if(h.chip) break; } }
+    if(hit!==null && hit!==hg){ hg=hit; draw(); }
+  });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

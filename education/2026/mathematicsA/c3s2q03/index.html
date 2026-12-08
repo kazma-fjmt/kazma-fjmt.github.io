@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>数取りゲームの必勝状態を一つ前へ</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents; keep hit-testing on the wrapper */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .compare-table .ok { background: #eaf7ee; color: var(--c-green); font-weight: 700; }
+  .compare-table .ng { background: #fdeeee; color: var(--c-red); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ring { background: #fff; border: 2px solid var(--c-orange); }
+  .legend > span > b.hatch { background: repeating-linear-gradient(45deg, #f9d3ae 0 3px, #fff 3px 6px); border: 1px solid var(--c-orange); }
+  .legend > span > b.tri { width: 0; height: 10px; border-radius: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 10px solid var(--c-orange); }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, var(--c-orange) 0 5px, transparent 5px 9px); }
+
+  .rules { background: #f6f9ff; border: 1px solid #dfe7f7; border-radius: 10px; padding: .6rem 1.1rem; margin: .75rem 0; }
+  .rules > p { margin: .35rem 0; }
+  .problem-text { text-align: left; line-height: 1.8; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>数取りゲームの必勝状態を一つ前へ</h1>
+  <p class="subtitle">状態 1 の一つ前が状態 5 だったことから、状態 5 の一つ前を予想し、相手のどの消し方にも状態 5 で返せることを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <div class="rules">
+    <p>① 1 から <span id="f-n"></span> までの自然数を順番に一列に並べる。</p>
+    <p>② 2 人が交互に、数を大きいほうから順に消していく。</p>
+    <p>③ 1 回の手番に必ず 1 個以上 3 個以下の数を消す。</p>
+    <p>④ 最後の数「1」を消したほうが負け。</p>
+  </div>
+  <p>残っている数のうち最も大きい数が <span id="f-k"></span> の状態で相手に手番を渡すことを「状態 <span style="white-space:nowrap"><span id="f-k2"></span>」</span>とよびます。状態 1 を渡せば、相手は最後の 1 を消すしかないので勝ちです。</p>
+  <p>状態 5 を渡すと、相手が <span id="f-a"></span> 個消したとき、あなたが <span id="f-4a"></span> 個消せば状態 1 にできました。相手とあなたの 1 往復で、ちょうど 4 個ずつ減らすのがこつです。</p>
+  <div class="formula-box" id="f-rule"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box"><p class="problem-text">必ず勝つことができる状態 5 にするためには、その一つ前の自分の手番で状態をいくつにすればよいか予想せよ。また、その状態から必ず勝つことができることを確かめよ。</p></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">一つ前の状態を予想する</button>
+    <button class="tab" id="tab2">状態 9 から対戦する</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div id="ctl1">
+    <div class="slider-row">
+      <label>渡す状態 <span id="lbl-k"></span></label>
+      <input type="range" id="k-slider" min="6" max="12" step="1" value="6">
+      <span class="slider-val" id="k-value">6</span>
+    </div>
+    <div class="anim-btn-row">
+      <button class="btn primary" id="anim-k">6 から 12 まで順に試す</button>
+    </div>
+  </div>
+  <div id="ctl2" style="display:none">
+    <div class="anim-btn-row">
+      <button class="btn" id="opp1">相手が 1 個消す</button>
+      <button class="btn" id="opp2">相手が 2 個消す</button>
+      <button class="btn" id="opp3">相手が 3 個消す</button>
+    </div>
+    <div class="anim-btn-row">
+      <button class="btn primary" id="auto">相手の手をおまかせで最後まで</button>
+      <button class="btn" id="reset">状態 9 に戻す</button>
+    </div>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 250" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap" id="tbl-wrap"><table class="compare-table" id="k-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+/* inline formula kept on one line together with the brackets / punctuation around it */
+function NW(l,pre,post){return '<span style="white-space:nowrap">'+(pre||'')+T(l)+(post||'')+'</span>';}
+
+const W=600,H=250;
+const RED='var(--c-red)',BLUE='var(--c-blue)',OR='var(--c-orange)',GR='var(--c-green)';
+const FILL={opp:'#f8d4d2',me:'#cfe0fd'};
+const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+let mode=1, kVal=6, stage=1, animId=null, legendKey='';
+const g={top:9, ev:[], rounds:[], phase:'opp', auto:false, finish:0, timer:null};
+
+function clamp01(v){ return Math.max(0,Math.min(1,v)); }
+
+/* ---------- one tile ---------- */
+function tileSvg(x,y,w,h,n,o){
+  // o: {gone, who, f (0..1 how far the erase has gone), hatch, ring, fs}
+  const fs=o.fs||14;
+  let s='';
+  if(o.gone){
+    s+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="6" fill="#f3f3f3" stroke="#d6d6d6" stroke-dasharray="4 3"/>';
+    s+='<text x="'+(x+w/2)+'" y="'+(y+h/2+fs*0.36)+'" text-anchor="middle" font-size="'+fs+'" fill="#c4c4c4">'+n+'</text>';
+    return s;
+  }
+  s+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="6" fill="#fff" stroke="#9aa3b5" stroke-width="1.5"/>';
+  if(o.hatch) s+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="6" fill="url(#hatch)" stroke="'+OR+'" stroke-width="1.5"/>';
+  const f=o.who?clamp01(o.f):0;
+  if(f>0){
+    const col=o.who==='opp'?RED:BLUE;
+    s+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="6" fill="'+FILL[o.who]+'" stroke="'+col+'" stroke-width="2" opacity="'+f.toFixed(3)+'"/>';
+  }
+  if(f>0){
+    const col=o.who==='opp'?RED:BLUE, x1=x+6, ff=Math.min(f,1), x2=x1+(w-12)*ff, yb=y+h-5;
+    s+='<line x1="'+x1+'" y1="'+yb+'" x2="'+x2.toFixed(2)+'" y2="'+yb+'" stroke="'+col+'" stroke-width="3" stroke-linecap="round" opacity="0.8"/>';
+  }
+  s+='<text x="'+(x+w/2)+'" y="'+(y+h/2+fs*0.36)+'" text-anchor="middle" font-size="'+fs+'" font-weight="600" fill="#333"'+HALO+'>'+n+'</text>';
+  if(o.ring) s+='<rect x="'+(x-3)+'" y="'+(y-3)+'" width="'+(w+6)+'" height="'+(h+6)+'" rx="8" fill="none" stroke="'+OR+'" stroke-width="3"/>';
+  return s;
+}
+const DEFS='<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'+
+  '<rect width="6" height="6" fill="#fff"/><rect width="3" height="6" fill="#f9d3ae"/></pattern></defs>';
+
+/* ---------- tab 1: which state before 5 ---------- */
+const X0=92, PIT=40, TW=28, TH1=32, ROWY=[24,96,148,200];
+function tx(n){ return X0+(n-1)*PIT; }
+function rowInfo(k,a){
+  const m=k-a, r=m-5;
+  if(r>=1 && r<=3) return {m,r,ok:true,why:'ok'};
+  if(r>3) return {m,r,ok:false,why:'many'};
+  return {m,r,ok:false,why:r===0?'zero':'few'};
+}
+function drawK(){
+  const k=kVal; let s=DEFS, flags={gone:false,opp:false,me:false,hatch:false,ring:false,okm:false,ngm:false,bd:false};
+  s+='<text x="12" y="'+(ROWY[0]+21)+'" font-size="13" fill="#555">渡したとき</text>';
+  for(let n=1;n<=12;n++){ const gone=n>k; if(gone) flags.gone=true;
+    if(n===k) flags.ring=true;
+    s+=tileSvg(tx(n),ROWY[0],TW,TH1,n,{gone,ring:n===k}); }
+  s+='<line x1="'+(X0-8)+'" y1="74" x2="'+(tx(12)+TW+8)+'" y2="74" stroke="#e3e3e3"/>';
+  // keep the boundary clear of the ring on tile 5 (ring outer edge reaches TW+4.5, tile 6 starts at PIT)
+  const gx=tx(5)+TW+8;
+  s+='<line x1="'+gx+'" y1="'+(ROWY[1]-10)+'" x2="'+gx+'" y2="'+(ROWY[3]+TH1+8)+'" stroke="'+OR+'" stroke-width="2" stroke-dasharray="5 4"/>';
+  flags.bd=true;
+  for(let a=1;a<=3;a++){
+    const y=ROWY[a], R=rowInfo(k,a);
+    s+='<text x="12" y="'+(y+21)+'" font-size="13" fill="#555">相手 '+a+' 個</text>';
+    // erase order: opponent takes k..k-a+1 during stage 0..0.45, you take next during 0.5..0.95
+    const meCnt=R.ok?R.r:(R.why==='many'?3:0);
+    for(let n=1;n<=12;n++){
+      const o={gone:n>k};
+      if(!o.gone){
+        if(n>R.m){ const i=k-n; o.who='opp'; o.f=(stage-0.45*i/a)/(0.45/a); }
+        else if(n>R.m-meCnt){ const i=R.m-n; o.who='me'; o.f=(stage-0.5-0.45*i/meCnt)/(0.45/meCnt); }
+        else if(R.why==='many' && n>5 && stage>=0.95){ o.hatch=true; flags.hatch=true; }
+        if(n===5 && R.ok && stage>=0.95){ o.ring=true; flags.ring=true; }
+        if(o.who==='opp' && o.f>0) flags.opp=true;
+        if(o.who==='me' && o.f>0) flags.me=true;
+      }
+      s+=tileSvg(tx(n),y,TW,TH1,n,o);
+    }
+    if(stage>=0.95){
+      const cx=tx(12)+TW+24, cy=y+TH1/2;
+      if(R.ok) flags.okm=true; else flags.ngm=true;
+      if(R.ok) s+='<circle cx="'+cx+'" cy="'+cy+'" r="11" fill="none" stroke="'+GR+'" stroke-width="3.5"/>';
+      else s+='<path d="M '+(cx-9)+' '+(cy-9)+' L '+(cx+9)+' '+(cy+9)+' M '+(cx+9)+' '+(cy-9)+' L '+(cx-9)+' '+(cy+9)+'" stroke="'+RED+'" stroke-width="3.5" stroke-linecap="round"/>';
+    }
+  }
+  document.getElementById('graph').innerHTML=s;
+  const L=[];
+  if(flags.gone) L.push('<span><b style="background:#f3f3f3;border:1px dashed #ccc"></b>すでに消えている数</span>');
+  if(flags.ring) L.push('<span><b class="ring"></b>残っている最大の数</span>');
+  if(flags.opp) L.push('<span><b style="background:'+FILL.opp+';border:2px solid var(--c-red)"></b>相手が消す数</span>');
+  if(flags.me) L.push('<span><b style="background:'+FILL.me+';border:2px solid var(--c-blue)"></b>あなたが消す数</span>');
+  if(flags.hatch) L.push('<span><b class="hatch"></b>3 個まで消しても残ってしまう数</span>');
+  if(flags.okm) L.push('<span><b style="background:#fff;border:2.5px solid var(--c-green);border-radius:50%"></b>状態 5 にできる</span>');
+  if(flags.ngm) L.push('<span><b style="background:linear-gradient(45deg,transparent 42%,var(--c-red) 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,var(--c-red) 42% 58%,transparent 58%)"></b>状態 5 にできない</span>');
+  if(flags.bd) L.push('<span><i class="dash"></i>5 と 6 の境目</span>');
+  setLegend(L);
+}
+function updateK(){
+  const k=kVal; let row1='<tr><th class="rowhead">相手が消す個数</th>', row2='<tr><th class="rowhead">相手のあとの最大の数</th>',
+    row3='<tr><th class="rowhead">最大の数から 5 を引いた数</th>', row4='<tr><th class="rowhead">あなたが消せるか</th>';
+  let all=true;
+  for(let a=1;a<=3;a++){
+    const R=rowInfo(k,a); if(!R.ok) all=false;
+    row1+='<td>'+T(String(a))+'</td>'; row2+='<td>'+T(k+'-'+a+'='+R.m)+'</td>';
+    row3+='<td>'+T(R.m+'-5='+R.r)+'</td>';
+    row4+='<td class="'+(R.ok?'ok':'ng')+'">'+(R.ok?'できる':R.why==='many'?'できない（多すぎる）':R.why==='zero'?'できない（0 個は不可）':'できない（もう 5 未満）')+'</td>';
+  }
+  document.getElementById('k-table').innerHTML=row1+'</tr>'+row2+'</tr>'+row3+'</tr>'+row4+'</tr>';
+  let lc='<div>渡す状態 '+NW('k='+k,'','：')+'相手が '+T('a')+' 個消すと、最大の数から '+T('5')+' を引いた数は '+NW('('+k+'-a)-5='+(k-5)+'-a','','。')+'この数が 1〜3 なら、その個数を消して状態 5 にできます</div>';
+  lc+= all ? '<div style="color:var(--c-green)">'+NW('a=1,2,3')+' のどれでも '+NW('1 \\leqq '+(k-5)+'-a \\leqq 3')+' なので、必ず状態 5 にできます</div>'
+           : '<div style="color:var(--c-red)">'+NW('1 \\leqq '+(k-5)+'-a \\leqq 3')+' にならない '+T('a')+' があるので、相手の消し方によっては状態 5 にできません</div>';
+  document.getElementById('live-calc').innerHTML=lc;
+}
+
+/* ---------- tab 2: play from state 9 ---------- */
+const BX=34, BP=60, BW=52, BY=66, BH=52, DUR=300;
+function tileState(n,now){
+  for(const e of g.ev) if(e.n===n) return {who:e.who,f:(now-e.t)/DUR};
+  return null;
+}
+function drawGame(){
+  const now=performance.now(); let s=DEFS, flags={opp:false,me:false,tri:false,br:false};
+  let maxLeft=0;
+  for(let n=1;n<=9;n++){
+    const st=tileState(n,now), o={fs:20};
+    if(st){ o.who=st.who; o.f=st.f; if(st.f>0){ flags[st.who]=true; } }
+    if(!st || st.f<=0) maxLeft=Math.max(maxLeft,n);
+    s+=tileSvg(BX+(n-1)*BP,BY,BW,BH,n,o);
+  }
+  if(maxLeft>0 && g.phase!=='end'){
+    const cx=BX+(maxLeft-1)*BP+BW/2;
+    s+='<path d="M '+(cx-9)+' '+(BY-22)+' L '+(cx+9)+' '+(BY-22)+' L '+cx+' '+(BY-8)+' Z" fill="'+OR+'"/>';
+    flags.tri=true;
+  }
+  g.rounds.forEach((r,i)=>{
+    if(!r.done || r.b===0) return;
+    const hi=9-4*i, lo=hi-3, x1=BX+(lo-1)*BP+4, x2=BX+(hi-1)*BP+BW-4, y=BY+BH+12;
+    s+='<path d="M '+x1+' '+y+' L '+x1+' '+(y+8)+' L '+x2+' '+(y+8)+' L '+x2+' '+y+'" fill="none" stroke="var(--c-purple)" stroke-width="2"/>';
+    s+='<text x="'+((x1+x2)/2)+'" y="'+(y+28)+'" text-anchor="middle" font-size="14" fill="var(--c-purple)"'+HALO+'>'+(i+1)+' 往復目で 4 個</text>';
+    flags.br=true;
+  });
+  let msg='', col='#555';
+  if(g.phase==='end'){ msg='相手が最後の 1 を消したので、あなたの勝ち'; col=GR; }
+  else if(g.phase==='opp'){ msg='状態 '+g.top+' を相手に渡しました（相手の番）'; col=OR; }
+  else { let who='opp'; for(const e of g.ev) if(e.t<=now) who=e.who; const R=g.rounds[g.rounds.length-1];
+    msg= who==='opp' ? '相手が '+R.a+' 個消しています' : 'あなたが '+R.b+' 個消して返します'; col= who==='opp'?RED:BLUE; }
+  s+='<text x="300" y="232" text-anchor="middle" font-size="16" font-weight="700" fill="'+col+'"'+HALO+'>'+msg+'</text>';
+  document.getElementById('graph').innerHTML=s;
+  const L=[];
+  if(flags.tri) L.push('<span><b class="tri"></b>残っている最大の数</span>');
+  if(flags.opp) L.push('<span><b style="background:'+FILL.opp+';border:2px solid var(--c-red)"></b>相手が消した数</span>');
+  if(flags.me) L.push('<span><b style="background:'+FILL.me+';border:2px solid var(--c-blue)"></b>あなたが消した数</span>');
+  if(flags.br) L.push('<span><i style="background:var(--c-purple)"></i>1 往復で消えた 4 個</span>');
+  setLegend(L);
+}
+function updateGame(){
+  let lc='';
+  if(g.rounds.length===0) lc='<div>状態 '+T('9')+' を相手に渡したところです。相手の消し方を上のボタンで選びましょう。</div>';
+  g.rounds.forEach((r,i)=>{
+    if(!r.done) return;
+    const top=9-4*i;
+    if(r.b===0){ lc+='<div style="color:var(--c-green)">状態 '+NW('1','','：')+'相手は残った '+T('1')+' を消すしかなく、相手の負け</div>'; return; }
+    lc+='<div>'+(i+1)+' 往復目：相手 '+T(String(r.a))+' 個で '+NW(top+'-'+r.a+'='+(top-r.a),'','、')+'あなた '+NW('4-'+r.a+'='+r.b)+' 個で '+
+        NW((top-r.a)+'-'+r.b+'='+(top-4),'','（状態 '+T(String(top-4))+'）')+'</div>';
+  });
+  document.getElementById('live-calc').innerHTML=lc;
+  syncButtons();
+}
+function syncButtons(){
+  for(let a=1;a<=3;a++) document.getElementById('opp'+a).disabled = g.phase!=='opp' || g.auto || a>g.top;
+  document.getElementById('auto').disabled = g.phase!=='opp' || g.auto;
+}
+function resetGame(){ stopAnim(); g.top=9; g.ev=[]; g.rounds=[]; g.phase='opp'; g.auto=false; drawGame(); updateGame(); }
+function oppMove(a){
+  if(g.phase!=='opp' || a>g.top) return;
+  const t0=performance.now(); let t=t0;
+  for(let i=0;i<a;i++){ g.ev.push({n:g.top-i,who:'opp',t}); t+=DUR; }
+  const m=g.top-a, b=m>0?4-a:0, R={a,b,done:false};
+  g.rounds.push(R);
+  if(b>0){ t+=350; for(let i=0;i<b;i++){ g.ev.push({n:m-i,who:'me',t}); t+=DUR; } }
+  g.top=m-b; g.phase='busy'; g.finish=t; syncButtons();
+  runFrames(()=>{ R.done=true; g.phase=g.top>0?'opp':'end'; updateGame(); drawGame();
+    if(g.auto && g.phase==='opp') g.timer=setTimeout(()=>{ g.timer=null; oppMove(g.top===1?1:1+Math.floor(Math.random()*3)); },700);
+    else if(g.phase==='end'){ g.auto=false; syncButtons(); } });
+}
+function runFrames(done){
+  if(animId) cancelAnimationFrame(animId);
+  function frame(){
+    drawGame();
+    if(performance.now()<g.finish+DUR) animId=requestAnimationFrame(frame);
+    else { animId=null; done(); }
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+/* ---------- common ---------- */
+function setLegend(L){ const key=L.join(''); if(key!==legendKey){ legendKey=key; document.getElementById('legend').innerHTML=key; } }
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } if(g.timer){ clearTimeout(g.timer); g.timer=null; } }
+function setK(v){ kVal=Math.max(6,Math.min(12,Math.round(v)));
+  document.getElementById('k-slider').value=kVal; document.getElementById('k-value').textContent=kVal; }
+function playStage(dur,done){
+  const t0=performance.now(); stage=0; drawK();
+  function frame(){
+    stage=Math.min(1,(performance.now()-t0)/dur); drawK();
+    if(stage<1) animId=requestAnimationFrame(frame); else { animId=null; if(done) done(); }
+  }
+  animId=requestAnimationFrame(frame);
+}
+function sweepK(){
+  stopAnim(); setK(6); updateK();
+  function next(){
+    const hold=kVal===9?1600:700;
+    g.timer=setTimeout(()=>{ g.timer=null; if(kVal<12){ setK(kVal+1); updateK(); playStage(1100,next); } },hold);
+  }
+  playStage(1100,next);
+}
+function applyMode(){
+  stopAnim(); legendKey=null;
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  document.getElementById('ctl1').style.display=mode===1?'':'none';
+  document.getElementById('ctl2').style.display=mode===2?'':'none';
+  document.getElementById('tbl-wrap').style.display=mode===1?'':'none';
+  if(mode===1){
+    document.getElementById('mode-desc').innerHTML='状態 '+T('k')+' を相手に渡したあと、相手が 1 個・2 個・3 個消す 3 通りを縦に並べました。'+
+      'どの行でも、あなたが 1〜3 個消して最大の数をちょうど '+T('5')+' にできれば（右端の緑の輪）、状態 5 を渡せます。'+T('k')+' を動かして、3 行とも右端が緑の輪になる '+T('k')+' を探しましょう。';
+    document.getElementById('note-box').innerHTML='状態 5 にするのにあなたが消す個数は、最大の数から '+T('5')+' を引いた数 '+NW('(k-a)-5=(k-5)-a')+' です。'+T('a')+' が 1 から 3 まで変わるとこの数は 2 減るので、'+
+      '3 通りとも 1〜3 個に収まるには、いちばん多い '+NW('(k-5)-1 \\leqq 3')+' と、いちばん少ない '+NW('(k-5)-3 \\geqq 1')+' の両方が必要で、'+NW('k \\leqq 9')+' かつ '+NW('k \\geqq 9','','、')+'つまり '+NW('k=9')+' のときだけです。';
+    stage=1; setK(kVal); updateK(); drawK();
+  }else{
+    document.getElementById('mode-desc').innerHTML='状態 9 を相手に渡したところから始めます（9 より大きい数はもう消えています）。相手の消し方をボタンで選ぶと、あなたは '+
+      T('4-a')+' 個消して返します。「おまかせ」では相手の消し方が毎回ばらばらに選ばれます。';
+    document.getElementById('note-box').innerHTML='相手がどう消しても、1 往復でちょうど 4 個減るので、あなたの手番の後は必ず '+NW('9 \\to 5 \\to 1')+' と進みます。最後は相手が 1 を消して負けます。';
+    resetGame();
+  }
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: これまでに分かっていること',
+      formula:'\\text{状態 } 5 \\text{ から状態 } 1 \\text{ へ：} \\quad 5-4=1' },
+    { label:'Step 2: 1 往復で 4 個減らせることに注目して予想する',
+      formula:'\\text{状態 } 5 \\text{ の一つ前は} \\quad 5+4=9 \\quad \\text{つまり状態 } 9' },
+    { label:'Step 3: 状態 9 で相手の番。相手は 1 個から 3 個を消す',
+      formula:'9-1=8, \\qquad 9-2=7, \\qquad 9-3=6' },
+    { label:'Step 4: 相手が 1 個消したとき（残りの最大は 8）',
+      formula:'\\text{あなたは } 3 \\text{ 個消す：} \\quad 8-3=5' },
+    { label:'Step 5: 相手が 2 個、3 個消したとき',
+      formula:'7-2=5 \\quad (2 \\text{ 個消す}), \\qquad 6-1=5 \\quad (1 \\text{ 個消す})' },
+    { label:'Step 6: まとめると、相手の個数と合わせて 4 個になるように消す',
+      formula:'9-a-(4-a)=5, \\qquad 4-a \\text{ は } 3,\\ 2,\\ 1 \\text{ のどれかで消せる}' },
+    { label:'Step 7: 状態 5 からは、同じように次の自分の手番で状態 1 にできる',
+      formula:'9 \\to 5 \\to 1 \\quad \\text{となり、相手が最後の } 1 \\text{ を消して負ける}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function setupControls(){
+  const ks=document.getElementById('k-slider');
+  ks.addEventListener('input',()=>{ const v=parseFloat(ks.value); stopAnim(); setK(v); updateK(); playStage(800); });
+  document.getElementById('anim-k').addEventListener('click',sweepK);
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+  for(let a=1;a<=3;a++) document.getElementById('opp'+a).addEventListener('click',()=>oppMove(a));
+  document.getElementById('auto').addEventListener('click',()=>{ if(g.phase!=='opp') return; g.auto=true;
+    oppMove(g.top===1?1:1+Math.floor(Math.random()*3)); });
+  document.getElementById('reset').addEventListener('click',resetGame);
+}
+
+function init(){
+  const spans={'f-n':'n','f-k':'k','f-k2':'k','f-a':'a','f-4a':'4-a','lbl-k':'k'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('a+(4-a)=4 \\qquad (a=1,\\ 2,\\ 3)', document.getElementById('f-rule'), true);
+  document.getElementById('result-box').innerHTML=
+    '<div>一つ前の自分の手番で <b>状態 '+T('9')+'</b> にすればよい。</div>'+
+    '<div style="margin-top:.5rem">'+NW('9-1=8,\\ 9-2=7,\\ 9-3=6')+' のどれになっても、あなたが '+NW('3,\\ 2,\\ 1')+' 個消せば状態 '+NW('5','','。')+'</div>'+
+    '<div style="margin-top:.5rem">状態 '+T('5')+' からは同じように状態 '+T('1')+' にでき、必ず勝てる。</div>';
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

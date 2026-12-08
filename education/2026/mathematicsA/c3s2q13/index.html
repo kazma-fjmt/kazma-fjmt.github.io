@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>鋭角三角形を長方形に変形する</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container > .drag-spot { /* only the circles around the draggable points block scrolling */ position: absolute; border-radius: 50%; touch-action: none; display: none; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > i.dash { background: repeating-linear-gradient(90deg, #aaa 0 5px, transparent 5px 9px); height: 2px; }
+  .legend > span > i.dot { background: repeating-linear-gradient(90deg, #999 0 2px, transparent 2px 5px); height: 2px; }
+  .legend > span > b.ring { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid var(--accent); background: #fff; }
+
+  .steps-list { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem .75rem 2.5rem; margin: .75rem 0; }
+  .steps-list > li { margin: .2rem 0; }
+  .warn { color: var(--c-red); font-weight: 700; }
+  .done { color: var(--c-green); font-weight: 700; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>鋭角三角形を長方形に変形する</h1>
+  <p class="subtitle">三角形を「内角の 1 つが <span id="f-180a"></span> の四角形」と見て、四角形と同じ手順で切り分け、長方形に並べかえられるか確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>へこみのない四角形は、次の手順で面積を変えずに長方形に変形できました。</p>
+  <ol class="steps-list">
+    <li>一組の対辺の中点どうしを線分で結ぶ。</li>
+    <li>残りの 2 辺の中点から、その線分に垂線を下ろす。</li>
+    <li>これらを分割線として切り分け、断片どうしを頂点でつないだまま並べかえる。</li>
+  </ol>
+  <p>三角形 <span id="f-ABC"></span> の辺 <span id="f-BC"></span> 上に点 <span id="f-D"></span> をとると、三角形は <span id="f-D180"></span> の四角形 <span id="f-ABDC"></span> と見ることができます。内角の和はやはり <span id="f-360"></span> です。</p>
+  <div class="formula-box" id="f-rule"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <p>断片 <span id="f-pc2"></span> を点 <span id="f-M"></span> のまわりに、断片 <span id="f-pc4"></span> を点 <span id="f-P"></span> のまわりに同じ角 <span id="f-th"></span> だけ回します。断片 <span id="f-pc3"></span> は 2 つにつながったまま向きを変えずに動き、断片 <span id="f-pc1"></span> は動きません。</p>
+  <div class="slider-row">
+    <label>回す角 <span id="lbl-th"></span> =</label>
+    <input type="range" id="th-slider" min="0" max="180" step="1" value="0">
+    <span class="slider-val" id="th-value"></span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-th">長方形に変形する</button>
+    <button class="btn" id="anim-d">点を辺上で動かす</button>
+  </div>
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 470" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="drag-spot" id="spot-A" aria-hidden="true"></div>
+    <div class="drag-spot" id="spot-D" aria-hidden="true"></div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">回す角が <span id="f-0deg"></span> のとき、輪のついた点 <span id="f-A2"></span> と <span id="f-D2"></span> をドラッグすると、三角形の形と <span id="f-D3"></span> の位置を変えられます<span style="white-space:nowrap">（<span id="f-D4"></span></span> は辺 <span id="f-BC2"></span> 上）。</p>
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=470,SC=30,OX=234,OY=285;
+function px(x){ return OX+SC*x; }
+function py(y){ return OY-SC*y; }
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function NW(l,pre,post){ return '<span style="white-space:nowrap">'+(pre||'')+T(l)+(post||'')+'</span>'; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){ const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e); let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); } return s+'\\times 10^{'+e+'}'; }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+// angle in degrees: with A on the 0.1 grid the tangent is rational, so the only whole-degree value possible is 45
+function angEq(v){ const r=Math.round(v); return Math.abs(v-r)<1e-9 ? '='+r : '\\fallingdotseq '+apx(v); }
+// n/d (positive integers) as an exact decimal (k digits = the larger power of 2 or 5 left in the denominator), or null when it does not terminate
+function decStr(n,d){ let x=n, y=d; while(y){ [x,y]=[y,x%y]; } let q=d/x, k2=0, k5=0; while(q%2===0){ q/=2; k2++; } while(q%5===0){ q/=5; k5++; } return q===1 ? (n/d).toFixed(Math.max(k2,k5)) : null; }
+function sides(g){   // PQ and 2MH: on the 0.1 grid 20P, 20Q are integers, so PQ = sqrt(N)/20, and 2MH*PQ = 5*ay (area of ABC)
+  const onG=v=>Math.abs(v*10-Math.round(v*10))<1e-9, apL='\\fallingdotseq '+apx(g.L), apV='\\fallingdotseq '+apx(2*g.mh);
+  if(!(onG(ax)&&onG(ay)&&onG(de))) return {L:apL, V:apV};
+  const a10=Math.round(ax*10), b10=Math.round(ay*10), N=(Math.round(de*10)+100-a10)**2+b10*b10, r=Math.round(Math.sqrt(N));
+  if(r*r!==N) return {L:apL, V:apV};
+  const V=decStr(10*b10,r); return {L:'='+decStr(r,20), V:V!==null?'='+V:apV};
+}
+const COL={o:'var(--c-blue)',c:'var(--c-red)'};
+const SECT={A:'var(--c-green)',B:'var(--c-orange)',C:'var(--c-purple)',D:'#e0579b'};
+const FILL={A:'rgba(40,167,69,.13)',B:'rgba(230,126,34,.16)',C:'rgba(123,97,255,.13)',D:'rgba(224,87,155,.14)'};
+
+let ax=4, ay=7, de=5.5, th=0, uTo=0, thAnim=null, dAnim=null, lastCalc='', lastLegend='';
+
+function sub(p,q){ return [p[0]-q[0],p[1]-q[1]]; }
+function len(v){ return Math.hypot(v[0],v[1]); }
+function rot(v,c,t){ const x=v[0]-c[0], y=v[1]-c[1]; return [c[0]+x*Math.cos(t)-y*Math.sin(t), c[1]+x*Math.sin(t)+y*Math.cos(t)]; }
+
+function geom(){
+  const B=[0,0],C=[10,0],A=[ax,ay],D=[de,0];
+  const mid=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2];
+  const P=mid(A,B),M=mid(B,D),Q=mid(D,C),N=mid(C,A);
+  const L=len(sub(Q,P)), u=[(Q[0]-P[0])/L,(Q[1]-P[1])/L];
+  let h=(M[0]-P[0])*u[0]+(M[1]-P[1])*u[1], k=(N[0]-P[0])*u[0]+(N[1]-P[1])*u[1];
+  const edge=Math.abs(h)<1e-7;   // end of the bad band: H lands on P and K on Q (two pieces become triangles)
+  if(edge){ h=0; k=L; }
+  const Hp=edge?P.slice():[P[0]+h*u[0],P[1]+h*u[1]], K=edge?Q.slice():[P[0]+k*u[0],P[1]+k*u[1]];
+  return {A,B,C,D,P,M,Q,N,H:Hp,K,L,h,F:[ax,0],mh:len(sub(M,Hp)),edge,ok:h>=0&&h<L-1e-6};
+}
+function badBand(){            // D positions whose foot H falls off segment PQ: the OPEN interval (ax-5-s, ax-5+s)
+  if(ay>=5) return null;
+  const s=Math.sqrt(25-ay*ay), lo=Math.max(1,ax-5-s), hi=Math.min(9,ax-5+s);
+  // [lo, hi, lo is a real (excluded) end, hi is a real (excluded) end]; at a real end h=0 and D is usable
+  return hi>lo?[lo,hi,ax-5-s>=1,ax-5+s<=9]:null;
+}
+
+function pieces(g){
+  const t=-th*Math.PI/180, id=v=>v;
+  const dq=sub(rot(g.Q,g.M,t),g.Q);
+  return [
+    {pts:[g.B,g.M,g.H,g.P], e:'occo', f:id, nm:'B', si:0, ri:2},
+    {pts:[g.M,g.D,g.Q,g.H], e:'oocc', f:v=>rot(v,g.M,t), nm:'D', si:1, ri:3},
+    {pts:[g.Q,g.C,g.N,g.K], e:'oocc', f:v=>[v[0]+dq[0],v[1]+dq[1]], nm:'C', si:1, ri:3},
+    {pts:[g.N,g.A,g.P,g.K], e:'oocc', f:v=>rot(v,g.P,t), nm:'A', si:1, ri:3}
+  ];
+}
+
+function line(a,b,col,w,extra){ return '<line x1="'+px(a[0]).toFixed(2)+'" y1="'+py(a[1]).toFixed(2)+'" x2="'+px(b[0]).toFixed(2)+'" y2="'+py(b[1]).toFixed(2)+'" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round"'+(extra||'')+'/>'; }
+function poly(pts){ return pts.map(p=>px(p[0]).toFixed(2)+','+py(p[1]).toFixed(2)).join(' '); }
+function rightMark(V,U,Wp,f,segs){
+  const a=sub(U,V), b=sub(Wp,V), la=len(a), lb=len(b);
+  if(la<1e-9||lb<1e-9) return '';   // degenerate corner (H on P or K on Q)
+  const s=Math.min(10/SC, 0.4*Math.min(la,lb));
+  const p1=[V[0]+a[0]/la*s,V[1]+a[1]/la*s], p3=[V[0]+b[0]/lb*s,V[1]+b[1]/lb*s], p2=[p1[0]+p3[0]-V[0],p1[1]+p3[1]-V[1]];
+  const q=[p1,p2,p3].map(f);
+  segs.push([px(q[0][0]),py(q[0][1]),px(q[1][0]),py(q[1][1])],[px(q[1][0]),py(q[1][1]),px(q[2][0]),py(q[2][1])]);
+  return '<polyline points="'+poly(q)+'" fill="none" stroke="#555" stroke-width="1.3"/>';
+}
+
+// ---- label placement: rings of candidates; the most crowded label picks first, each keeps the spot that hits the fewest drawn lines ----
+function segBox(s,b){
+  let t0=0,t1=1; const dx=s[2]-s[0], dy=s[3]-s[1];
+  const P=[-dx,dx,-dy,dy], Qv=[s[0]-b[0],b[2]-s[0],s[1]-b[1],b[3]-s[1]];
+  for(let i=0;i<4;i++){
+    if(Math.abs(P[i])<1e-12){ if(Qv[i]<0) return false; continue; }
+    const r=Qv[i]/P[i];
+    if(P[i]<0){ if(r>t1) return false; if(r>t0) t0=r; } else { if(r<t0) return false; if(r<t1) t1=r; }
+  }
+  return true;
+}
+function placeLabels(list,segs,dots,cx0,cy0){
+  const RAD=[14,17,20,24,28,33,39,45], NA=36;
+  const items=list.map(L=>{
+    const X=px(L.p[0]), Y=py(L.p[1]);
+    let pref=Math.atan2(Y-cy0,X-cx0); if(!isFinite(pref)) pref=Math.PI/2;
+    const cands=[];
+    RAD.forEach(r=>{
+      for(let k=0;k<NA;k++){
+        const a=pref+(k%2?1:-1)*Math.ceil(k/2)*2*Math.PI/NA;
+        const cx=X+r*Math.cos(a), cy=Y+r*Math.sin(a), b=[cx-8.5,cy-10,cx+8.5,cy+10];
+        let cost=(r-14)*0.12+Math.ceil(k/2)*0.02;
+        segs.forEach(sg=>{ if(segBox(sg,b)) cost+=10; });
+        dots.forEach(d=>{ const qx=Math.max(b[0],Math.min(d[0],b[2])), qy=Math.max(b[1],Math.min(d[1],b[3])); if(Math.hypot(qx-d[0],qy-d[1])<d[2]+1.5) cost+=10; });
+        if(b[0]<2||b[2]>W-2||b[1]<2||b[3]>H-2) cost+=50;
+        cands.push({cost,cx,cy,b});
+      }
+    });
+    return {L,cands,free:cands.filter(c=>c.cost<10).length};
+  });
+  items.sort((p,q)=>p.free-q.free);
+  const boxes=[]; let s='';
+  items.forEach(it=>{
+    let best=null;
+    it.cands.forEach(c=>{
+      let cost=c.cost; const b=c.b;
+      boxes.forEach(o=>{ if(b[0]<o[2]+2&&b[2]>o[0]-2&&b[1]<o[3]+2&&b[3]>o[1]-2) cost+=10; });
+      if(!best||cost<best.cost) best={cost,cx:c.cx,cy:c.cy,b};
+    });
+    boxes.push(best.b);
+    s+='<foreignObject x="'+(best.cx-13).toFixed(1)+'" y="'+(best.cy-13).toFixed(1)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-size:15px;color:#333;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T('\\mathrm{'+it.L.n+'}')+'</div></foreignObject>';
+  });
+  return s;
+}
+
+function draw(){
+  const g=geom(), segs=[], dots=[]; let s='';
+  const addSeg=(a,b)=>segs.push([px(a[0]),py(a[1]),px(b[0]),py(b[1])]);
+  const band=(th===0||!g.ok)?badBand():null;   // the band belongs to the original side BC
+  // ghost of the original triangle and its cut lines
+  if(g.ok && th>0){
+    [[g.A,g.B],[g.B,g.C],[g.C,g.A],[g.P,g.Q],[g.M,g.H],[g.N,g.K]].forEach(e=>{ s+=line(e[0],e[1],'#b5b5b5',1.3,' stroke-dasharray="6 5"'); addSeg(e[0],e[1]); });
+  }
+  s+=line(g.A,g.F,'#999',1.3,' stroke-dasharray="2 4"'); addSeg(g.A,g.F);
+  if(band){
+    s+='<rect x="'+px(band[0]).toFixed(2)+'" y="'+(OY+5)+'" width="'+(SC*(band[1]-band[0])).toFixed(2)+'" height="6" rx="3" fill="var(--c-red)" opacity=".55"/>';
+    segs.push([px(band[0]),OY+8,px(band[1]),OY+8]);
+    [0,1].forEach(i=>{ if(band[2+i]){ s+='<circle cx="'+px(band[i]).toFixed(2)+'" cy="'+(OY+8)+'" r="4.5" fill="#fff" stroke="var(--c-red)" stroke-width="2"/>'; dots.push([px(band[i]),OY+8,5]); } });
+  }
+  const labels=[];
+  let cx0=px(5), cy0=py(ay/3);
+  if(g.ok){
+    const PC=pieces(g); let all=[];
+    PC.forEach(pc=>{ s+='<polygon points="'+poly(pc.pts.map(pc.f))+'" fill="'+FILL[pc.nm]+'" stroke="none"/>'; all=all.concat(pc.pts.map(pc.f)); });
+    // angle sectors at A, B, C, D (common radius)
+    const R=Math.min(18/SC, 0.45*Math.min(de/2,(10-de)/2,len(sub(g.A,g.B))/2,len(sub(g.A,g.C))/2));
+    PC.forEach(pc=>{
+      const n=pc.pts.length, i=pc.si, V=pc.pts[i], U=pc.pts[(i+n-1)%n], Wn=pc.pts[(i+1)%n];
+      const a1=Math.atan2(Wn[1]-V[1],Wn[0]-V[0]); let span=Math.atan2(U[1]-V[1],U[0]-V[0])-a1;
+      while(span<=0) span+=2*Math.PI;
+      const fan=[V]; for(let j=0;j<=20;j++){ const a=a1+span*j/20; fan.push([V[0]+R*Math.cos(a),V[1]+R*Math.sin(a)]); }
+      s+='<polygon points="'+poly(fan.map(pc.f))+'" fill="'+SECT[pc.nm]+'" fill-opacity=".6" stroke="'+SECT[pc.nm]+'" stroke-width="1"/>';
+      const c=pc.f(V); dots.push([px(c[0]),py(c[1]),R*SC]);
+    });
+    PC.forEach(pc=>{
+      const n=pc.pts.length;
+      for(let i=0;i<n;i++){ const a=pc.f(pc.pts[i]), b=pc.f(pc.pts[(i+1)%n]); s+=line(a,b,COL[pc.e[i]],2.4); addSeg(a,b); }
+      const i=pc.ri; s+=rightMark(pc.pts[i],pc.pts[(i+n-1)%n],pc.pts[(i+1)%n],pc.f,segs);
+    });
+    const p3=PC[2].f, p2=PC[1].f;
+    const hinge=[g.M,g.P,p2(g.Q),p3(g.N)];
+    hinge.forEach(h=>{ s+='<circle cx="'+px(h[0]).toFixed(2)+'" cy="'+py(h[1]).toFixed(2)+'" r="3.5" fill="#333"/>'; dots.push([px(h[0]),py(h[1]),4]); });
+    const sx=all.reduce((a,p)=>a+p[0],0)/all.length, sy=all.reduce((a,p)=>a+p[1],0)/all.length; cx0=px(sx); cy0=py(sy);
+    if(th===0) labels.push({n:'A',p:g.A},{n:'D',p:g.D},{n:'C',p:g.C},{n:'K',p:g.K},{n:'N',p:g.N},{n:'Q',p:g.Q});
+    else labels.push({n:'Q',p:p2(g.Q)},{n:'N',p:p3(g.N)});
+    labels.push({n:'B',p:g.B},{n:'H',p:g.H},{n:'M',p:g.M},{n:'P',p:g.P});
+  } else {
+    [[g.A,g.B],[g.B,g.C],[g.C,g.A]].forEach(e=>{ s+=line(e[0],e[1],COL.o,2.4); addSeg(e[0],e[1]); });
+    s+=line(g.H,g.K,COL.c,1.5,' stroke-dasharray="5 4"'); addSeg(g.H,g.K);
+    [[g.P,g.Q],[g.M,g.H],[g.N,g.K]].forEach(e=>{ s+=line(e[0],e[1],COL.c,2.4); addSeg(e[0],e[1]); });
+    s+=rightMark(g.H,g.M,g.P,v=>v,segs)+rightMark(g.K,g.N,g.Q,v=>v,segs);
+    [g.M,g.P,g.Q,g.N].forEach(h=>{ s+='<circle cx="'+px(h[0]).toFixed(2)+'" cy="'+py(h[1]).toFixed(2)+'" r="3.5" fill="#333"/>'; dots.push([px(h[0]),py(h[1]),4]); });
+    labels.push({n:'A',p:g.A},{n:'D',p:g.D},{n:'C',p:g.C},{n:'H',p:g.H},{n:'K',p:g.K},{n:'N',p:g.N},{n:'Q',p:g.Q},{n:'B',p:g.B},{n:'M',p:g.M},{n:'P',p:g.P});
+  }
+  if(th===0){
+    [g.A,g.D].forEach(h=>{ s+='<circle cx="'+px(h[0]).toFixed(2)+'" cy="'+py(h[1]).toFixed(2)+'" r="9" fill="none" stroke="var(--accent)" stroke-width="2.5"/>'; dots.push([px(h[0]),py(h[1]),11]); });
+  }
+  [g.B,g.C].forEach(h=>dots.push([px(h[0]),py(h[1]),4]));
+  s+=placeLabels(labels,segs,dots,cx0,cy0);
+  document.getElementById('graph').innerHTML=s;
+  placeSpots(g);
+  updateInfo(g,band);
+}
+
+// transparent touch targets over A and D, the same radius as the grab test in startDrag
+const GRAB=32;
+function placeSpots(g){
+  [['spot-A',g.A],['spot-D',g.D]].forEach(([id,p])=>{ const st=document.getElementById(id).style; st.display=th===0?'block':'none';
+    st.left=((px(p[0])-GRAB)/W*100).toFixed(3)+'%'; st.top=((py(p[1])-GRAB)/H*100).toFixed(3)+'%'; st.width=(2*GRAB/W*100).toFixed(3)+'%'; st.height=(2*GRAB/H*100).toFixed(3)+'%'; });
+}
+function updateInfo(g,band){
+  const lg=[];
+  lg.push('<span><i style="background:var(--c-blue)"></i>もとの三角形の辺</span>');
+  lg.push('<span><i style="background:var(--c-red)"></i>切り分ける線</span>');
+  if(g.ok) ['A','B','C','D'].forEach(n=>lg.push('<span><b style="background:'+SECT[n]+';opacity:.6"></b>'+T('\\angle\\mathrm{'+n+'}')+'</span>'));
+  lg.push('<span><i class="dot"></i><span>'+T('\\mathrm{A}')+' から '+T('\\mathrm{BC}')+' への垂線</span></span>');
+  if(g.ok&&th>0) lg.push('<span><i class="dash"></i>もとの位置</span>');
+  if(band) lg.push('<span><b style="background:var(--c-red);opacity:.55;height:6px"></b><span>'+T('\\mathrm{D}')+' を置くと切り分けられない範囲（白抜きの <span style="display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid var(--c-red);background:#fff"></span> のはしはふくまない）</span></span>');
+  if(th===0) lg.push('<span><b class="ring"></b>ドラッグできる点</span>');
+  const lgs=lg.join('');
+  if(lgs!==lastLegend){ lastLegend=lgs; document.getElementById('legend').innerHTML=lgs; }
+
+  const ang=(V,U,Wp)=>{ const a=sub(U,V), b=sub(Wp,V); return Math.acos((a[0]*b[0]+a[1]*b[1])/len(a)/len(b))*180/Math.PI; };
+  const rows=[];
+  if(!g.ok){
+    rows.push('<span class="warn">垂線の足 '+T('\\mathrm{H}, \\mathrm{K}')+' が線分 '+T('\\mathrm{PQ}')+' の外に出ます。この '+T('\\mathrm{D}')+' では 4 つに切り分けられません。</span>');
+    rows.push(T('\\mathrm{D}')+' を帯の外へ動かしてみましょう'+NW('\\mathrm{A}','（')+' からの垂線の足より '+T('\\mathrm{C}')+' 側なら必ず切り分けられます）。');
+  } else {
+    if(th===0) rows.push('4 つの断片に切り分けました。回す角を大きくすると並べかわります。');
+    else if(th<180) rows.push('断片を回しています。'+T('\\theta='+th+'^\\circ')+' から '+T('180^\\circ')+' まで回すと長方形になります。');
+    else rows.push('<span class="done">長方形になりました。</span> 4 つの角が点 '+T('\\mathrm{B}')+' にすき間なく集まっています。');
+    if(g.edge) rows.push('この '+T('\\mathrm{D}')+' では垂線の足 '+T('\\mathrm{H}')+' が '+T('\\mathrm{P}')+' に、'+T('\\mathrm{K}')+' が '+T('\\mathrm{Q}')+' に重なり、断片 '+NW('\\mathrm{BMHP}','',',')+' '+T('\\mathrm{QCNK}')+' は三角形 '+NW('\\mathrm{BMP}','',',')+' '+T('\\mathrm{QCN}')+' になります。');
+    rows.push(T('\\angle\\mathrm{A}'+angEq(ang(g.A,g.B,g.C))+'^\\circ,\\quad \\angle\\mathrm{B}'+angEq(ang(g.B,g.A,g.C))+'^\\circ,\\quad \\angle\\mathrm{C}'+angEq(ang(g.C,g.A,g.B))+'^\\circ'));
+    rows.push(T('\\angle\\mathrm{A}+\\angle\\mathrm{B}+\\angle\\mathrm{C}+\\angle\\mathrm{D}=180^\\circ+180^\\circ=360^\\circ'));
+    const sd=sides(g);
+    rows.push('できる長方形：'+NW('\\text{縦}=2\\mathrm{MH}'+sd.V,'','，')+T('\\text{横}=\\mathrm{PQ}'+sd.L));
+    rows.push(T('(\\text{縦})\\times(\\text{横})=\\triangle\\mathrm{ABC}=10\\times '+fmt(ay)+'\\div 2='+fmt(5*ay)));
+  }
+  const html=rows.map(r=>'<div>'+r+'</div>').join('');
+  if(html!==lastCalc){ lastCalc=html; document.getElementById('live-calc').innerHTML=html; }
+
+  const sl=document.getElementById('th-slider'), bt=document.getElementById('anim-th');
+  sl.disabled=!g.ok; bt.disabled=!g.ok;
+  sl.value=Math.round(th); document.getElementById('th-value').innerHTML=T(Math.round(th)+'^\\circ');
+  bt.textContent=uTo===180?'もとの三角形に戻す':'長方形に変形する';
+}
+
+function R(n){ return T('\\mathrm{'+n+'}'); }
+function RC(n){ return NW('\\mathrm{'+n+'}','',','); }
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 鋭角三角形をかき、辺 '+R('BC')+' 上に点 '+R('D')+' をとる',
+      formula:'\\triangle\\mathrm{ABC}\\ \\text{を四角形 ABDC と見る}\\qquad \\angle\\mathrm{D}=180^\\circ' },
+    { label:'Step 2: 一組の対辺 '+RC('AB')+' '+R('DC')+' の中点を結ぶ',
+      formula:'\\mathrm{P}\\ (\\mathrm{AB}\\text{ の中点}),\\quad \\mathrm{Q}\\ (\\mathrm{DC}\\text{ の中点}),\\quad \\text{線分 }\\mathrm{PQ}' },
+    { label:'Step 3: 残りの辺 '+RC('BD')+' '+R('CA')+' の中点 '+RC('M')+' '+R('N')+' から垂線を下ろす',
+      formula:'\\mathrm{MH}\\perp\\mathrm{PQ},\\qquad \\mathrm{NK}\\perp\\mathrm{PQ}' },
+    { label:'Step 4: 4 つの断片に切り分ける',
+      formula:'\\mathrm{BMHP},\\quad \\mathrm{MDQH},\\quad \\mathrm{QCNK},\\quad \\mathrm{NAPK}' },
+    { label:'Step 5: 中点を中心に半回転させると、'+RC('A')+' '+RC('C')+' '+R('D')+' が '+R('B')+' に重なる',
+      formula:'\\mathrm{MD}=\\mathrm{MB},\\quad \\mathrm{PA}=\\mathrm{PB},\\quad \\mathrm{QC}=\\mathrm{QD}\\ \\text{（C は D に重なってから D と一緒に B へ）}' },
+    { label:'Step 6: '+R('B')+' のまわりに 4 つの角が集まる',
+      formula:'\\angle\\mathrm{A}+\\angle\\mathrm{B}+\\angle\\mathrm{C}+\\angle\\mathrm{D}=180^\\circ+180^\\circ=360^\\circ\\ \\text{（すき間も重なりもない）}' },
+    { label:'Step 7: 中点 '+RC('P')+' '+RC('M')+' '+RC('Q')+' '+R('N')+' のところでは 2 つの角を合わせて一直線',
+      formula:'\\angle\\mathrm{BPH}+\\angle\\mathrm{APK}=180^\\circ,\\quad \\angle\\mathrm{BMH}+\\angle\\mathrm{DMH}=180^\\circ\\ \\text{など}' },
+    { label:'Step 8: 残る 4 つの角は垂線の足 '+RC('H')+' '+R('K')+' の直角',
+      formula:'\\angle\\mathrm{PHM}=\\angle\\mathrm{QHM}=\\angle\\mathrm{QKN}=\\angle\\mathrm{PKN}=90^\\circ' },
+    { label:'Step 9: 4 つの角がすべて直角の四角形だから長方形（下の図で回す角を最後まで動かす）',
+      formula:'\\text{面積はそのままで長方形に変形できる}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function stopTh(){ if(thAnim){ cancelAnimationFrame(thAnim); thAnim=null; } }
+function stopD(){ if(dAnim){ cancelAnimationFrame(dAnim); dAnim=null; } }
+const ease=p=>p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+
+function animTh(){
+  stopTh();
+  uTo=uTo===180?0:180;
+  const from=th, to=uTo, dur=Math.max(400,3000*Math.abs(to-from)/180);
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    th=pr<1?Math.round(from+(to-from)*ease(pr)):to;   // whole degrees, so the shown angle is exact
+    draw();
+    thAnim=pr<1?requestAnimationFrame(frame):null;
+  }
+  thAnim=requestAnimationFrame(frame);
+}
+function animD(){
+  stopD();
+  const start=de, far=(de-1>9-de)?1:9, dur=5200;
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1);
+    const half=pr<0.5?ease(pr*2):ease((1-pr)*2);
+    de=pr<1?start+(far-start)*half:start;
+    draw();
+    dAnim=pr<1?requestAnimationFrame(frame):null;
+  }
+  dAnim=requestAnimationFrame(frame);
+}
+
+function setA(x,y){
+  x=Math.max(1,Math.min(9,x)); y=Math.max(3,Math.min(8.5,y));
+  const r=Math.hypot(x-5,y), R=Math.sqrt(27);          // keep angle A acute (A outside the circle on BC)
+  if(r<R){ const k=R/Math.max(r,1e-6); x=5+(x-5)*k; y=Math.max(3,y*k); }
+  x=Math.round(x*10)/10; y=Math.round(y*10)/10;
+  while((x-5)*(x-5)+y*y<27-1e-9) y=Math.round((y+0.1)*10)/10;
+  ax=Math.max(1,Math.min(9,x)); ay=Math.min(8.5,y);
+}
+function setD(x){ de=Math.round(Math.max(1,Math.min(9,x))*10)/10; }
+
+function setupControls(){
+  const sl=document.getElementById('th-slider');
+  sl.addEventListener('input',()=>{ const v=parseFloat(sl.value); stopTh(); th=v; uTo=th===180?180:0; draw(); });
+  document.getElementById('anim-th').addEventListener('click',animTh);
+  document.getElementById('anim-d').addEventListener('click',animD);
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let drag=null, lastTouch=0;
+  function toV(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  function startDrag(cx,cy){
+    if(th!==0) return;
+    const v=toV(cx,cy), g=geom();
+    const dA=Math.hypot(v[0]-px(g.A[0]),v[1]-py(g.A[1])), dD=Math.hypot(v[0]-px(g.D[0]),v[1]-py(g.D[1]));
+    if(Math.min(dA,dD)>GRAB) return;
+    stopTh(); stopD(); drag=dA<=dD?'A':'D'; moveDrag(cx,cy);
+  }
+  function moveDrag(cx,cy){
+    if(!drag) return;
+    const v=toV(cx,cy), x=(v[0]-OX)/SC, y=(OY-v[1])/SC;
+    if(drag==='A') setA(x,y); else setD(x);
+    draw();
+  }
+  function endDrag(){ drag=null; }
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(drag){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); const t=e.touches[0]; startDrag(t.clientX,t.clientY); },{passive:true});
+  wrap.addEventListener('touchmove',e=>{ if(drag){ e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',()=>{ lastTouch=Date.now(); endDrag(); });
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); endDrag(); });
+}
+
+function init(){
+  const spans={'f-180a':'180^\\circ','f-ABC':'\\mathrm{ABC}','f-BC':'\\mathrm{BC}','f-D':'\\mathrm{D}','f-D180':'\\angle\\mathrm{D}=180^\\circ',
+    'f-ABDC':'\\mathrm{ABDC}','f-360':'360^\\circ','f-pc2':'\\mathrm{MDQH}','f-M':'\\mathrm{M}','f-pc4':'\\mathrm{NAPK}','f-P':'\\mathrm{P}',
+    'f-th':'\\theta','f-pc3':'\\mathrm{QCNK}','f-pc1':'\\mathrm{BMHP}','lbl-th':'\\theta','f-0deg':'0^\\circ','f-A2':'\\mathrm{A}',
+    'f-D2':'\\mathrm{D}','f-D3':'\\mathrm{D}','f-D4':'\\mathrm{D}','f-BC2':'\\mathrm{BC}'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  document.getElementById('anim-d').innerHTML=T('\\mathrm{D}')+' を辺 '+T('\\mathrm{BC}')+' 上で動かす';
+  tex('\\angle\\mathrm{A}+\\angle\\mathrm{B}+\\angle\\mathrm{C}+\\angle\\mathrm{D}=180^\\circ+180^\\circ=360^\\circ',document.getElementById('f-rule'),true);
+  tex('\\text{実際に鋭角三角形をかき、長方形に変形できるか確かめよ。}',document.getElementById('f-problem'),true);
+  tex('\\begin{gathered}\\text{変形できる。}\\\\ \\text{辺 BC 上に点 D をとり、}\\triangle\\mathrm{ABC}\\text{ を}\\\\ \\angle\\mathrm{D}=180^\\circ\\text{ の四角形 ABDC と見て同じ手順で切り分けると、}\\\\ \\text{面積を変えずに長方形に並べかえられる。}\\\\ \\text{（D は、H, K が線分 PQ 上に来るようにとる。}\\\\ \\text{A から BC に下ろした垂線の足と C の間なら必ずよい）}\\end{gathered}',document.getElementById('result-box'),true);
+  document.getElementById('note-box').innerHTML='切り分けられるのは、垂線の足 '+T('\\mathrm{H}, \\mathrm{K}')+' が線分 '+T('\\mathrm{PQ}')+' 上に来るときです。'+
+    T('\\mathrm{D}')+' を、'+T('\\mathrm{A}')+' から '+T('\\mathrm{BC}')+' に下ろした垂線の足より '+T('\\mathrm{C}')+' 側に置けば、どんな鋭角三角形でもこの条件が成り立ちます。'+
+    T('\\mathrm{A}')+' を右下へ動かして三角形を低くすると、'+T('\\mathrm{D}')+' を置けない範囲が辺 '+T('\\mathrm{BC}')+' にそった帯で現れます。長方形の縦の 2 辺は、'+T('\\mathrm{MH}')+' を 2 本つないだものと '+T('\\mathrm{NK}')+' を 2 本つないだもので、'+T('\\mathrm{MH}=\\mathrm{NK}')+' です。';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  draw();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

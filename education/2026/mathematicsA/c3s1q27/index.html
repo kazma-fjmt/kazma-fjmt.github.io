@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>地球儀上の航路と中心を通る切り口</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .problem-text { text-align: left; font-size: 1rem; }
+  .problem-text .katex { font-size: 1.05rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > i.band-or { height: 9px; border-radius: 4px; background: rgba(230,126,34,.4); }
+  .legend > span > i.thin { height: 2px; }
+  .legend > span > i.dash-dk { width: 29px; height: 2px; border-radius: 0; background: repeating-linear-gradient(90deg, #666 0 6.25px, transparent 6.25px 11.25px); }
+  .legend > span > i.dot-gr { height: 2px; border-radius: 0; background: repeating-linear-gradient(90deg, #999 0 2.5px, transparent 2.5px 6.25px); }
+  .legend > span > i.back { height: 3px; opacity: .55; }
+  .legend > span > b.disc { width: 16px; height: 16px; border-radius: 50%; border: 2px solid; }
+  .legend > span > i.dash-pu { width: 29px; height: 2.5px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--c-purple) 0 6.25px, transparent 6.25px 11.25px); }
+  .legend > span > b.ring-bl { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid var(--c-blue); background: none; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>地球儀上の航路と中心を通る切り口</h1>
+  <p class="subtitle">地球儀の上でひもをピンと張ったときの航路が、地球の中心を通る平面で地球を切った切り口の円の一部になっていることを、立体を回しながら確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>考えやすいように、地球を中心 <span id="f-O"></span> の球と考えます。大阪とロサンゼルスは、どちらもほぼ北緯 <span id="f-34"></span> の位置にあります。北緯 <span id="f-34b"></span> とは、中心 <span id="f-O2"></span> と都市を結ぶ線分が、赤道をふくむ平面と <span id="f-34c"></span> の角をつくるということです。</p>
+  <p>球を平面で切ると、切り口はいつも円になります。北緯 <span id="f-34d"></span> の緯線は、地軸に垂直な平面で切った切り口の円です。その円の中心は地軸の上にあり、地球の中心 <span id="f-O3"></span> とは一致しません。</p>
+  <div class="formula-box" id="f-rule"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box problem-text" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">ひもを張る</button>
+    <button class="tab" id="tab2">真横から見る</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div id="ctl1">
+    <div class="slider-row">
+      <label>平面の傾き</label>
+      <input type="range" id="p-slider" min="0" max="90" step="0.1" value="0">
+      <span class="slider-val" id="p-value">0°</span>
+    </div>
+    <div class="anim-btn-row">
+      <button class="btn primary" id="anim-pull">ひもをピンと張る</button>
+      <button class="btn" id="reset-p" disabled>緯線にもどす</button>
+    </div>
+  </div>
+  <div id="ctl2" style="display:none">
+    <div class="anim-btn-row">
+      <button class="btn primary" id="view-oab">航路の平面を真横から見る</button>
+      <button class="btn" id="view-lat">緯線の平面を真横から見る</button>
+      <button class="btn" id="view-0">はじめの向き</button>
+    </div>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 450" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">図の上で指を左右に動かすと地球が回り、そのまま上下にも動かすと見下ろす向きが変わります。<span style="white-space:nowrap">図の上で指を上下に動かし始めると、画面がスクロールします。</span></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box problem-text" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// "$...$" -> KaTeX, kept on one line with an adjacent opening bracket and trailing punctuation
+function md(s){return s.replace(/([（「]*)\$([^$]+)\$([、。，,）」：・]*)/g,(m,a,l,b)=>'<span style="white-space:nowrap">'+a+T(l)+b+'</span>');}
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v); if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+
+const W=600,H=450,CX=300,CY=228,S=178;
+const DEG=Math.PI/180, PHI=34*DEG, DLON=107*DEG;          // Osaka 135E, Los Angeles 118W
+const CH=Math.cos(PHI)*Math.sin(DLON/2), MO=Math.cos(PHI)*Math.cos(DLON/2), HZ=Math.sin(PHI);
+const PA=[-CH,-MO,HZ], PB=[CH,-MO,HZ], PM=[0,-MO,HZ];
+const PSTAR=Math.atan2(HZ,MO)/DEG;                        // tilt where the plane contains O (48.59...)
+const VIEW0={g:0,b:22};
+let mode=1, psi=0, gam=VIEW0.g, bet=VIEW0.b, animId=null;
+
+const add=(p,q)=>[p[0]+q[0],p[1]+q[1],p[2]+q[2]];
+const mul=(p,k)=>[p[0]*k,p[1]*k,p[2]*k];
+function proj(p){
+  const cg=Math.cos(gam*DEG), sg=Math.sin(gam*DEG), cb=Math.cos(bet*DEG), sb=Math.sin(bet*DEG);
+  const x1=p[0]*cg-p[1]*sg, y1=p[0]*sg+p[1]*cg;
+  return {x:CX+S*x1, y:CY-S*(y1*sb+p[2]*cb), d:-y1*cb+p[2]*sb};
+}
+function cut(ps){                       // plane through chord AB tilted by ps degrees
+  const q=ps*DEG, dv=[0,-Math.cos(q),Math.sin(q)];
+  const md=MO*Math.cos(q)+HZ*Math.sin(q);
+  const r=Math.sqrt(Math.max(0,1-MO*MO-HZ*HZ+md*md));
+  const c=add(PM,mul(dv,-md));
+  const tau=Math.asin(Math.min(1,CH/r));
+  return {dv,c,r,tau,dist:Math.abs(HZ*Math.cos(q)-MO*Math.sin(q)),arc:2*r*tau,
+    at:t=>add(c,add(mul([1,0,0],r*Math.sin(t)),mul(dv,r*Math.cos(t))))};
+}
+const sample=(f,a,b,n)=>{const o=[];for(let i=0;i<=n;i++)o.push(f(a+(b-a)*i/n));return o;};
+const latPt=t=>[Math.cos(PHI)*Math.sin(t),-Math.cos(PHI)*Math.cos(t),HZ];
+const merPt=(lon,lat)=>[Math.cos(lat)*Math.sin(lon),-Math.cos(lat)*Math.cos(lon),Math.sin(lat)];
+
+let OBST=[];
+function curve(pts,col,w,opt){            // front solid, back dashed
+  opt=opt||{};
+  const P=pts.map(proj); let f='',b='',prev=null;
+  P.forEach(q=>OBST.push(q));
+  for(let i=0;i<P.length;i++){
+    const vis=P[i].d>=-1e-9;
+    if(prev===null||prev!==vis){
+      const st=(i>0?P[i-1]:P[i]);
+      if(vis) f+='M '+st.x.toFixed(1)+' '+st.y.toFixed(1)+' '; else b+='M '+st.x.toFixed(1)+' '+st.y.toFixed(1)+' ';
+    }
+    if(vis) f+='L '+P[i].x.toFixed(1)+' '+P[i].y.toFixed(1)+' '; else b+='L '+P[i].x.toFixed(1)+' '+P[i].y.toFixed(1)+' ';
+    prev=vis;
+  }
+  const op=opt.op||1;
+  return {
+    back: b && !opt.noBack ? '<path d="'+b+'" fill="none" stroke="'+col+'" stroke-width="'+(w>=4?3.5:Math.min(w,2))+'" stroke-dasharray="5 4" opacity="'+(op*0.55).toFixed(2)+'"/>' : '',
+    front: f ? '<path d="'+f+'" fill="none" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round" opacity="'+op+'"/>' : ''
+  };
+}
+function seg(p,q,col,w,dash){
+  const a=proj(p), b=proj(q);
+  for(let i=0;i<=12;i++) OBST.push({x:a.x+(b.x-a.x)*i/12, y:a.y+(b.y-a.y)*i/12});
+  return '<line x1="'+a.x.toFixed(1)+'" y1="'+a.y.toFixed(1)+'" x2="'+b.x.toFixed(1)+'" y2="'+b.y.toFixed(1)+'" stroke="'+col+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="'+dash+'"':'')+'/>';
+}
+function disc(pts,fill){
+  return '<polygon points="'+pts.map(p=>{const q=proj(p);return q.x.toFixed(1)+','+q.y.toFixed(1);}).join(' ')+'" fill="'+fill+'"/>';
+}
+let PLACED=[], PTS=[];
+function place(x,y,pref,ring){             // label slot that keeps away from drawn ink and from other points
+  let best=null, bs=null;
+  for(const rad of [16,19,22,25,29,33]){
+    for(let k=0;k<24;k++){
+      const a=pref+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/12;
+      const lx=x+rad*Math.cos(a), ly=y+rad*Math.sin(a);
+      if(lx<14||lx>W-14||ly<14||ly>H-14) continue;
+      let m=1e9, near=1, margin=1;
+      for(const o of OBST){ const dd=Math.hypot(o.x-lx,o.y-ly); if(dd<m) m=dd; }
+      for(const o of PLACED){ const dd=Math.hypot(o.x-lx,o.y-ly)-6; if(dd<m) m=dd; }
+      if(ring&&Math.hypot(x-lx,y-ly)<ring+11) m=Math.min(m,0);
+      for(const o of PTS){                 // another point must not be (nearly) as close as its own point
+        const ds=Math.hypot(o.x-x,o.y-y); if(ds<3) continue;
+        const dc=Math.hypot(o.x-lx,o.y-ly);
+        if(dc<rad) near=0; else if(ds>=10&&dc<rad+8) margin=0;
+      }
+      const sc=[m>=11?1:0,near,margin,m];
+      if(m>=12&&near&&margin){ PLACED.push({x:lx,y:ly}); return [lx,ly]; }
+      if(!bs||sc[0]>bs[0]||(sc[0]===bs[0]&&(sc[1]>bs[1]||(sc[1]===bs[1]&&(sc[2]>bs[2]||(sc[2]===bs[2]&&sc[3]>bs[3])))))){ bs=sc; best=[lx,ly]; }
+    }
+  }
+  PLACED.push({x:best[0],y:best[1]});
+  return best;
+}
+function lbl(x,y,s,col){
+  return '<foreignObject x="'+(x-13).toFixed(1)+'" y="'+(y-13).toFixed(1)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;color:'+col+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(s)+'</div></foreignObject>';
+}
+function dot(p,col,r){
+  const q=proj(p), vis=q.d>=-1e-9 || r<4;
+  OBST.push(q); PTS.push({x:q.x,y:q.y});
+  return '<circle cx="'+q.x.toFixed(1)+'" cy="'+q.y.toFixed(1)+'" r="'+r+'" fill="'+(vis?col:'#fff')+'" stroke="'+col+'" stroke-width="2"'+(vis?'':' opacity=".7"')+'/>';
+}
+
+function isOAB(){ return Math.abs(gam)<1e-9 && Math.abs(bet-PSTAR)<1e-9; }
+function isLat(){ return Math.abs(gam)<1e-9 && Math.abs(bet)<1e-9; }
+
+function draw(){
+  OBST=[]; PLACED=[]; PTS=[];
+  const ps = mode===1 ? psi : PSTAR, C=cut(ps), atO=Math.abs(ps-PSTAR)<1e-9;
+  const flags={tilt0: mode===1 && ps===0, perp: mode===1 && !atO, ring: atO, latDisc: mode===2, chord: mode===1};
+  let s='<circle cx="'+CX+'" cy="'+CY+'" r="'+S+'" fill="#eef6fc" stroke="#a9c8e2" stroke-width="1.5"/>';
+  for(let k=0;k<12;k++) s+=curve(sample(t=>merPt(k*30*DEG,t),-90*DEG,90*DEG,36),'#d3e3f0',1,{noBack:true}).front;
+  for(const la of [-60,-30,30,60]) s+=curve(sample(t=>merPt(t,la*DEG),0,2*Math.PI,72),'#d3e3f0',1,{noBack:true}).front;
+  OBST=[];
+  for(let k=0;k<144;k++) OBST.push({x:CX+S*Math.cos(k*Math.PI/72), y:CY+S*Math.sin(k*Math.PI/72)});
+  const parts=[
+    curve(sample(t=>merPt(t,0),0,2*Math.PI,120),'var(--c-red)',2),
+    curve(sample(t=>merPt(-DLON/2,t),0,90*DEG,30),'#999',1.3),
+    curve(sample(t=>merPt(DLON/2,t),0,90*DEG,30),'#999',1.3),
+    curve(sample(latPt,0,2*Math.PI,120),'var(--c-orange)',2),
+    curve(sample(latPt,-DLON/2,DLON/2,60),'rgba(230,126,34,.4)',9),
+    curve(sample(C.at,0,2*Math.PI,140),'var(--c-blue)',2),
+    curve(sample(C.at,-C.tau,C.tau,70),'var(--c-blue)',4.5)
+  ];
+  parts.forEach(p=>s+=p.back);
+  const BACKCOL=['var(--c-blue)','var(--c-blue)','var(--c-orange)','var(--c-orange)','var(--c-red)','#999','#999'];
+  flags.backCol=[5,6,3,4,0,1,2].map((k,i)=>parts[k].back?BACKCOL[i]:null).find(c=>c)||null;
+  if(flags.latDisc) s+=disc(sample(latPt,0,2*Math.PI,90),'rgba(230,126,34,.12)');
+  s+=disc(sample(C.at,0,2*Math.PI,90),'rgba(42,109,244,.13)');
+  const O=[0,0,0], N=[0,0,1];
+  s+=seg(O,N,'var(--c-red)',2);
+  s+=seg(O,merPt(-DLON/2,0),'#999',1,'2 3')+seg(O,merPt(DLON/2,0),'#999',1,'2 3');
+  s+=seg(O,PA,'#666',1.3,'5 4')+seg(O,PB,'#666',1.3,'5 4');
+  if(flags.chord) s+=seg(PA,PB,'#555',1.3);
+  if(flags.perp) s+=seg(O,C.c,'var(--c-purple)',2,'5 4')+dot(C.c,'var(--c-purple)',3.5);
+  parts.forEach(p=>s+=p.front);
+  const pO=proj(O);
+  if(flags.ring) s+='<circle cx="'+pO.x.toFixed(1)+'" cy="'+pO.y.toFixed(1)+'" r="9" fill="none" stroke="var(--c-blue)" stroke-width="2.5"><animate attributeName="r" values="8;14;8" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.25;1" dur="1.4s" repeatCount="indefinite"/></circle>';
+  s+=dot(O,'#222',4)+dot(N,'#222',4)+dot(PA,'#222',5)+dot(PB,'#222',5);
+  const out=p=>{const q=proj(p);return Math.atan2(q.y-CY,q.x-CX);};
+  const qA=proj(PA),qB=proj(PB),qN=proj(N);
+  let L=place(qN.x,qN.y,out(N)); s+=lbl(L[0],L[1],'\\mathrm{N}','#222');
+  L=place(qA.x,qA.y,out(PA)); s+=lbl(L[0],L[1],'\\mathrm{A}','#222');
+  L=place(qB.x,qB.y,out(PB)); s+=lbl(L[0],L[1],'\\mathrm{B}','#222');
+  L=place(pO.x,pO.y,Math.PI*0.75,flags.ring?14:0); s+=lbl(L[0],L[1],'\\mathrm{O}','#222');
+  document.getElementById('graph').innerHTML=s;
+  drawLegend(flags);
+  updateCalc(C,atO,ps);
+  document.getElementById('reset-p').disabled=psi===0;
+  document.getElementById('view-oab').disabled=isOAB();
+  document.getElementById('view-lat').disabled=isLat();
+  document.getElementById('view-0').disabled=gam===VIEW0.g&&bet===VIEW0.b;
+}
+
+function drawLegend(f){
+  const it=(sw,txt)=>'<span>'+sw+'<span>'+txt+'</span></span>';
+  let h='<span><span>'+md('$\\mathrm{A}$ 大阪、$\\mathrm{B}$ ロサンゼルス、$\\mathrm{O}$ 地球の中心、$\\mathrm{N}$ 北極点')+'</span></span>';
+  h+=it('<i style="background:var(--c-red)"></i>','赤道と地軸');
+  h+=it('<i class="thin" style="background:#999"></i><i class="dot-gr"></i>',md('東経 $135^\\circ$・西経 $118^\\circ$ の経線（点線は中心 $\\mathrm{O}$ まで）'));
+  if(f.latDisc) h+=it('<b class="disc" style="border-color:var(--c-orange);background:rgba(230,126,34,.12)"></b>',md('北緯 $34^\\circ$ の緯線と、緯線の平面の切り口'));
+  else h+=it('<i class="thin" style="background:var(--c-orange)"></i>',md('北緯 $34^\\circ$ の緯線'+(f.tilt0?'（傾き $0^\\circ$ では青と重なります）':'')));
+  h+=it('<i class="band-or"></i>',md('緯線の弧 $\\mathrm{AB}$（地図上の航路）'));
+  h+=it('<b class="disc" style="border-color:var(--c-blue);background:rgba(42,109,244,.13)"></b>',mode===1?'いまの平面の切り口（円とその内側）':md('$\\mathrm{A},\\ \\mathrm{B},\\ \\mathrm{O}$ を通る平面の切り口（円とその内側）'));
+  h+=it('<i style="background:var(--c-blue);height:5px"></i>',md(f.ring?'ひもの道（弧 $\\mathrm{AB}$）':'弧 $\\mathrm{AB}$（ひもの道の候補）'));
+  if(f.chord) h+=it('<i class="thin" style="background:#555"></i>',md('弦 $\\mathrm{AB}$（平面を傾ける軸）'));
+  if(f.perp) h+=it('<i class="dash-pu"></i>',md('$\\mathrm{O}$ から平面に下ろした垂線（長さ $d$）'));
+  if(f.ring) h+=it('<b class="ring-bl"></b>',md('平面が通る中心 $\\mathrm{O}$'));
+  h+=it('<i class="dash-dk"></i>',md('線分 $\\mathrm{OA}$、$\\mathrm{OB}$（地球の内部）'));
+  if(f.backCol) h+=it('<i class="back" style="width:29px;border-radius:0;background:repeating-linear-gradient(90deg, '+f.backCol+' 0 6.25px, transparent 6.25px 11.25px)"></i>','地球の裏側にある部分（それぞれの色の破線）');
+  document.getElementById('legend').innerHTML=h;
+}
+
+const LATARC=Math.cos(PHI)*DLON;                          // length of the latitude arc AB, in units of R
+function updateCalc(C,atO,ps){
+  const box=document.getElementById('live-calc');
+  const O=T('\\mathrm{O}');
+  if(mode===1){
+    const dS=atO?'d=0':'d \\fallingdotseq '+apx(C.dist)+'R', rS=atO?'r=R':'r \\fallingdotseq '+apx(C.r)+'R';
+    let h='<div>'+md('中心 $\\mathrm{O}$ から平面までの距離 $'+dS+'$')+'</div>';
+    h+='<div>'+md('切り口の円の半径 $'+rS+'$')+'</div>';
+    h+='<div>'+md((atO?'ひもの道（青い弧 $\\mathrm{AB}$）':'青い弧 $\\mathrm{AB}$（ひもの道の候補）')+'の長さ $\\fallingdotseq '+apx(C.arc)+'R$、緯線の弧 $\\mathrm{AB}$ の長さ $\\fallingdotseq '+apx(LATARC)+'R$')+'</div>';
+    let m;
+    if(atO) m='<b style="color:var(--c-blue)">平面が中心 '+O+' を通りました。</b>切り口の円の半径は地球の半径 '+T('R')+' と等しくなり、ひもの道はいちばん短くなります。';
+    else if(ps<PSTAR) m='平面はまだ中心 '+O+' を通っていません。傾けるほど '+O+' に近づき、切り口の円が大きくなって、青い弧 '+T('\\mathrm{AB}')+' は短くなります。';
+    else m='平面が中心 '+O+' を通りこしました。'+O+' から離れるにつれて切り口の円は小さくなり、青い弧 '+T('\\mathrm{AB}')+' はまた長くなります。';
+    box.innerHTML=h+'<div>'+m+'</div>';
+  }else{
+    if(isOAB()) box.innerHTML='<div><b style="color:var(--c-blue)">航路の平面を真横から見ています。</b></div><div>青いひもの道は、中心 '+O+' を通る 1 本の線分に見えます。ひもは 3 点 '+T('\\mathrm{A},\\ \\mathrm{B},\\ \\mathrm{O}')+' をふくむ平面の上にあります。</div>';
+    else if(isLat()) box.innerHTML='<div><b style="color:var(--c-orange)">緯線の平面を真横から見ています。</b></div><div>オレンジの緯線は 1 本の線分に見えますが、その線分は中心 '+O+' より上を通ります。緯線の平面は '+O+' をふくみません。</div>';
+    else box.innerHTML='<div>ボタンをタップするか、図をドラッグして地球を回してください。</div><div>平面を真横から見ると、その平面の上にある図形は 1 本の線分に見えます。</div>';
+  }
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 図の記号を決める',
+      formula:'\\text{地球を中心 }\\mathrm{O}\\text{ の球とし、大阪を }\\mathrm{A}\\text{、ロサンゼルスを }\\mathrm{B}\\text{ とする}' },
+    { label:'Step 2: 2 つの都市の位置を図で読む',
+      formula:'\\begin{aligned}&\\mathrm{A},\\ \\mathrm{B}\\text{ はどちらも北緯 }34^\\circ \\\\ &\\text{線分 }\\mathrm{OA},\\ \\mathrm{OB}\\text{ と赤道をふくむ平面のなす角がどちらも }34^\\circ\\end{aligned}' },
+    { label:'Step 3: 地球儀上で結んだ航路とは',
+      formula:'\\text{地球儀の表面にそって、}\\mathrm{A}\\text{ と }\\mathrm{B}\\text{ の間にひもを緩みなく張ったときにできる道}' },
+    { label:'Step 4: 張ったひもを真横から見る（「ひもを張る」「真横から見る」のタブ）',
+      formula:'\\text{地球儀に張ったひもを真横から見ると、ひもは中心 }\\mathrm{O}\\text{ を通る 1 本の線分に見える}' },
+    { label:'Step 5: ひもがのっている平面',
+      formula:'\\text{ひもは、3 点 }\\mathrm{A},\\ \\mathrm{B},\\ \\mathrm{O}\\text{ をふくむ平面の上にある}' },
+    { label:'Step 6: その平面はただ 1 つに決まる',
+      formula:'\\mathrm{A},\\ \\mathrm{B},\\ \\mathrm{O}\\text{ は一直線上にないので、この 3 点を通る平面はただ 1 つ}' },
+    { label:'Step 7: その平面で地球を切った切り口',
+      formula:'\\text{切り口は、中心が }\\mathrm{O}\\text{ で、半径が地球の半径に等しい円}' },
+    { label:'Step 8: 地図上の航路（緯線）とのちがい',
+      formula:'\\begin{aligned}&\\text{北緯 }34^\\circ\\text{ の緯線は地軸に垂直な平面の切り口で、その平面は }\\mathrm{O}\\text{ を通らない} \\\\ &\\text{地球儀上の航路は、}\\mathrm{O}\\text{ を通る平面の切り口の円の弧 }\\mathrm{AB}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+const ease=p=>p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+function setPsi(v){
+  v=Math.max(0,Math.min(90,v));
+  if(Math.abs(v-PSTAR)<0.6) v=PSTAR;                       // hold the plane through O
+  psi=v;
+  document.getElementById('p-slider').value=v.toFixed(1);
+  document.getElementById('p-value').textContent=(v===PSTAR?'約 ':'')+(Math.round(v*10)/10).toFixed(1).replace(/\.0$/,'')+'°';
+}
+function pull(){
+  stopAnim();
+  const from = Math.abs(psi-PSTAR)<1e-9 ? 0 : psi, dur=600+2800*Math.abs(PSTAR-from)/PSTAR;
+  let t0=null; setPsi(from); draw();
+  function frame(ts){
+    if(!t0) t0=ts;
+    let pr=Math.min((ts-t0)/dur,1);
+    psi=from+(PSTAR-from)*ease(pr);
+    if(Math.abs(psi-PSTAR)<0.6) pr=1;                      // same snap as the slider
+    if(pr<1){ document.getElementById('p-slider').value=psi.toFixed(1);
+      document.getElementById('p-value').textContent=psi.toFixed(1).replace(/\.0$/,'')+'°'; }
+    else setPsi(PSTAR);
+    draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+function turnTo(g,b){
+  stopAnim();
+  const g0=gam, b0=bet, dist=Math.hypot(g-g0,b-b0), dur=500+dist*25;
+  let t0=null;
+  function frame(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/dur,1), e=ease(pr);
+    gam = pr<1 ? g0+(g-g0)*e : g; bet = pr<1 ? b0+(b-b0)*e : b;
+    draw();
+    animId = pr<1 ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function applyMode(){
+  stopAnim();
+  document.getElementById('tab1').classList.toggle('active',mode===1);
+  document.getElementById('tab2').classList.toggle('active',mode===2);
+  document.getElementById('ctl1').style.display=mode===1?'':'none';
+  document.getElementById('ctl2').style.display=mode===2?'':'none';
+  const O=T('\\mathrm{O}');
+  document.getElementById('mode-desc').innerHTML = mode===1 ?
+    md('地球の半径を $R$ とします。弦 $\\mathrm{AB}$ を軸にして、北緯 $34^\\circ$ の緯線の平面（傾き $0^\\circ$）を北のほうへ傾けていきます。どの平面でも切り口は円で、その円の弧 $\\mathrm{AB}$ がひもの道の候補です。「ひもをピンと張る」をタップすると、ひもが縮んでいき、平面が中心 $\\mathrm{O}$ を通ったところで止まります。') :
+    'ひもの道（青）と緯線（オレンジ）は、どちらも平面で地球を切った切り口の円の一部です。それぞれの平面を真横から見て、平面が中心 '+O+' を通るかどうかを比べます。';
+  draw();
+}
+
+function setupControls(){
+  const ps=document.getElementById('p-slider');
+  ps.addEventListener('input',()=>{ stopAnim(); setPsi(parseFloat(ps.value)); draw(); });
+  document.getElementById('anim-pull').addEventListener('click',pull);
+  document.getElementById('reset-p').addEventListener('click',()=>{ stopAnim(); setPsi(0); draw(); });
+  document.getElementById('view-oab').addEventListener('click',()=>turnTo(0,PSTAR));
+  document.getElementById('view-lat').addEventListener('click',()=>turnTo(0,0));
+  document.getElementById('view-0').addEventListener('click',()=>turnTo(VIEW0.g,VIEW0.b));
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, sx0=0, sy0=0, g0=0, b0=0, lastTouch=0, tp=null;
+  function pt(cx,cy){ const r=svg.getBoundingClientRect(); return [(cx-r.left)/r.width*W,(cy-r.top)/r.height*H]; }
+  function startDrag(cx,cy){
+    const p=pt(cx,cy);
+    if(p[0]<0||p[0]>W||p[1]<0||p[1]>H) return;
+    stopAnim(); dragging=true; sx0=p[0]; sy0=p[1]; g0=gam; b0=bet;
+  }
+  function moveDrag(cx,cy){
+    if(!dragging) return;
+    const p=pt(cx,cy);
+    let g=g0+(p[0]-sx0)*0.45, b=Math.max(-10,Math.min(90,b0+(p[1]-sy0)*0.45));
+    g=((g+180)%360+360)%360-180;
+    if(Math.abs(g)<2.5 && Math.abs(b-PSTAR)<2.5){ g=0; b=PSTAR; }
+    else if(Math.abs(g)<2.5 && Math.abs(b)<2.5){ g=0; b=0; }
+    else if(Math.abs(g-VIEW0.g)<1 && Math.abs(b-VIEW0.b)<1){ g=VIEW0.g; b=VIEW0.b; }
+    gam=g; bet=b; draw();
+  }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  // the globe turns only when a finger first moves sideways (then it also follows up and down);
+  // a vertical start scrolls the screen, and a tap without moving only stops the animation
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); endDrag(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+function init(){
+  const O=T('\\mathrm{O}');
+  ['f-O','f-O2','f-O3'].forEach(id=>document.getElementById(id).innerHTML=O);
+  ['f-34','f-34b','f-34c','f-34d'].forEach(id=>document.getElementById(id).innerHTML=T('34^\\circ'));
+  tex('\\begin{gathered}\\text{球を平面で切った切り口は円} \\\\ \\text{平面が中心 }\\mathrm{O}\\text{ を通るとき、切り口の円の半径は球の半径に等しい}\\end{gathered}', document.getElementById('f-rule'), true);
+  document.getElementById('f-problem').innerHTML=
+    '大阪とロサンゼルスを地球儀上で結んだ航路は、地球上のどの部分にあたるか。下の「動かして確かめよう」の図（地球の中心、地軸、赤道と、北緯 '+T('34^\\circ')+' の大阪とロサンゼルスをかき込んだ図）を用いて説明せよ。';
+  document.getElementById('result-box').innerHTML=
+    md('地球儀上で結んだ航路は、大阪 $\\mathrm{A}$、ロサンゼルス $\\mathrm{B}$、')+'地球の中心 '+O+' の 3 点を通る平面で地球を切ったときの切り口の円（中心が '+O+' で、半径が地球の半径に等しい円）のうち、大阪とロサンゼルスを結ぶ短いほうの弧にあたる。<br>'+
+    'これに対して、地図上の直線で結んだ航路（北緯 '+T('34^\\circ')+' の緯線）は、地軸に垂直な平面の切り口の円の弧で、その平面は中心 '+O+' を通らない。';
+  document.getElementById('note-box').innerHTML=
+    md('赤道上の 2 点や、同じ経線上の 2 点にひもを張ると、ひもは赤道や経線にそいます。赤道も経線も、地球の中心を通る平面の切り口の円です。図では、大阪を東経 $135^\\circ$、ロサンゼルスを西経 $118^\\circ$（経度の差 $107^\\circ$）として描いています。このとき、航路の平面の傾きは約 $48.6^\\circ$ で、ひもの道はいちばん北で北緯約 $48.6^\\circ$ まで北へふくらみます。');
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  setPsi(0);
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

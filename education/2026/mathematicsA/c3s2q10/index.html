@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>ハノイの塔の手数の表を埋める</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .formula-box.problem-text { text-align: left; }
+  .formula-box.problem-text > p { margin: .3rem 0; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+  .compare-table td.blank { min-width: 2.6rem; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.disk { width: 24px; height: 10px; }
+  .legend > span > b.box { width: 16px; height: 14px; background: none; border: 2px dashed var(--c-blue); }
+  .legend > span > b.q { width: 14px; height: 14px; background: none; border: 1.5px dashed #aaa; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>ハノイの塔の手数の表を埋める</h1>
+  <p class="subtitle">上の <span id="s-n"></span> 段をひとまとまりと見て、<span id="s-n1"></span> 段の手数を <span id="s-an"></span> で表し、その式で 5 段から 7 段までの手数を順に求めましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>3 本の棒と、大きさのちがう円盤があります。はじめは左の棒に、小さい円盤が上になるように積んであり、次の決まりに従って全部を右の棒へ移します。</p>
+  <p>（ア）1 回に 1 枚の円盤を、いずれかの棒に移す。これを 1 手という。<br>（イ）円盤の上に、より大きい円盤を乗せてはいけない。</p>
+  <p>4 段のときは、上の 3 段をひとまとまりと見て、「上の 3 段を真ん中へ」「いちばん下を右へ」「上の 3 段を右へ」の 3 つの場面に分けました。まとまりを動かす間、いちばん下の円盤はどの円盤よりも大きいので床と同じで、じゃまになりません。だから、まとまりを移す手数は 3 段の移動の手数と同じです。</p>
+  <div class="formula-box" id="f-four"></div>
+  <p>この考え方は 4 段に限りません。<span id="f-n"></span> 段の移動に必要な手数を <span id="f-an"></span> として、段数が 1 つ増えたときの手数を式で表します。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box problem-text" id="f-problem">
+    <p><span id="p-n"></span> 段の移動に必要な手数を <span id="p-an"></span> とするとき、<span id="p-n1"></span> 段の移動に必要な手数 <span id="p-an1"></span> を、<span id="p-an2"></span> を用いて式で表せ。さらに、5 段、6 段、7 段について移動に必要な手数を求め、次の表の空欄を埋めよ。</p>
+    <div class="table-wrap"><table class="compare-table" id="prob-table"></table></div>
+  </div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">円盤で確かめる</button>
+    <button class="tab" id="tab2">表を順に埋める</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="n-row">
+    <label>円盤の枚数</label>
+    <input type="range" id="n-slider" min="2" max="7" step="1" value="5">
+    <span class="slider-val" id="n-value">5 枚</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="b1"></button>
+    <button class="btn" id="b2"></button>
+    <button class="btn" id="b3"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 392" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap" id="tbl-wrap"><table class="compare-table" id="fill-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+const $=id=>document.getElementById(id);
+
+const W=600,H=392,PX=[120,300,480],PEG=['左','真ん中','右'];
+const BASEY=290,DH=18,PEGTOP=160,LIFT=PEGTOP-6-DH;
+const BX=40,BW=520,BY=330,BH=20;
+const Y0=330,SC=2;
+const A=[0,1,3,7,15,31,63,127];
+const BLUE='#9cc2f7',ORANGE='#f7c08f';
+const GAP=320;
+function dw(d){ return 36+22*d; }
+function slotTop(i){ return BASEY-(i+1)*DH; }
+function colX(n){ return 105+(n-1)*75; }
+function ease(p){ return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+const BLOCKPEG=[0,1,1,2], BOTPEG=[0,0,2,2];
+
+let mode=1, N=5, stage=0, kFill=2, anim=null, playing=false, nextAt=0, rafId=null;
+let lcKey='', lgKey='';
+
+function init(){
+  const sp={'s-n':'n','s-n1':'n+1','s-an':'a_n','f-n':'n','f-an':'a_n','p-n':'n','p-an':'a_n','p-n1':'n+1','p-an1':'a_{n+1}','p-an2':'a_n'};
+  for(const id in sp) $(id).innerHTML=T(sp[id]);
+  tex('\\text{4 段の手数}\\quad 7+1+7=15', $('f-four'), true);
+  let r1='<tr><th class="rowhead">段数</th>', r2='<tr><th class="rowhead">手数</th>';
+  for(let n=1;n<=7;n++){ r1+='<td>'+n+'</td>'; r2+=n<=2?'<td>'+A[n]+'</td>':'<td class="blank"></td>'; }
+  $('prob-table').innerHTML=r1+'<td>'+T('\\cdots')+'</td></tr>'+r2+'<td>'+T('\\cdots')+'</td></tr>';
+  tex('\\begin{gathered} a_{n+1}=2a_n+1 \\\\[8pt] \\begin{array}{c|ccccccc} \\text{段数} & 1 & 2 & 3 & 4 & 5 & 6 & 7 \\\\ \\hline \\text{手数} & 1 & 3 & 7 & 15 & 31 & 63 & 127 \\end{array} \\end{gathered}', $('result-box'), true);
+  $('note-box').innerHTML='いちばん下の円盤は、少なくとも 1 回は動かさなければなりません。いちばん下の円盤を動かせるのは、その上に何も乗っておらず、行き先の棒も空いているときだけです。そのとき上の '+T('n')+' 枚はすべて残りの棒にそろっています。はじめていちばん下を動かす前に、上の '+T('n')+' 枚をそろえるのに少なくとも '+T('a_n')+' 手かかります。最後にいちばん下を右へ動かしたあと、上の '+T('n')+' 枚を右へ積み直すのにまた少なくとも '+T('a_n')+' 手かかります。いちばん下を 2 回以上動かすと、そのたびに上の '+T('n')+' 枚をそろえ直すので、手数はもっと増えます。だから、'+T('n+1')+' 段は '+T('2a_n+1')+' 手より少なくはできません。';
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: '+T('n+1')+' 段のうち、上の '+T('n')+' 段をひとまとまりと見て、いちばん下の円盤と分けて考える',
+      formula:'\\text{上の } n \\text{ 段のまとまり}\\quad\\text{と}\\quad\\text{いちばん下の円盤（下から 1 枚目）}' },
+    { label:'Step 2: 場面 ①　上の '+T('n')+' 段を左から真ん中へ移す。いちばん下の円盤は床と同じなので、'+T('n')+' 段の移動と同じ手数になる',
+      formula:'\\text{上の } n \\text{ 段を左から真ん中へ}\\quad a_n \\text{ 手}' },
+    { label:'Step 3: 場面 ②　空いている右の棒へ、いちばん下の円盤を移す',
+      formula:'\\text{いちばん下の円盤を左から右へ}\\quad 1 \\text{ 手}' },
+    { label:'Step 4: 場面 ③　上の '+T('n')+' 段を真ん中から右へ移す。これも '+T('n')+' 段の移動と同じ手数',
+      formula:'\\text{上の } n \\text{ 段を真ん中から右へ}\\quad a_n \\text{ 手}' },
+    { label:'Step 5: 3 つの場面の手数を足す',
+      formula:'a_{n+1}=a_n+1+a_n=2a_n+1' },
+    { label:'Step 6: 表にある 2 段の 3 手から順に当てはめる（3 段、4 段）',
+      formula:'\\begin{aligned} a_3&=2\\times 3+1=7 \\\\ a_4&=2\\times 7+1=15 \\end{aligned}' },
+    { label:'Step 7: 同じように 5 段、6 段、7 段を求める',
+      formula:'\\begin{aligned} a_5&=2\\times 15+1=31 \\\\ a_6&=2\\times 31+1=63 \\\\ a_7&=2\\times 63+1=127 \\end{aligned}' },
+    { label:'Step 8: 表にまとめる（「表を順に埋める」で、前の段数の手数 2 つ分と 1 手を積み上げると次の段数の手数になる）',
+      formula:'\\begin{array}{c|ccccccc} \\text{段数} & 1 & 2 & 3 & 4 & 5 & 6 & 7 \\\\ \\hline \\text{手数} & 1 & 3 & 7 & 15 & 31 & 63 & 127 \\end{array}' }
+  ];
+  let c=0;
+  const box=$('walkthrough'), cnt=$('counter'), pv=$('prev'), nx=$('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+/* ---------- tab 1: disks ---------- */
+function diskSvg(d,cx,top,big,hl){
+  const w=dw(d), fill=big?ORANGE:BLUE, st=big?'var(--c-orange)':'var(--c-blue)', tc=big?'#8a4a10':'#1d3f80';
+  return '<rect x="'+(cx-w/2).toFixed(1)+'" y="'+(top+1).toFixed(1)+'" width="'+w+'" height="'+(DH-2)+'" rx="6" fill="'+fill+'" stroke="'+st+'" stroke-width="'+(hl?3:1.6)+'"/>'+
+    '<text x="'+cx.toFixed(1)+'" y="'+(top+13.5).toFixed(1)+'" text-anchor="middle" font-size="12" font-weight="700" fill="'+tc+'">'+(d+1)+'</text>';
+}
+function refSlot(st,moving){ // slot of the lowest moving disk at stage st
+  if(moving==='bot') return 0;
+  return BLOCKPEG[st]===BOTPEG[st]?1:0;
+}
+function blockBox(cx,refTop){
+  // bottom edge sits on the lowest block disk's bottom edge, so it never crosses the big disk below
+  const w=dw(N-2)+12, top=refTop-(N-2)*DH-4;
+  return '<rect x="'+(cx-w/2).toFixed(1)+'" y="'+top.toFixed(1)+'" width="'+w+'" height="'+((N-1)*DH+3)+'" rx="8" fill="none" stroke="var(--c-blue)" stroke-width="2" stroke-dasharray="6 4"/>';
+}
+function pathPos(p0,p1,pr){
+  const [x0,y0]=p0,[x1,y1]=p1, L1=Math.abs(y0-LIFT), L2=Math.abs(x1-x0), L3=Math.abs(y1-LIFT), L=L1+L2+L3;
+  let s=ease(pr)*L;
+  if(s<=L1) return [x0, y0+(LIFT-y0)*(L1?s/L1:1)];
+  s-=L1; if(s<=L2) return [x0+(x1-x0)*(L2?s/L2:1), LIFT];
+  s-=L2; return [x1, LIFT+(y1-LIFT)*(L3?s/L3:1)];
+}
+function arrowSvg(a,b,col,lab,apex){
+  const xa=PX[a], xb=PX[b], y0=146, cy=2*apex-y0, mx=(xa+xb)/2;
+  const ang=Math.atan2(y0-cy, xb-mx), hl=12, hw=6;
+  const ex=xb-Math.cos(ang)*2, ey=y0-Math.sin(ang)*2, bx=ex-Math.cos(ang)*hl, by=ey-Math.sin(ang)*hl;
+  const nx=-Math.sin(ang)*hw, ny=Math.cos(ang)*hw;
+  return '<path d="M '+xa+' '+y0+' Q '+mx+' '+cy+' '+bx.toFixed(1)+' '+by.toFixed(1)+'" fill="none" stroke="'+col+'" stroke-width="2.5"/>'+
+    '<polygon points="'+ex.toFixed(1)+','+ey.toFixed(1)+' '+(bx+nx).toFixed(1)+','+(by+ny).toFixed(1)+' '+(bx-nx).toFixed(1)+','+(by-ny).toFixed(1)+'" fill="'+col+'"/>'+
+    '<text x="'+mx+'" y="'+(apex-7)+'" text-anchor="middle" font-size="16" font-weight="700" fill="'+col+'" stroke="#fff" stroke-width="3.5" paint-order="stroke">'+lab+'</text>';
+}
+function drawDisks(f){
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke"';
+  let s='<rect x="30" y="'+BASEY+'" width="540" height="12" rx="4" fill="#d8b37a"/>';
+  PX.forEach((x,p)=>{
+    s+='<rect x="'+(x-5)+'" y="'+PEGTOP+'" width="10" height="'+(BASEY-PEGTOP)+'" rx="4" fill="#e6c995" stroke="#c9a46a"/>';
+    s+='<text x="'+x+'" y="318" text-anchor="middle" font-size="13" fill="#888"'+HALO+'>'+PEG[p]+'</text>';
+  });
+  const st=anim?anim.from:stage, mv=anim?anim.moving:null;
+  const bp=BLOCKPEG[st], op=BOTPEG[st], base=bp===op?1:0;
+  if(mv!=='bot') s+=diskSvg(N-1,PX[op],slotTop(0),true,false);
+  if(mv!=='block'){
+    for(let d=0;d<=N-2;d++) s+=diskSvg(d,PX[bp],slotTop(base+N-2-d),false,false);
+    if(!anim || mv==='bot'){ s+=blockBox(PX[bp],slotTop(base)); f.box=true; }
+  }
+  if(anim){
+    const toSt=anim.from+1, ref=mv==='block'?N-2:N-1;
+    const pf=mv==='block'?[PX[BLOCKPEG[st]],slotTop(refSlot(st,'block'))]:[PX[BOTPEG[st]],slotTop(0)];
+    const pt=mv==='block'?[PX[BLOCKPEG[toSt]],slotTop(refSlot(toSt,'block'))]:[PX[BOTPEG[toSt]],slotTop(0)];
+    const [cx,ty]=pathPos(pf,pt,anim.pr);
+    if(mv==='block'){ for(let d=0;d<=N-2;d++) s+=diskSvg(d,cx,ty-(ref-d)*DH,false,true); s+=blockBox(cx,ty); f.box=true; }
+    else s+=diskSvg(N-1,cx,ty,true,true);
+  }else if(stage<3){
+    const AR=[[0,1,'var(--c-blue)','①',104],[0,2,'var(--c-orange)','②',88],[1,2,'var(--c-blue)','③',104]][stage];
+    s+=arrowSvg(AR[0],AR[1],AR[2],AR[3],AR[4]); f.arrow=true;
+  }
+  // progress band: a | 1 | a
+  const a=A[N-1], tot=2*a+1, ws=[a/tot*BW,BW/tot,a/tot*BW];
+  let x=BX; const active=anim?anim.from:-1;
+  for(let i=0;i<3;i++){
+    const frac=i<(anim?anim.from:stage)?1:(i===active?ease(anim.pr):0);
+    const col=i===1?ORANGE:BLUE, sc=i===1?'var(--c-orange)':'var(--c-blue)';
+    s+='<rect x="'+x.toFixed(2)+'" y="'+BY+'" width="'+ws[i].toFixed(2)+'" height="'+BH+'" fill="#fff" stroke="#d6d6d6"/>';
+    if(frac>0){ s+='<rect x="'+x.toFixed(2)+'" y="'+BY+'" width="'+(ws[i]*frac).toFixed(2)+'" height="'+BH+'" fill="'+col+'" stroke="'+sc+'" stroke-width="1.2"/>'; if(i===1) f.orange=true; else f.blue=true; }
+    if(frac<1) f.empty=true;
+    const on=active===i||(!anim&&stage===i+1);
+    const lc=on?(i===1?'var(--c-orange)':'var(--c-blue)'):'#888';
+    s+='<text x="'+(x+ws[i]/2).toFixed(1)+'" y="374" text-anchor="middle" font-size="13" font-weight="'+(on?700:400)+'" fill="'+lc+'"'+HALO+'>'+['①','②','③'][i]+' '+(i===1?1:a)+' 手</text>';
+    x+=ws[i];
+  }
+  return s;
+}
+
+/* ---------- tab 2: stacked bars ---------- */
+function barSvg(n,cx,bottom,op,hl){
+  // one copy of a_n stacked as  a_{n-1} | 1 | a_{n-1}
+  const sw=hl?2.6:1.2, w=40;
+  if(n===1) return '<rect x="'+(cx-w/2).toFixed(1)+'" y="'+(bottom-SC).toFixed(1)+'" width="'+w+'" height="'+SC+'" fill="var(--c-orange)" opacity="'+op+'"/>';
+  const a=A[n-1]; let s='';
+  s+='<rect x="'+(cx-w/2).toFixed(1)+'" y="'+(bottom-a*SC).toFixed(1)+'" width="'+w+'" height="'+(a*SC)+'" fill="'+BLUE+'" stroke="var(--c-blue)" stroke-width="'+sw+'" opacity="'+op+'"/>';
+  s+='<rect x="'+(cx-w/2).toFixed(1)+'" y="'+(bottom-(a+1)*SC).toFixed(1)+'" width="'+w+'" height="'+SC+'" fill="var(--c-orange)" opacity="'+op+'"/>';
+  s+='<rect x="'+(cx-w/2).toFixed(1)+'" y="'+(bottom-(2*a+1)*SC).toFixed(1)+'" width="'+w+'" height="'+(a*SC)+'" fill="'+BLUE+'" stroke="var(--c-blue)" stroke-width="'+sw+'" opacity="'+op+'"/>';
+  return s;
+}
+function drawBars(f){
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke"';
+  let s='<line x1="60" y1="'+Y0+'" x2="590" y2="'+Y0+'" stroke="#999" stroke-width="1.5"/>', lab='';
+  const k=anim?anim.k:kFill;
+  for(let n=1;n<=7;n++){
+    const cx=colX(n);
+    s+='<text x="'+cx+'" y="'+(Y0+20)+'" text-anchor="middle" font-size="13" fill="#888"'+HALO+'>'+n+' 段</text>';
+    if(n<=k){
+      s+=barSvg(n,cx,Y0,1,false); f.orange=true; if(n>=2) f.blue=true;
+      lab+='<text x="'+cx+'" y="'+(Y0-A[n]*SC-8)+'" text-anchor="middle" font-size="14" font-weight="700" fill="'+(n>=3?'var(--c-orange)':'#333')+'"'+HALO+'>'+A[n]+'</text>';
+    }else if(!(anim&&n===k+1)){
+      s+='<rect x="'+(cx-20)+'" y="'+(Y0-26)+'" width="40" height="26" rx="4" fill="none" stroke="#aaa" stroke-dasharray="4 3"/>';
+      s+='<text x="'+cx+'" y="'+(Y0-8)+'" text-anchor="middle" font-size="14" fill="#aaa">?</text>'; f.q=true;
+    }
+  }
+  if(anim){
+    const a=A[k], x0=colX(k), x1=colX(k+1), p=anim.pr;
+    const q1=Math.min(p/0.38,1), q2=Math.max(0,Math.min((p-0.38)/0.17,1)), q3=Math.max(0,Math.min((p-0.55)/0.45,1));
+    if(p>0) s+=barSvg(k,x0+(x1-x0)*ease(q1),Y0,0.9,true);
+    if(q2>0) s+='<rect x="'+(x1-20)+'" y="'+(Y0-(a+1)*SC)+'" width="40" height="'+SC+'" fill="var(--c-orange)" opacity="'+q2.toFixed(2)+'"/>';
+    if(q3>0){
+      const up=Math.min(q3/0.5,1), ov=Math.max(0,(q3-0.5)/0.5);
+      s+=barSvg(k,x0+(x1-x0)*ease(ov),Y0-(a+1)*SC*ease(up),0.9,true);
+    }
+    f.blue=true; f.orange=true;
+  }
+  return s+lab;
+}
+
+function draw(){
+  const f={};
+  $('graph').innerHTML=mode===1?drawDisks(f):drawBars(f);
+  updateLegend(f);
+  updateInfo();
+  updateButtons();
+}
+
+function updateLegend(f){
+  const key=mode+'|'+N+'|'+JSON.stringify(f)+'|'+(anim?anim.from:stage);
+  if(key===lgKey) return; lgKey=key;
+  let h='';
+  if(mode===1){
+    const m=N-1;
+    h+='<span><b class="disk" style="background:'+BLUE+';border:1px solid var(--c-blue)"></b>上の '+m+' 段（円盤 '+(m===1?'1':'1〜'+m)+'）</span>';
+    h+='<span><b class="disk" style="background:'+ORANGE+';border:1px solid var(--c-orange)"></b>いちばん下の円盤（円盤 '+N+'）</span>';
+    if(f.box) h+='<span><b class="box"></b>ひとまとまりと見た上の '+m+' 段</span>';
+    if(f.arrow) h+='<span><i style="background:'+(stage===1?'var(--c-orange)':'var(--c-blue)')+'"></i>次に動かす向き</span>';
+    if(f.blue) h+='<span><b style="background:'+BLUE+';border:1px solid var(--c-blue)"></b>場面 ① ③ の手数（上の '+m+' 段を移す）</span>';
+    if(f.orange) h+='<span><b style="background:'+ORANGE+';border:1px solid var(--c-orange)"></b>場面 ② の 1 手</span>';
+    if(f.empty) h+='<span><b style="background:#fff;border:1px solid #d6d6d6"></b>まだ進めていない手</span>';
+  }else{
+    if(f.blue) h+='<span><b style="background:'+BLUE+';border:1px solid var(--c-blue)"></b>前の段数の手数（同じものを 2 つ積む）</span>';
+    if(f.orange) h+='<span><b style="background:var(--c-orange)"></b>いちばん下の円盤を移す 1 手</span>';
+    if(f.q) h+='<span><b class="q"></b>まだ求めていない段数</span>';
+  }
+  $('legend').innerHTML=h;
+}
+
+function updateInfo(){
+  let key, L=[];
+  if(mode===1){
+    const st=anim?'a'+anim.from:'s'+stage;
+    key='1|'+N+'|'+st;
+    if(key===lcKey) return;
+    const m=N-1, a=A[m];
+    L.push('円盤 '+N+' 枚：上の '+m+' 段のまとまりを移す手数は '+T('a_{'+m+'}='+a));
+    if(anim) L.push(['場面 ①：上の '+m+' 段を左から真ん中へ移しています（'+a+' 手分）。','場面 ②：いちばん下の円盤を左から右へ移しています（1 手）。','場面 ③：上の '+m+' 段を真ん中から右へ移しています（'+a+' 手分）。'][anim.from]);
+    else L.push(['次は場面 ①：上の '+m+' 段を左から真ん中へ移します（'+a+' 手）。','次は場面 ②：いちばん下の円盤を左から右へ移します（1 手）。','次は場面 ③：上の '+m+' 段を真ん中から右へ移します（'+a+' 手）。',N+' 枚すべてが右の棒にそろいました。'][stage]);
+    if(!anim){
+      L.push('ここまでの手数 '+T(['0',String(a),a+'+1='+(a+1),a+'+1+'+a+'='+(2*a+1)][stage]));
+      if(stage===3) L.push('よって '+T('a_{'+N+'}=a_{'+m+'}+1+a_{'+m+'}=2a_{'+m+'}+1'));
+    }
+  }else{
+    key='2|'+kFill+'|'+(anim?'a':'s');
+    if(key===lcKey) return;
+    if(anim){
+      const k=anim.k;
+      L.push(T('a_{'+(k+1)+'}=2a_{'+k+'}+1')+' を積んでいます。');
+      L.push(k+' 段の手数 '+T('a_{'+k+'}='+A[k])+' を 2 つと、いちばん下の円盤の 1 手');
+    }else if(kFill===2){
+      L.push('はじめに分かっているのは '+T('a_1=1')+' と '+T('a_2=3')+' です。');
+      L.push('「次の段数を埋める」で、'+T('a_3=2a_2+1')+' から順に求めます。');
+    }else{
+      const k=kFill;
+      L.push(T('a_{'+k+'}=2a_{'+(k-1)+'}+1'));
+      L.push(T('2\\times '+A[k-1]+'+1='+A[k]));
+      if(k===7) L.push('表の空欄がすべて埋まりました。');
+    }
+  }
+  lcKey=key;
+  $('live-calc').innerHTML=L.map(l=>'<div>'+l+'</div>').join('');
+  if(mode===2) buildFillTable();
+}
+function buildFillTable(){
+  let r1='<tr><th class="rowhead">段数</th>', r2='<tr><th class="rowhead">手数</th>';
+  for(let n=1;n<=7;n++){
+    r1+='<td>'+n+'</td>';
+    r2+=n<=kFill?'<td'+(n>=3?' class="mark"':'')+'>'+A[n]+'</td>':'<td class="blank"></td>';
+  }
+  $('fill-table').innerHTML=r1+'</tr>'+r2+'</tr>';
+}
+
+function updateButtons(){
+  const b1=$('b1'), b2=$('b2'), b3=$('b3');
+  if(mode===1){
+    b1.textContent='次の場面へ'; b1.disabled=!anim&&stage===3;
+    b2.textContent=playing?'止める':'3 つの場面を続けて再生';
+    b3.textContent='最初に戻す'; b3.disabled=!anim&&!playing&&stage===0;
+  }else{
+    b1.textContent='次の段数を埋める'; b1.disabled=!anim&&kFill===7;
+    b2.textContent=playing?'止める':'7 段まで続けて埋める';
+    b3.textContent='最初に戻す'; b3.disabled=!anim&&!playing&&kFill===2;
+  }
+}
+
+/* ---------- animation ---------- */
+function canNext(){ return mode===1?stage<3:kFill<7; }
+function startNext(){
+  if(anim||!canNext()) return false;
+  const now=performance.now();
+  if(mode===1) anim={from:stage, moving:stage===1?'bot':'block', dur:stage===1?800:1600, t0:now, pr:0};
+  else anim={k:kFill, dur:1900, t0:now, pr:0};
+  if(!rafId) rafId=requestAnimationFrame(tick);
+  return true;
+}
+function finishAnim(){
+  if(!anim) return;
+  if(mode===1) stage=anim.from+1; else kFill=anim.k+1;
+  anim=null;
+}
+function tick(){
+  rafId=null;
+  const now=performance.now();
+  if(anim){
+    anim.pr=Math.min((now-anim.t0)/anim.dur,1);
+    if(anim.pr>=1){ finishAnim(); nextAt=now+GAP; if(playing&&!canNext()) playing=false; }
+  }else if(playing&&now>=nextAt){ if(!startNext()) playing=false; }
+  draw();
+  if(anim||playing) rafId=requestAnimationFrame(tick);
+}
+function stopAll(){ finishAnim(); playing=false; if(rafId){ cancelAnimationFrame(rafId); rafId=null; } }
+
+function applyMode(){
+  $('tab1').className='tab'+(mode===1?' active':'');
+  $('tab2').className='tab'+(mode===2?' active':'');
+  $('n-row').style.display=mode===1?'':'none';
+  $('tbl-wrap').style.display=mode===2?'':'none';
+  $('mode-desc').textContent=mode===1
+    ?'円盤の枚数を選び、上の段をひとまとまり（点線の枠）と見て 3 つの場面に分けて動かします。「次の場面へ」をタップすると、まとまりやいちばん下の円盤が動く間に、下の帯のうちその場面の手数の部分が埋まります。枚数を 1 枚増やすと、場面 ① と ③ の手数が 1 つ前の枚数の手数全体と同じになっていることを確かめましょう。'
+    :'柱の高さは手数に比例しています。「次の段数を埋める」をタップすると、1 つ前の段数の柱を 2 つ分と、いちばん下の円盤の 1 手を積み上げて、次の段数の柱をつくります。積み上がった高さが、次の段数の手数です。';
+  lcKey=''; lgKey='';
+  draw();
+}
+
+function setN(v){
+  N=Math.max(2,Math.min(7,Math.round(v)));
+  $('n-slider').value=N;
+  $('n-value').textContent=N+' 枚';
+}
+
+function setupControls(){
+  const ns=$('n-slider');
+  ns.addEventListener('input',()=>{ const v=parseFloat(ns.value); stopAll(); setN(v); stage=0; draw(); });
+  [1,2].forEach(i=>$('tab'+i).addEventListener('click',()=>{ stopAll(); mode=i; applyMode(); }));
+  $('b1').addEventListener('click',()=>{ stopAll(); startNext(); draw(); });
+  $('b2').addEventListener('click',()=>{
+    if(playing){ stopAll(); draw(); return; }
+    stopAll();
+    if(!canNext()){ if(mode===1) stage=0; else kFill=2; }
+    playing=true; nextAt=0; startNext(); draw();
+  });
+  $('b3').addEventListener('click',()=>{ stopAll(); if(mode===1) stage=0; else kFill=2; draw(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

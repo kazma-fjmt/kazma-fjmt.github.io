@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>名前の区別をなくす組分け</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* vertical swipes on the figure scroll the page; only a horizontal start drags the grid */
+  .svg-container#svg-wrap { touch-action: pan-y; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>名前の区別をなくす組分け</h1>
+  <p class="subtitle">名前つきの組への分け方を数えてから、名前の付け方の数で割ると、区別のない組分けの数になることを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>人を組に分けるとき、組に <span id="f-abc"></span> のような名前が付いているかどうかで数え方が変わります。名前の付いた組に分けるときは、組ごとに入れる人を順に選び、積の法則を使います。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>組に名前が無いときは、1 つの組分けに対して <span id="f-abc2"></span> の名前の付け方が <span id="f-3f"></span> 通りずつあります。名前つきの分け方は同じ組分けを <span id="f-3f2"></span> 回ずつ数えているので、<span id="f-3f3"></span> で割ります。</p>
+  <div class="formula-box" id="f-div"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">8 人を 4 人ずつ 2 組</button>
+    <button class="tab" id="tab2">6 人を 2 人ずつ 3 組</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label for="k-slider">名前つきの分け方の番号</label>
+    <input type="range" id="k-slider" min="1" max="70" step="1" value="1">
+    <span class="slider-val" id="k-value">1</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="btn-relabel">名前を付けかえる</button>
+    <button class="btn" id="btn-count">区別なしで数える</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 540" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">下のマスをタップするか横になぞると、その番号の分け方が上の部屋に出ます（縦に動かすと画面がスクロールします）。</p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="cmp-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function md(s){ return s.replace(/\$([^$]+)\$/g,(m,x)=>T(x)); }
+function G(r){ return '<span style="white-space:nowrap">'+T('\\mathrm{'+'ABC'[r]+'}')+' 組</span>'; }
+
+const W=600,H=540;
+const RY=44,RH=150,SY=119,AMP=42,SR=21;          // rooms and students
+const GX=20,GY=236,GW=560,GH=296,COLS=10;        // grid of labeled divisions
+const ROOMFILL=['#eaf1ff','#fdecec','#e9f6ec'];
+const ROOMSTROKE=['var(--c-blue)','var(--c-red)','var(--c-green)'];
+const ROOMNAME=['A','B','C'];
+const CNT_FILL='#e4defc', IDLE_FILL='#f4f6fa';
+
+function fact(n){ return n<=1?1:n*fact(n-1); }
+function combos(arr,r){
+  if(r===0) return [[]];
+  const out=[];
+  for(let i=0;i<=arr.length-r;i++) combos(arr.slice(i+1),r-1).forEach(c=>out.push([arr[i]].concat(c)));
+  return out;
+}
+function buildCase(n,g,m){
+  const divs=[];
+  (function rec(rest,acc){
+    if(acc.length===m-1){ divs.push(acc.concat([rest])); return; }
+    combos(rest,g).forEach(c=>rec(rest.filter(x=>c.indexOf(x)<0),acc.concat([c])));
+  })(Array.from({length:n},(_,i)=>i+1),[]);
+  const lab={}, cls=[], rep=[], mem=[], ckey={};
+  divs.forEach((d,k)=>{
+    lab[d.map(x=>x.join(',')).join('|')]=k;
+    const key=d.slice().sort((a,b)=>a[0]-b[0]).map(x=>x.join(',')).join('|');
+    if(!(key in ckey)){ ckey[key]=rep.length; rep.push(k); mem.push([]); }
+    cls.push(ckey[key]); mem[ckey[key]].push(k);
+  });
+  return {n,g,m,divs,lab,cls,rep,mem,N:divs.length,ncls:rep.length,f:fact(m),
+          rows:Math.ceil(divs.length/COLS)};
+}
+const CASES={1:buildCase(8,4,2), 2:buildCase(6,2,3)};
+const SEQ={2:[[0,1]], 3:[[0,1],[1,2],[0,1],[1,2],[0,1]]};
+
+let mode=1, C=CASES[1], kIdx=0, counted=0, tw=null, animId=null;
+
+function RW(){ return (GW-(C.m-1)*20)/C.m; }
+function RX(r){ return GX+r*(RW()+20); }
+function slotXY(r,i){ return {x:RX(r)+RW()/C.g*(i+0.5), y:SY}; }
+function posOf(k){
+  const p={};
+  C.divs[k].forEach((grp,r)=>grp.forEach((s,i)=>{ p[s]=slotXY(r,i); }));
+  return p;
+}
+function swapIdx(k,pr){
+  const d=C.divs[k].slice(), t=d[pr[0]]; d[pr[0]]=d[pr[1]]; d[pr[1]]=t;
+  return C.lab[d.map(x=>x.join(',')).join('|')];
+}
+function cellXY(k){
+  const cw=GW/COLS, ch=GH/C.rows;
+  return {x:GX+(k%COLS)*cw, y:GY+Math.floor(k/COLS)*ch, w:cw, h:ch};
+}
+function ease(p){ return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+function setTex(g){ return '\\{'+g.join(',\\,')+'\\}'; }
+
+function init(){
+  const abc='\\mathrm{A},\\ \\mathrm{B},\\ \\mathrm{C}';
+  const spans={'f-abc':abc,'f-abc2':abc,'f-3f':'3!','f-3f2':'3!','f-3f3':'3!'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\begin{gathered}\\text{6 人を 2 人ずつ A, B, C の 3 組に分ける}\\\\[4pt] {}_6\\mathrm{C}_2\\times{}_4\\mathrm{C}_2\\times{}_2\\mathrm{C}_2=\\dfrac{6\\times 5}{2\\times 1}\\times\\dfrac{4\\times 3}{2\\times 1}\\times 1=90 \\quad (\\text{通り})\\end{gathered}', document.getElementById('f-rule'), true);
+  tex('\\begin{gathered}\\text{6 人を 2 人ずつ 3 組に分ける（組の区別なし）}\\\\[4pt] \\dfrac{90}{3!}=15 \\quad (\\text{通り})\\end{gathered}', document.getElementById('f-div'), true);
+  tex('\\begin{gathered}\\text{8 人の生徒を、次のような組に分ける分け方は何通りあるか。}\\\\[4pt] \\text{(1) 4 人ずつ A, B の 2 組} \\qquad \\text{(2) 4 人ずつ 2 組}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('\\begin{gathered}\\text{(1)}\\;\\; {}_8\\mathrm{C}_4\\times{}_4\\mathrm{C}_4=70 \\quad (\\text{通り})\\\\[6pt] \\text{(2)}\\;\\; \\dfrac{70}{2!}=35 \\quad (\\text{通り})\\end{gathered}', document.getElementById('result-box'), true);
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: (1) $\\mathrm{A}$ 組に入れる 4 人を、8 人の中から選ぶ',
+      formula:'{}_8\\mathrm{C}_4=\\dfrac{8\\times 7\\times 6\\times 5}{4\\times 3\\times 2\\times 1}=70 \\quad (\\text{通り})' },
+    { label:'Step 2: $\\mathrm{B}$ 組には残りの 4 人をすべて入れる',
+      formula:'{}_4\\mathrm{C}_4=1 \\quad (\\text{通り})' },
+    { label:'Step 3: 積の法則でかける',
+      formula:'{}_8\\mathrm{C}_4\\times{}_4\\mathrm{C}_4=70\\times 1=70 \\quad (\\text{通り})' },
+    { label:'Step 4: (2) 組の名前 $\\mathrm{A},\\ \\mathrm{B}$ をなくすと、2 通りずつ同じ組分けになる',
+      formula:'\\mathrm{A}\\,\\{1,2,3,4\\},\\ \\mathrm{B}\\,\\{5,6,7,8\\} \\quad\\text{と}\\quad \\mathrm{A}\\,\\{5,6,7,8\\},\\ \\mathrm{B}\\,\\{1,2,3,4\\} \\quad\\text{は同じ組分け}' },
+    { label:'Step 5: 名前の付け方の数を数える',
+      formula:'\\text{2 つの組への A, B の付け方は }\\ 2!=2 \\ \\text{ 通りずつ}' },
+    { label:'Step 6: (1) の総数を 2! で割る',
+      formula:'\\dfrac{70}{2!}=\\dfrac{70}{2}=35 \\quad (\\text{通り})' },
+    { label:'Step 7: 図の上での意味',
+      formula:'\\text{70 個のマスが 2 個ずつ同じ組分けにまとまり、まとまりは }\\ 70\\div 2=35 \\ \\text{ 個}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function draw(){
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke"';
+  let s='';
+  for(let r=0;r<C.m;r++){
+    s+='<rect x="'+RX(r).toFixed(2)+'" y="'+RY+'" width="'+RW().toFixed(2)+'" height="'+RH+'" rx="14" fill="'+ROOMFILL[r]+'" stroke="'+ROOMSTROKE[r]+'" stroke-width="2"/>';
+    s+='<text x="'+(RX(r)+RW()/2).toFixed(2)+'" y="32" text-anchor="middle" font-size="17" font-weight="700" fill="'+ROOMSTROKE[r]+'">'+ROOMNAME[r]+' 組</text>';
+  }
+  // students: static at kIdx, or tweening from tw.a to tw.b along arcs
+  const p0=posOf(tw?tw.a:kIdx), p1=tw?posOf(tw.b):p0, u=tw?tw.u:0;
+  for(let st=1;st<=C.n;st++){
+    const a=p0[st], b=p1[st];
+    const x=a.x+(b.x-a.x)*u, dir=b.x>a.x?1:(b.x<a.x?-1:0);
+    const y=a.y-dir*AMP*Math.sin(Math.PI*u);
+    s+='<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="'+SR+'" fill="#fff" stroke="#555" stroke-width="2"/>';
+    s+='<text x="'+x.toFixed(2)+'" y="'+(y+6).toFixed(2)+'" text-anchor="middle" font-size="17" font-weight="700" fill="#333">'+st+'</text>';
+  }
+  s+='<text x="'+GX+'" y="'+(GY-10)+'" font-size="13" fill="#666">名前つきの分け方（マス 1 つが 1 通り、数字は番号）</text>';
+  const same=C.mem[C.cls[kIdx]];
+  const drawn={cur:false, ring:false, rep:false, cnt:false, idle:false};
+  for(let k=0;k<C.N;k++){
+    const c=cellXY(k), cur=k===kIdx, inCls=same.indexOf(k)>=0, ci=C.cls[k];
+    const done=ci<counted, isRep=C.rep[ci]===k;
+    let fill=done?(isRep?'var(--c-purple)':CNT_FILL):IDLE_FILL, tc='#555';
+    if(done&&isRep) tc='#fff';
+    if(cur){ fill='var(--c-orange)'; tc='#fff'; }
+    const stroke=inCls&&!cur?'stroke="var(--c-orange)" stroke-width="3"':'stroke="#d4dbeb" stroke-width="1"';
+    if(cur) drawn.cur=true; else if(done) drawn[isRep?'rep':'cnt']=true; else drawn.idle=true;
+    if(inCls&&!cur) drawn.ring=true;
+    s+='<rect x="'+(c.x+3).toFixed(2)+'" y="'+(c.y+3).toFixed(2)+'" width="'+(c.w-6).toFixed(2)+'" height="'+(c.h-6).toFixed(2)+'" rx="6" fill="'+fill+'" '+stroke+'/>';
+    s+='<text x="'+(c.x+c.w/2).toFixed(2)+'" y="'+(c.y+c.h/2+4.5).toFixed(2)+'" text-anchor="middle" font-size="13" font-weight="'+(cur||inCls?700:400)+'" fill="'+tc+'">'+(k+1)+'</text>';
+  }
+  if(!tw){
+    const c=cellXY(kIdx);
+    s+='<rect x="'+(c.x+1).toFixed(2)+'" y="'+(c.y+1).toFixed(2)+'" width="'+(c.w-2).toFixed(2)+'" height="'+(c.h-2).toFixed(2)+'" rx="8" fill="none" stroke="var(--c-orange)" stroke-width="2" opacity="0.6">'+
+       '<animate attributeName="opacity" values="0.6;0.1;0.6" dur="1.6s" repeatCount="indefinite"/></rect>';
+  }
+  document.getElementById('graph').innerHTML=s;
+  drawLegend(drawn);
+}
+let legendHtml=null;
+function drawLegend(f){
+  let lg='';
+  if(f.cur) lg+='<span><b style="background:var(--c-orange)"></b>上の部屋に出ている分け方</span>';
+  if(f.ring) lg+='<span><b style="background:#fff;border:3px solid var(--c-orange)"></b>名前を付けかえると同じ組分けになる分け方</span>';
+  if(f.rep) lg+='<span><b style="background:var(--c-purple)"></b>数えた組分けの代表（いちばん小さい番号）</span>';
+  if(f.cnt) lg+='<span><b style="background:'+CNT_FILL+'"></b>代表と同じ組分けなので数えないマス</span>';
+  if(f.idle) lg+='<span><b style="background:'+IDLE_FILL+';border:1px solid #c9cfdb"></b>まだ数えていないマス</span>';
+  if(lg!==legendHtml){ legendHtml=lg; document.getElementById('legend').innerHTML=lg; }
+}
+
+function listTex(arr){ return arr.map(k=>k+1).join(',\\ '); }
+function updateInfo(){
+  const d=C.divs[kIdx], ci=C.cls[kIdx], same=C.mem[ci];
+  let groups=d.map((g,r)=>'\\textcolor{'+['#2a6df4','#d9534f','#28a745'][r]+'}{\\mathrm{'+ROOMNAME[r]+'}\\ \\text{組 } '+setTex(g)+'}').join(',\\quad ');
+  let h='<div>'+(kIdx+1)+' 番の分け方　'+T(groups)+'</div>';
+  h+='<div style="color:var(--c-orange)">名前を付けかえても同じ組分けになるのは '+T(listTex(same))+' 番の '+T(C.m+'!='+C.f)+' 通り</div>';
+  h+='<div>この中でいちばん小さい '+T(String(C.rep[ci]+1))+' 番を代表にすると、この組分けは区別のない組分けの '+T(String(ci+1))+' 番目です。</div>';
+  if(counted===0){
+    h+='<div style="color:var(--c-purple)">「区別なしで数える」をタップすると、区別のない組分けを 1 つずつ数えます。</div>';
+  }else{
+    h+='<div style="color:var(--c-purple)">数えた区別のない組分け '+T(String(counted))+' 通り　使ったマス '+T(counted+'\\times '+C.m+'!='+counted*C.f)+' 個'+
+       '</div>'+(counted===C.ncls?'<div style="color:var(--c-purple)">マス '+T(String(C.N))+' 個をすべて使い切りました。'+T('\\dfrac{'+C.N+'}{'+C.m+'!}='+C.ncls)+'</div>':'');
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+function refresh(){ draw(); updateInfo(); }
+
+function setK(v){
+  kIdx=Math.round(Math.max(0,Math.min(C.N-1,v)));
+  document.getElementById('k-slider').value=kIdx+1;
+  document.getElementById('k-value').textContent=kIdx+1;
+}
+
+function buildTable(){
+  let h='<tr><th class="rowhead">分け方</th><th class="rowhead">名前つきの分け方</th><th class="rowhead">名前の付け方</th><th class="rowhead">区別のない組分け</th></tr>';
+  [1,2].forEach(i=>{
+    const K=CASES[i], mk=i===mode?' class="mark"':'';
+    h+='<tr><td'+mk+'>'+K.n+' 人を '+K.g+' 人ずつ '+K.m+' 組</td><td>'+T(String(K.N))+'</td><td>'+T(K.m+'!='+K.f)+'</td><td'+mk+'>'+T('\\dfrac{'+K.N+'}{'+K.m+'!}='+K.ncls)+'</td></tr>';
+  });
+  document.getElementById('cmp-table').innerHTML=h;
+}
+
+function applyMode(){
+  stopAnim();
+  C=CASES[mode]; legendHtml=null;
+  document.getElementById('tab1').className='tab'+(mode===1?' active':'');
+  document.getElementById('tab2').className='tab'+(mode===2?' active':'');
+  document.getElementById('k-slider').max=C.N;
+  const prodTex=mode===1?'{}_8\\mathrm{C}_4\\times{}_4\\mathrm{C}_4=70':'{}_6\\mathrm{C}_2\\times{}_4\\mathrm{C}_2\\times{}_2\\mathrm{C}_2=90';
+  document.getElementById('mode-desc').innerHTML=
+    '上の '+C.m+' つの部屋が '+(mode===1?G(0)+'と'+G(1):G(0)+'・'+G(1)+'・'+G(2))+'です。下の '+C.N+' 個のマスは、名前つきの分け方 <span style="white-space:nowrap">'+T(prodTex)+'</span> 通りに、'+
+    (mode===1?G(0)+'の 4 人':G(0)+'の 2 人、次に '+G(1)+'の 2 人')+'の番号が小さい順に番号を付けて並べたものです。'+
+    '「名前を付けかえる」をタップすると、'+(mode===1?G(0)+'と'+G(1)+'の 4 人が入れかわり':'2 つの組の 2 人ずつが入れかわる動きを 5 回くり返し')+
+    '、組の顔ぶれはそのままで別のマスへ移ります。';
+  document.getElementById('note-box').innerHTML=
+    'どの組分けも、名前つきの分け方の中にちょうど '+T(C.m+'!='+C.f)+' 回ずつ現れます。だから名前つきの '+T(String(C.N))+' 通りを '+T(C.m+'!')+' で割れば、区別のない組分けの数 '+T(String(C.ncls))+' 通りになります。'+
+    (mode===1?'8 人を 4 人ずつに分ける並べ方では、'+T('k')+' 番と名前を入れかえた分け方はいつも '+T('71-k')+' 番で、マスの並びの中で点対称の位置にあります。':'')+
+    '組の人数がちがうとき（たとえば 5 人と 3 人）は、人数で組の見分けがつくので、この割り算はしません。';
+  buildTable();
+  setK(0); counted=0;
+  refresh();
+}
+
+function stopAnim(){
+  if(animId){ cancelAnimationFrame(animId); animId=null; }
+  if(tw){ tw=null; draw(); }
+}
+
+function relabel(){
+  stopAnim();
+  const seq=SEQ[C.m], TW=900, HOLD=350;
+  let i=0, t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const el=ts-t0;
+    if(el<TW){ tw={a:kIdx, b:swapIdx(kIdx,seq[i]), u:ease(el/TW)}; draw(); }
+    else if(tw){ const b=tw.b; tw=null; setK(b); refresh(); if(i===seq.length-1){ animId=null; return; } }
+    else if(el>=TW+HOLD){ i++; t0=ts; }
+    animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function countSweep(){
+  stopAnim();
+  counted=0;
+  const dwell=C.m===2?180:350;
+  let tLast=null;   // time of the last step, so a late frame never shortens the next state
+  function frame(){
+    const now=performance.now();   // the rAF timestamp can lag behind a blocked main thread
+    if(tLast===null || now-tLast>=dwell){ tLast=now; counted++; setK(C.rep[counted-1]); refresh(); }
+    animId = counted<C.ncls ? requestAnimationFrame(frame) : null;
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ks=document.getElementById('k-slider');
+  ks.addEventListener('input',()=>{ stopAnim(); setK(parseInt(ks.value,10)-1); refresh(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+  document.getElementById('btn-relabel').addEventListener('click',relabel);
+  document.getElementById('btn-count').addEventListener('click',countSweep);
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toSvg(cx,cy){
+    const rect=svg.getBoundingClientRect();
+    return {x:(cx-rect.left)/rect.width*W, y:(cy-rect.top)/rect.height*H};
+  }
+  function cellAt(p){
+    const col=Math.max(0,Math.min(COLS-1,Math.floor((p.x-GX)/(GW/COLS))));
+    const row=Math.max(0,Math.min(C.rows-1,Math.floor((p.y-GY)/(GH/C.rows))));
+    return Math.min(C.N-1,row*COLS+col);
+  }
+  function startDrag(cx,cy){
+    const p=toSvg(cx,cy);
+    if(p.x>=GX && p.x<=GX+GW && p.y>=GY && p.y<=GY+GH){ stopAnim(); dragging=true; setK(cellAt(p)); refresh(); }
+  }
+  function moveDrag(cx,cy){
+    if(!dragging) return;
+    const k=cellAt(toSvg(cx,cy));
+    if(k!==kIdx){ setK(k); refresh(); }
+  }
+  function endDrag(){ dragging=false; }
+  /* a tap also fires a compatibility mousedown after touchend; skip it */
+  let lastTouch=0;
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  /* the first finger movement decides: horizontal drags across the grid, vertical is left
+     to scrolling; a touch released without moving selects the tapped cell */
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{
+    if(!tp) return;
+    const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

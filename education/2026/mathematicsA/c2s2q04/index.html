@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>円に内接する四角形を見分ける</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* ドラッグできる頂点のまわり（掴む半径の円）だけ指をドラッグに使い、外は縦にスクロールできる */
+  .grab-pad { position: absolute; border-radius: 50%; touch-action: none; transform: translate(-50%,-50%); }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ring { background: radial-gradient(circle, var(--c-orange) 0 2.6px, transparent 3px); border: 2.5px solid var(--c-orange); border-radius: 50%; width: 14px; height: 14px; }
+  .legend > span > i.pdash { width: 31px; height: 3px; background: repeating-linear-gradient(90deg, var(--c-purple) 0 7px, transparent 7px 12px); }
+  .legend i.gdash { background: repeating-linear-gradient(90deg, #999 0 5px, transparent 5px 9px); }
+
+  .verdict-ok { color: var(--c-green); font-weight: 700; }
+  .verdict-ng { color: var(--c-red); font-weight: 700; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>円に内接する四角形を見分ける</h1>
+  <p class="subtitle" id="subtitle"></p>
+
+  <h2>基本の考え方</h2>
+  <p id="p-forward"></p>
+  <p id="p-rule"></p>
+  <div class="formula-box" id="f-rule"></div>
+  <p id="p-proof"></p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+  <div class="svg-container" id="prob-wrap" style="touch-action:auto">
+    <svg id="prob-fig" viewBox="0 0 600 250" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">① の四角形</button>
+    <button class="tab" id="tab2">② の四角形</button>
+    <button class="tab" id="tab3">③ の四角形</button>
+  </div>
+  <p id="mode-desc"></p>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="sweep-btn"></button>
+    <button class="btn" id="reset-btn">問の形に戻す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 440" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function md(s){ return s.replace(/([（「]*)\$([^$]+)\$([、。，,）」：・]*)/g,(m,a,x,b)=>(a||b)?'<span style="white-space:nowrap">'+a+T(x)+b+'</span>':T(x)); }
+function M(s){ return '\\mathrm{'+s+'}'; }
+function AN(v){ return '\\angle '+M(v); }
+function fmt(v){ if(Math.abs(v)<5e-13) v=0; let s=v.toFixed(6); if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,''); if(s==='-0') s='0'; return s; }
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+const W=600, H=440, RAD=Math.PI/180, ORDER=['A','B','C','D'], GRAB=60;
+const OR='var(--c-orange)', BL='var(--c-blue)', GR='var(--c-green)', PU='var(--c-purple)';
+function on(c,R,deg){ return {x:c.x+R*Math.cos(deg*RAD), y:c.y-R*Math.sin(deg*RAD)}; }
+function dist(p,q){ return Math.hypot(p.x-q.x,p.y-q.y); }
+function unit(p,q){ const l=dist(p,q)||1; return {x:(q.x-p.x)/l, y:(q.y-p.y)/l}; }
+function ang(V,P1,P2){ const a=unit(V,P1), b=unit(V,P2); return Math.acos(Math.max(-1,Math.min(1,a.x*b.x+a.y*b.y)))/RAD; }
+function nb(v){ const i=ORDER.indexOf(v); return [ORDER[(i+3)%4], ORDER[(i+1)%4]]; }
+function segD(p,a,b){ const dx=b.x-a.x, dy=b.y-a.y, l2=dx*dx+dy*dy||1, t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/l2)); return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy); }
+function line(a,b,col,w,extra){ return '<line x1="'+a.x.toFixed(2)+'" y1="'+a.y.toFixed(2)+'" x2="'+b.x.toFixed(2)+'" y2="'+b.y.toFixed(2)+'" stroke="'+col+'" stroke-width="'+w+'" stroke-linecap="round" '+(extra||'')+'/>'; }
+function lbl(c,l,col,fs,w,h){
+  return '<foreignObject x="'+(c.x-w/2).toFixed(2)+'" y="'+(c.y-h/2).toFixed(2)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;font-size:'+fs+'px;color:'+col+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(l)+'</div></foreignObject>';
+}
+// 頂点 V で、方向 u1 から u2 へ向かう半径 r の弧（小さいほうの角）
+function arcU(V,u1,u2,r,col,w){
+  const p=V.x+r*u1.x, q=V.y+r*u1.y, s=V.x+r*u2.x, t=V.y+r*u2.y, sw=(u1.x*u2.y-u1.y*u2.x)>0?1:0;
+  return '<path d="M '+p.toFixed(2)+' '+q.toFixed(2)+' A '+r+' '+r+' 0 0 '+sw+' '+s.toFixed(2)+' '+t.toFixed(2)+'" fill="none" stroke="'+col+'" stroke-width="'+w+'"/>';
+}
+// 角の数値ラベル: 二等分線上で、両方の辺から字の幅ぶん離れる距離に置く
+function angSpot(V,u1,u2,hw,hh,minD){
+  let b={x:u1.x+u2.x, y:u1.y+u2.y}; const bl=Math.hypot(b.x,b.y)||1; b={x:b.x/bl,y:b.y/bl};
+  const half=Math.acos(Math.max(-1,Math.min(1,u1.x*u2.x+u1.y*u2.y)))/2;
+  let d=minD;
+  [u1,u2].forEach(u=>{ const n={x:-u.y,y:u.x}; d=Math.max(d,(hw*Math.abs(n.x)+hh*Math.abs(n.y)+3)/Math.sin(half)); });
+  return {x:V.x+d*b.x, y:V.y+d*b.y};
+}
+// 線分 ab が箱（中心 c、半幅 hw、半高 hh）に触れるか
+function segHits(a,b,c,hw,hh){
+  let t0=0, t1=1; const dx=b.x-a.x, dy=b.y-a.y;
+  const P=[-dx,dx,-dy,dy], Q=[a.x-(c.x-hw), (c.x+hw)-a.x, a.y-(c.y-hh), (c.y+hh)-a.y];
+  for(let i=0;i<4;i++){ if(P[i]===0){ if(Q[i]<0) return false; continue; } const r=Q[i]/P[i]; if(P[i]<0) t0=Math.max(t0,r); else t1=Math.min(t1,r); if(t0>t1) return false; }
+  return true;
+}
+function boxD(p,c,hw,hh){ return Math.hypot(Math.max(0,Math.abs(p.x-c.x)-hw), Math.max(0,Math.abs(p.y-c.y)-hh)); }
+// 角の中の、線・弧・他のラベルに触れない最も頂点に近い位置。頂点から離れすぎると別の角の印に見えるので
+// 探す範囲は頂点の近くに限る。見つからなければ辺寄りの向き、少し遠い位置の順に広げ、それでも無ければ紫の円（segs の先頭 soft 本）だけは横切ってよいことにして探し直す
+function angPlace(V,u1,u2,hw,hh,arcR,segs,blobs,soft){
+  const th=Math.acos(Math.max(-1,Math.min(1,u1.x*u2.x+u1.y*u2.y))), sn=Math.sin(th);
+  const dir=f=>({x:(u1.x*Math.sin((1-f)*th)+u2.x*Math.sin(f*th))/sn, y:(u1.y*Math.sin((1-f)*th)+u2.y*Math.sin(f*th))/sn});
+  const F1=[0.5,0.4,0.6,0.3,0.7];
+  for(const [sg,fs,dm] of [[segs,F1,40],[segs,[0.2,0.8],40],[segs,F1,80],[segs.slice(soft||0),F1,40]]) for(let d=arcR+6; d<=arcR+dm; d+=3) for(const f of fs){
+    const u=dir(f), c={x:V.x+d*u.x, y:V.y+d*u.y};
+    if(boxD(V,c,hw,hh)<arcR+3) continue;
+    if(sg.some(e=>segHits(e[0],e[1],c,hw+2,hh+1))) continue;
+    if(blobs.some(b=>boxD(b[0],c,hw,hh)<b[1])) continue;
+    return c;
+  }
+  return angSpot(V,u1,u2,hw,hh,arcR+12);
+}
+function texW(l,fs){ return Math.round(fs*(0.62*l.replace(/\\circ|\\text\{|\}|\^/g,'').length+0.6)); }
+function clear(c,segs,blobs){ let d=1e9; segs.forEach(e=>{ d=Math.min(d,segD(c,e[0],e[1])); }); blobs.forEach(b=>{ d=Math.min(d,dist(c,b[0])-b[1]); }); return d; }
+// bb=[幅, 高さ] を渡すと、図の枠からはみ出す位置を選ばない
+function placeName(p,cen,segs,blobs,r0,bb){
+  const a0=Math.atan2(p.y-cen.y,p.x-cen.x); let best=null, bs=-Infinity;
+  for(const r of [r0,r0+5,r0+10]) for(let k=0;k<(bb?18:12);k++){
+    const a=a0+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/9, c={x:p.x+r*Math.cos(a), y:p.y+r*Math.sin(a)};
+    const d=(bb&&(c.x<13||c.x>bb[0]-13||c.y<13||c.y>bb[1]-13))?-1e6:clear(c,segs,blobs);
+    if(d>=11) return c; if(d>bs){ bs=d; best=c; }
+  }
+  return best;
+}
+// 3 つの四角形。deg は円周上の位置（度）、P はドラッグする頂点、Q はその対角
+const CASES={
+  1:{deg:{A:140,B:200,C:300,D:50}, P:'A', Q:'C', pv:105, qv:75, given:{A:105,C:75}},
+  2:{deg:{A:170,B:218,C:310,D:60}, P:'D', Q:'B', pv:70, qv:110, given:{D:70}, tri:true},
+  3:{deg:{A:145,B:210,C:290,D:20}, P:'A', Q:'C', pv:95, qv:95, ext:{A:85,C:85}}
+};
+// 中心 c・半径 R の円に頂点を置く（③ の A だけは ∠A = 95° となるように円の内側に置く）
+function build(m,c,R){
+  const K=CASES[m], pts={};
+  ORDER.forEach(v=>{ pts[v]=on(c,R,K.deg[v]); });
+  if(m===3){
+    let lo=0.4, hi=1;
+    for(let i=0;i<80;i++){ const k=(lo+hi)/2, p=on(c,R*k,K.deg.A); if(ang(p,pts.D,pts.B)>95) lo=k; else hi=k; }
+    pts.A=on(c,R*(lo+hi)/2,K.deg.A);
+  }
+  return pts;
+}
+// 問の図（① ② ③ を横に並べる。円はかかない）
+function drawProblem(){
+  let s='';
+  [1,2,3].forEach((m,i)=>{
+    const c={x:100+200*i, y:140}, P=build(m,c,76), segs=[], blobs=[];
+    if(i>0) s+=line({x:200*i,y:14},{x:200*i,y:236},'#eee',1.5);
+    s+='<text x="'+(12+200*i)+'" y="28" font-size="17" fill="#555">'+['①','②','③'][i]+'</text>';
+    ORDER.forEach((v,j)=>{ const w=P[ORDER[(j+1)%4]]; s+=line(P[v],w,'#333',2); segs.push([P[v],w]); });
+    if(m===2){ s+=line(P.A,P.C,'#333',1.6); segs.push([P.A,P.C]); }
+    const out=[];
+    if(m===1){ out.push(['A','B','D','105^\\circ'],['C','D','B','75^\\circ']); }
+    if(m===2){ out.push(['D','A','C','70^\\circ'],['A','B','C','46^\\circ']); }
+    out.forEach(o=>{ const V=P[o[0]], u1=unit(V,P[o[1]]), u2=unit(V,P[o[2]]);
+      s+=arcU(V,u1,u2,13,'#333',1.3);
+      const w=texW(o[3],13), c2=angSpot(V,u1,u2,w/2,9,24); s+=lbl(c2,o[3],'#333',13,w+8,22); blobs.push([c2,w/2]); });
+    if(m===2){ // ∠BCA = 24° は狭いので辺 BC の外側に書き、短い引き出し線で結ぶ
+      const V=P.C, u1=unit(V,P.B), u2=unit(V,P.A), mid=unit({x:0,y:0},{x:u1.x+u2.x,y:u1.y+u2.y});
+      s+=arcU(V,u1,u2,16,'#333',1.3);
+      const n={x:u1.y,y:-u1.x}, sg=(n.x*u2.x+n.y*u2.y)>0?-1:1, c2={x:V.x+40*u1.x+16*sg*n.x, y:V.y+40*u1.y+16*sg*n.y};
+      s+=line({x:V.x+17*mid.x,y:V.y+17*mid.y},{x:c2.x+10*(V.x-c2.x)/dist(V,c2),y:c2.y+10*(V.y-c2.y)/dist(V,c2)},'#333',1);
+      s+=lbl(c2,'24^\\circ','#333',13,40,22); blobs.push([c2,16]);
+    }
+    if(m===3){ // A と C の外角 85°（辺 BA, BC の延長）
+      [['A','B','D'],['C','B','D']].forEach(e=>{ const V=P[e[0]], u=unit(P[e[1]],V), E={x:V.x+40*u.x,y:V.y+40*u.y};
+        s+=line(V,E,'#333',2); segs.push([V,E]);
+        const u2=unit(V,P[e[2]]); s+=arcU(V,u,u2,13,'#333',1.3);
+        const c2=angSpot(V,u,u2,14,9,24); s+=lbl(c2,'85^\\circ','#333',13,40,22); blobs.push([c2,14]); });
+    }
+    const cen={x:(P.A.x+P.B.x+P.C.x+P.D.x)/4, y:(P.A.y+P.B.y+P.C.y+P.D.y)/4};
+    ORDER.forEach(v=>{ const c2=placeName(P[v],cen,segs,blobs,15); s+=lbl(c2,M(v),'#333',15,24,24); blobs.push([c2,9]); });
+  });
+  document.getElementById('prob-fig').innerHTML=s;
+}
+// ---- 動かして確かめよう ----
+const LC={x:300,y:220}, LR=150, CIRC=[];
+for(let i=0;i<72;i++) CIRC.push([on(LC,LR,i*5),on(LC,LR,i*5+5)]);
+let mode=1, animId=null, lastCalc='', lastLeg='', lastBtn='', pad=null;
+const G={}, pos={}, onC={}, home={}, SG={};
+function ptsOf(m,p){ const o=Object.assign({},G[m]); o[CASES[m].P]=p||pos[m]; return o; }
+function crossAt(P,v){ const n=nb(v), a=P[n[0]], b=P[n[1]], c=P[v]; return (c.x-a.x)*(b.y-c.y)-(c.y-a.y)*(b.x-c.x); }
+function valid(m,p){
+  if(p.x<22||p.x>W-22||p.y<22||p.y>H-22) return false;
+  const K=CASES[m], P=ptsOf(m,p);
+  for(const v of ORDER){ const n=nb(v); if(Math.sign(crossAt(P,v))!==SG[m]||ang(P[v],P[n[0]],P[n[1]])>165) return false; }
+  const n=nb(K.P);
+  return ang(p,P[n[0]],P[n[1]])>=35 && dist(p,P[n[0]])>=50 && dist(p,P[n[1]])>=50;
+}
+function angP(m){ const K=CASES[m], P=ptsOf(m), n=nb(K.P); return ang(P[K.P],P[n[0]],P[n[1]]); }
+function resetPos(m){ pos[m]=Object.assign({},G[m][CASES[m].P]); home[m]=true; onC[m]=m!==3; }
+// 指の位置へ動かす（四角形がへこむ位置へは行かず、その手前で止まる）。対角の和が 180° に近ければ円周上へ寄せる
+function setPos(m,p){
+  if(!valid(m,p)){
+    let lo=0, hi=1; const a=pos[m];
+    for(let i=0;i<24;i++){ const t=(lo+hi)/2; if(valid(m,{x:a.x+(p.x-a.x)*t,y:a.y+(p.y-a.y)*t})) lo=t; else hi=t; }
+    p={x:a.x+(p.x-a.x)*lo, y:a.y+(p.y-a.y)*lo};
+  }
+  pos[m]=p; home[m]=false; onC[m]=false;
+  if(Math.abs(angP(m)-(180-CASES[m].qv))<0.6){
+    const u=unit(LC,p), q={x:LC.x+LR*u.x, y:LC.y+LR*u.y};
+    if(valid(m,q)){ pos[m]=q; onC[m]=true; }
+  }
+}
+// 表示する ∠P（円周上と問の形では厳密な値）
+function dispP(m){ const K=CASES[m]; if(onC[m]) return {v:180-K.qv, ex:true}; if(home[m]) return {v:K.pv, ex:true}; return {v:angP(m), ex:false}; }
+function drawLive(){
+  const K=CASES[mode], P=ptsOf(mode), segs=CIRC.slice(), blobs=[];
+  let s='<circle cx="'+LC.x+'" cy="'+LC.y+'" r="'+LR+'" fill="none" stroke="'+PU+'" stroke-width="2" stroke-dasharray="7 5"/>';
+  s+='<polygon points="'+ORDER.map(v=>P[v].x.toFixed(2)+','+P[v].y.toFixed(2)).join(' ')+'" fill="var(--c-blue)" fill-opacity="0.07"/>';
+  ORDER.forEach((v,j)=>{ const w=P[ORDER[(j+1)%4]]; s+=line(P[v],w,'#333',2.4); segs.push([P[v],w]); });
+  const angLbl=(V,u1,u2,l,col,arcR)=>{ const w=texW(l,15), c=angPlace(V,u1,u2,w/2,9,arcR,segs,blobs,CIRC.length); s+=lbl(c,l,col,15,w+10,26); blobs.push([c,w/2+2]); };
+  if(K.tri){
+    s+=line(P.A,P.C,'#999',1.8); segs.push([P.A,P.C]);
+    [['A','B','C','46^\\circ'],['C','B','A','24^\\circ']].forEach(o=>{ const V=P[o[0]], u1=unit(V,P[o[1]]), u2=unit(V,P[o[2]]);
+      s+=arcU(V,u1,u2,20,'#999',1.6); angLbl(V,u1,u2,o[3],'#888',20); });
+  }
+  // Q の外角（辺の延長）と内角
+  const Q=P[K.Q], qn=nb(K.Q), ue=unit(P[qn[0]],Q), E={x:Q.x+80*ue.x,y:Q.y+80*ue.y}, un=unit(Q,P[qn[1]]), up=unit(Q,P[qn[0]]);
+  s+=line(Q,E,'#999',1.8,'stroke-dasharray="5 4"'); segs.push([Q,E]);
+  s+=arcU(Q,ue,un,22,GR,2.6); angLbl(Q,ue,un,(180-K.qv)+'^\\circ',GR,22);
+  s+=arcU(Q,up,un,26,BL,2.6); angLbl(Q,up,un,K.qv+'^\\circ',BL,26);
+  // P の内角
+  const Pv=P[K.P], pn=nb(K.P), d=dispP(mode), u1=unit(Pv,P[pn[0]]), u2=unit(Pv,P[pn[1]]);
+  s+=arcU(Pv,u1,u2,26,OR,2.6); angLbl(Pv,u1,u2,(d.ex?fmt(d.v):'\\text{約 }'+apx(d.v))+'^\\circ',OR,26);
+  ORDER.forEach(v=>{ if(v!==K.P) s+='<circle cx="'+P[v].x.toFixed(2)+'" cy="'+P[v].y.toFixed(2)+'" r="4" fill="#333"/>'; });
+  s+='<circle cx="'+Pv.x.toFixed(2)+'" cy="'+Pv.y.toFixed(2)+'" r="4.5" fill="'+OR+'"/><circle cx="'+Pv.x.toFixed(2)+'" cy="'+Pv.y.toFixed(2)+'" r="12" fill="none" stroke="'+OR+'" stroke-width="2.5"/>';
+  if(onC[mode]) s+='<circle cx="'+Pv.x.toFixed(2)+'" cy="'+Pv.y.toFixed(2)+'" r="12" fill="none" stroke="'+PU+'" stroke-width="2"><animate attributeName="r" values="12;19;12" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0;0.9" dur="1.4s" repeatCount="indefinite"/></circle>';
+  blobs.push([Pv,onC[mode]?21:14]);
+  const cen={x:(P.A.x+P.B.x+P.C.x+P.D.x)/4, y:(P.A.y+P.B.y+P.C.y+P.D.y)/4};
+  ORDER.forEach(v=>{ const c=placeName(P[v],cen,segs,blobs,v===K.P?(onC[mode]?30:24):17,[W,H]); s+=lbl(c,M(v),'#333',17,26,26); blobs.push([c,10]); });
+  document.getElementById('graph').innerHTML=s;
+  if(pad){ pad.style.left=(Pv.x/W*100)+'%'; pad.style.top=(Pv.y/H*100)+'%'; }
+}
+// 凡例の 1 項目: 見本の後ろの文と式は 1 つの span にまとめる（inline-flex の gap が字間に入らないように）
+function legItem(sw,t){ return '<span>'+sw+'<span>'+md(t)+'</span></span>'; }
+function fixed3(m){ return ORDER.filter(v=>v!==CASES[m].P).join(',\\ '); }
+function draw(){
+  drawLive();
+  const K=CASES[mode], f3=fixed3(mode);
+  const leg=[legItem('<i class="pdash"></i>','3 点 $'+M(f3)+'$ を通る円'),
+    legItem('<b class="ring"></b>','ドラッグできる頂点 $'+M(K.P)+'$'),
+    legItem('<i style="background:'+OR+'"></i>','$'+AN(K.P)+'$'),
+    legItem('<i style="background:'+BL+'"></i>','$'+AN(K.Q)+'$'),
+    legItem('<i style="background:'+GR+'"></i>','$'+AN(K.Q)+'$ の外角（<i class="gdash" style="display:inline-block;width:23px;height:3px;vertical-align:middle"></i> は辺の延長）')];
+  if(K.tri) leg.push(legItem('<i style="background:#999"></i>','$\\triangle '+M('ABC')+'$ の角'));
+  const lg=leg.join('');
+  if(lg!==lastLeg){ lastLeg=lg; document.getElementById('legend').innerHTML=lg; }
+  updateCalc(); syncBtns();
+}
+function updateCalc(){
+  const K=CASES[mode], d=dispP(mode), p=K.P, q=K.Q, rows=[], ext=180-K.qv;
+  const pv=(d.ex?'='+fmt(d.v):'\\fallingdotseq '+apx(d.v))+'^\\circ';
+  if(K.tri) rows.push(T(AN('B')+'=180^\\circ-(46^\\circ+24^\\circ)=110^\\circ'));
+  rows.push(T(AN(p)+pv+',\\quad '+AN(q)+'='+K.qv+'^\\circ'));
+  const sum=d.v+K.qv, pq=p<q?AN(p)+'+'+AN(q):AN(q)+'+'+AN(p);
+  if(d.ex) rows.push(md('$'+pq+'='+fmt(sum)+'^\\circ$'+(sum===180?'（ちょうど $180^\\circ$）':'（$180^\\circ$ より'+(sum>180?'大きい':'小さい')+'）')));
+  else rows.push(md('$'+pq+'\\fallingdotseq '+apx(sum)+'^\\circ$（$180^\\circ$ より'+(sum>180?'大きい':'小さい')+'）'));
+  rows.push(md('$'+AN(q)+'$ の外角 $=180^\\circ-'+K.qv+'^\\circ='+ext+'^\\circ$ は、対角 $'+AN(p)+'$ と'+(Math.abs(d.v-ext)<1e-9?'等しい':'等しくない')));
+  const dd=dist(pos[mode],LC), f3=M(fixed3(mode)), nm=M('ABCD');
+  if(onC[mode]) rows.push('<span class="verdict-ok">'+md('点 $'+M(p)+'$ は 3 点 $'+f3+'$ を通る円の周上にあり、四角形 $'+nm+'$ は円に内接します。')+'</span>');
+  else rows.push('<span class="verdict-ng">'+md('点 $'+M(p)+'$ は円の'+(dd<LR?'内側':'外側')+'にあり、四角形 $'+nm+'$ は円に内接しません。')+'</span>');
+  const html=rows.map(t=>'<div>'+t+'</div>').join('');
+  if(html!==lastCalc){ lastCalc=html; document.getElementById('live-calc').innerHTML=html; }
+}
+function syncBtns(){
+  const b=animId?'止める':md('頂点 $'+M(CASES[mode].P)+'$ を円の内側から外側へ動かす');
+  if(b!==lastBtn){ lastBtn=b; document.getElementById('sweep-btn').innerHTML=b; }
+  document.getElementById('reset-btn').disabled=home[mode]&&!animId;
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+const ease=p=>p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+// 円の中心から問の形の頂点へ向かう半直線の上を、円の内側 → 円周上（しばらく止まる）→ 外側 と動かす
+function startSweep(){
+  if(animId){ stopAnim(); draw(); return; }
+  const m=mode, u=unit(LC,G[m][CASES[m].P]), at=k=>({x:LC.x+LR*k*u.x, y:LC.y+LR*k*u.y});
+  let kmin=1, kmax=1;
+  while(kmin>0.3&&valid(m,at(kmin-0.005))) kmin-=0.005;
+  while(kmax<2&&valid(m,at(kmax+0.005))) kmax+=0.005;
+  const kIn=Math.max(kmin,0.62), kOut=Math.min(kmax,1.3), D1=1700, HOLD=900, D2=1500, t0=performance.now();
+  pos[m]=at(kIn); home[m]=false; onC[m]=false;
+  function frame(){
+    const t=performance.now()-t0; let k;
+    if(t<D1) k=kIn+(1-kIn)*ease(t/D1); else if(t<D1+HOLD) k=1; else k=1+(kOut-1)*ease(Math.min(1,(t-D1-HOLD)/D2));
+    setPos(m,at(k));
+    animId=t<D1+HOLD+D2?requestAnimationFrame(frame):null;
+    draw();
+  }
+  animId=requestAnimationFrame(frame); draw();
+}
+function applyMode(){
+  stopAnim();
+  ['tab1','tab2','tab3'].forEach((id,i)=>document.getElementById(id).classList.toggle('active',i+1===mode));
+  const K=CASES[mode], p=M(K.P), q=M(K.Q), f3=M(fixed3(mode));
+  const head=[ '',
+    '① の四角形です。3 点 $'+f3+'$ を通る円（$\\triangle '+M('BCD')+'$ の外接円）を紫の破線でかきました。$'+AN('C')+'=75^\\circ$ は動きません。',
+    '② の四角形です。$46^\\circ,\\ 24^\\circ$ をもつ $\\triangle '+M('ABC')+'$ を固定し、3 点 $'+f3+'$ を通る円（$\\triangle '+M('ABC')+'$ の外接円）を紫の破線でかきました。$'+AN('B')+'=110^\\circ$ は動きません。',
+    '③ の四角形です。外角 $85^\\circ$ から内角を求めると $'+AN('A')+'='+AN('C')+'=95^\\circ$ です。3 点 $'+f3+'$ を通る円（$\\triangle '+M('BCD')+'$ の外接円）を紫の破線でかきました。$'+AN('C')+'=95^\\circ$ は動きません。'][mode];
+  document.getElementById('mode-desc').innerHTML=md(head+'頂点 $'+p+'$ を動かすと $'+AN(K.P)+'$ が変わり、$'+AN(K.P)+'+'+AN(K.Q)+'$ がちょうど $180^\\circ$ になるのは $'+p+'$ が円周上にあるときだけです。');
+  document.getElementById('drag-hint').innerHTML=md('頂点 $'+p+'$（オレンジのリング）をドラッグできます。四角形がへこむ位置へは動きません。<span style="white-space:nowrap">頂点 $'+p+'$ から離れた所で指を上下に動かすと、画面がスクロールします。</span>');
+  lastBtn=''; draw();
+}
+function setupControls(){
+  [1,2,3].forEach(m=>document.getElementById('tab'+m).addEventListener('click',()=>{ mode=m; applyMode(); }));
+  document.getElementById('sweep-btn').addEventListener('click',startSweep);
+  document.getElementById('reset-btn').addEventListener('click',()=>{ stopAnim(); resetPos(mode); draw(); });
+}
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false;
+  function toV(cx,cy){ const r=svg.getBoundingClientRect(); return {x:(cx-r.left)/r.width*W, y:(cy-r.top)/r.height*H}; }
+  function startDrag(cx,cy){
+    if(dist(toV(cx,cy),pos[mode])>GRAB) return false;
+    stopAnim(); dragging=true; moveDrag(cx,cy); return true;
+  }
+  function moveDrag(cx,cy){ if(!dragging) return; setPos(mode,toV(cx,cy)); draw(); }
+  function endDrag(){ dragging=false; }
+  let lastTouch=0;
+  wrap.addEventListener('mousedown',e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove',e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup',endDrag);
+  // 掴む半径と同じ大きさの透明な円を重ね、draw() でドラッグできる頂点に追従させる
+  pad=document.createElement('div'); pad.className='grab-pad'; pad.style.width=(2*GRAB/W*100)+'%'; pad.style.height=(2*GRAB/H*100)+'%'; wrap.appendChild(pad);
+  // 頂点の近くで掴めたときだけスクロールを止め、離れた所の指は画面を縦にスクロールさせる
+  wrap.addEventListener('touchstart',e=>{ lastTouch=Date.now(); if(e.touches.length!==1){ endDrag(); return; } const t=e.touches[0]; if(startDrag(t.clientX,t.clientY)&&e.cancelable) e.preventDefault(); },{passive:false});
+  wrap.addEventListener('touchmove',e=>{ if(dragging){ if(e.cancelable) e.preventDefault(); const t=e.touches[0]; moveDrag(t.clientX,t.clientY); } },{passive:false});
+  wrap.addEventListener('touchend',()=>{ lastTouch=Date.now(); endDrag(); });
+  wrap.addEventListener('touchcancel',()=>{ lastTouch=Date.now(); endDrag(); });
+}
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 調べること（1 組の対角の和が $180^\\circ$ か、1 つの外角が内対角に等しいか）',
+      formula:'\\boxed{1}\\ \\text{1 組の対角の和が }180^\\circ \\quad\\text{または}\\quad \\boxed{2}\\ \\text{1 つの外角が内対角に等しい}' },
+    { label:'Step 2: ① の対角 $'+AN('A')+'$ と $'+AN('C')+'$ の和を計算する',
+      formula:AN('A')+'+'+AN('C')+'=105^\\circ+75^\\circ=180^\\circ\\quad\\text{よって円に内接する}' },
+    { label:'Step 3: ② の $'+AN('B')+'$ を $\\triangle '+M('ABC')+'$ の内角の和から求める',
+      formula:AN('ABC')+'=180^\\circ-('+AN('BAC')+'+'+AN('BCA')+')=180^\\circ-(46^\\circ+24^\\circ)=110^\\circ' },
+    { label:'Step 4: ② の対角 $'+AN('B')+'$ と $'+AN('D')+'$ の和を計算する',
+      formula:AN('B')+'+'+AN('D')+'=110^\\circ+70^\\circ=180^\\circ\\quad\\text{よって円に内接する}' },
+    { label:'Step 5: ③ は外角しか分からないので、内角に直す',
+      formula:AN('A')+'=180^\\circ-85^\\circ=95^\\circ,\\qquad '+AN('C')+'=180^\\circ-85^\\circ=95^\\circ' },
+    { label:'Step 6: ③ の対角 $'+AN('A')+'$ と $'+AN('C')+'$ の和を計算する',
+      formula:AN('A')+'+'+AN('C')+'=95^\\circ+95^\\circ=190^\\circ\\neq 180^\\circ' },
+    { label:'Step 7: 円に内接する四角形なら対角の和は $180^\\circ$ のはずなので、③ は円に内接しない',
+      formula:'\\begin{aligned}&\\text{円に内接する四角形}\\ \\Rightarrow\\ \\text{対角の和}=180^\\circ\\\\ &\\text{\\textcircled{3}}\\colon\\ '+AN('A')+'+'+AN('C')+'=190^\\circ\\neq 180^\\circ\\ \\Rightarrow\\ \\text{円に内接しない}\\end{aligned}' },
+    { label:'Step 8: まとめ（下の図では ①② の頂点は円周上、③ の頂点 $'+M('A')+'$ は円の内側）',
+      formula:'\\text{円に内接するのは \\textcircled{1} と \\textcircled{2}}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+function init(){
+  document.getElementById('subtitle').innerHTML=md('対角の和が $180^\\circ$ になるか、外角が内対角に等しいかを調べて、円に内接する四角形を選びましょう。');
+  [1,2,3].forEach(m=>{ G[m]=build(m,LC,LR); resetPos(m); SG[m]=Math.sign(crossAt(G[m],'A')); });
+  document.getElementById('p-forward').innerHTML=md('円に内接する四角形では、対角の和は $180^\\circ$ で、外角はそれと隣り合う内角の対角（内対角）に等しくなります。この逆も成り立ちます。');
+  document.getElementById('p-rule').innerHTML=md('次の $\\boxed{1}$、$\\boxed{2}$ のいずれかが成り立つ四角形 $'+M('ABCD')+'$ は円に内接します。');
+  tex('\\begin{gathered}\\boxed{1}\\ \\text{1 組の対角の和が }180^\\circ\\text{ である：}\\ '+AN('A')+'+'+AN('C')+'=180^\\circ\\\\[4pt] \\boxed{2}\\ \\text{1 つの外角が、それと隣り合う内角の対角に等しい：}\\ '+AN('C')+'\\text{ の外角}='+AN('A')+'\\end{gathered}',document.getElementById('f-rule'),true);
+  document.getElementById('p-proof').innerHTML=md('$\\boxed{1}$ のわけ：$\\triangle '+M('BCD')+'$ の外接円をかき、$'+M('BD')+'$ に関して $'+M('C')+'$ と反対側の円周上に点 $'+M('E')+'$ をとります。四角形 $'+M('BCDE')+'$ は円に内接するので $'+AN('C')+'+'+AN('BED')+'=180^\\circ$、仮定から $'+AN('C')+'+'+AN('BAD')+'=180^\\circ$ です。よって $'+AN('BED')+'='+AN('BAD')+'$ となり、円周角の定理の逆により 4 点 $'+M('B')+',\\ '+M('D')+',\\ '+M('A')+',\\ '+M('E')+'$ は同一円周上にあります。この円は $\\triangle '+M('BCD')+'$ の外接円でもあるので、$'+M('A')+'$ もその円周上にあります。$\\boxed{2}$ は $'+AN('A')+'=180^\\circ-'+AN('C')+'$ と書きかえると $\\boxed{1}$ と同じです。');
+  tex('\\text{次の四角形 }'+M('ABCD')+'\\text{ のうち、円に内接するものはどれか。}',document.getElementById('f-problem'),true);
+  drawProblem();
+  document.getElementById('result-box').innerHTML='<div style="font-size:1.2rem;font-weight:700">円に内接するのは ① と ②</div><div>'+
+    md('① $'+AN('A')+'+'+AN('C')+'=180^\\circ$、② $'+AN('B')+'+'+AN('D')+'=180^\\circ$、③ $'+AN('A')+'+'+AN('C')+'=190^\\circ$')+'</div>';
+  document.getElementById('note-box').innerHTML=md('対角の和が $180^\\circ$ でない四角形は、円に内接する四角形の性質（対角の和は $180^\\circ$）を満たさないので、円に内接しません。③ のように外角が書かれているときは、まず $180^\\circ$ から引いて内角に直します。② のように対角の一方が直接書かれていないときは、三角形の内角の和から求めます。なお、頂点が円の内側にあると対角の和は $180^\\circ$ より大きく、外側にあると小さくなります。');
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>電気自動車とガソリン自動車の排出量比較</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .live-calc > .state { font-size: .92rem; color: #555; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .6rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > i.dash { height: 2px; background: repeating-linear-gradient(90deg, #333 0 5px, transparent 5px 9px); }
+  .legend > span > i.gdash { height: 2px; background: repeating-linear-gradient(90deg, #aaa 0 5px, transparent 5px 9px); }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ghost { width: 14px; height: 12px; border-radius: 0; background: rgba(136,136,136,.08); border: 1.2px dashed #888; }
+  .nw { white-space: nowrap; }
+  .legend > span > b.ring { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--c-green); background: transparent; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>電気自動車とガソリン自動車の排出量比較</h1>
+  <p class="subtitle" id="subtitle"></p>
+
+  <h2>基本の考え方</h2>
+  <p>まず、走るのに必要な燃料や電気の量を求めます。ガソリン 1 L あたり、または電力量 1 kWh あたりに走れる距離で走行距離を割れば、必要な量になります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>家庭や充電器に届く電気は、石炭・石油・天然ガス・原子力・水力などで発電した電気が、全体に占める割合のとおりに混ざったものと考えます。発電した電力量を割合で電源ごとに分け、それぞれに 1 kWh あたりの二酸化炭素排出量をかけて足し合わせます。</p>
+  <div class="formula-box" id="f-mix"></div>
+
+  <h2>解く問題</h2>
+  <p id="p-intro"></p>
+  <div class="table-wrap"><table class="compare-table" id="car-table"></table></div>
+  <div class="table-wrap"><table class="compare-table" id="src-table"></table></div>
+  <p id="p-problem"></p>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">電源ごとに足す</button>
+    <button class="tab" id="tab2">平均にならす</button>
+    <button class="tab" id="tab3"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label id="s-label"></label>
+    <input type="range" id="p-slider" min="0" max="1000" step="1" value="0">
+    <span class="slider-val" id="p-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-main"></button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 400" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="live-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function NW(h){ return '<span class="nw">'+h+'</span>'; }
+// $...$ becomes KaTeX; an opening bracket before it and punctuation after it stay on the same line
+function md(s){ return s.replace(/([（「]*)\$([^$]+)\$([、。，,）」：・]*)/g,(m,a,l,b)=>NW(a+T(l)+b)); }
+const MA='$\\mathrm{A}$', MB='$\\mathrm{B}$';
+// Approximate value shown after \fallingdotseq: never ends in 0, never collapses to 0.000
+function apx(v){
+  const a=Math.abs(v);
+  if(a===0) return '0';
+  if(a<1e-6){
+    const e=Math.floor(Math.log10(a)), m=v/Math.pow(10,e);
+    let d=2, s=m.toFixed(d); const cap=Math.max(9,d+5);
+    while((/0$/.test(s) || Math.abs(parseFloat(s))>=10) && d<cap){ d++; s=m.toFixed(d); }
+    return s+'\\times 10^{'+e+'}';
+  }
+  v=v+Math.sign(v)*Math.abs(v)*1e-12;
+  let d=a<0.1 ? 2-Math.floor(Math.log10(a)) : 3, s=v.toFixed(d); const cap=Math.max(9,d+5);
+  while(/0$/.test(s) && d<cap){ d++; s=v.toFixed(d); }
+  return s;
+}
+
+const W=600,H=400,mL=60,mR=40,PW=W-mL-mR,TT=30,TH=300;
+const SRC=[
+  {n:'石炭',p:33.2,c:0.864,col:'#7a5c4f'},
+  {n:'石油',p:6.6,c:0.695,col:'#d9534f'},
+  {n:'天然ガス',p:37.5,c:0.476,col:'#2a6df4'},
+  {n:'原子力',p:3.1,c:0,col:'#7b61ff'},
+  {n:'水力',p:7.8,c:0,col:'#17a2b8'},
+  {n:'その他',p:11.8,c:0,col:'#28a745'}
+];
+let acc0=0;
+SRC.forEach(s=>{ s.kwh=Math.round(s.p*10); s.s=acc0; acc0+=s.kwh; });
+const AVG=SRC.reduce((a,s)=>a+s.p/100*s.c,0);          // 0.511218 kg/kWh
+const KA=2.32/15, KB=AVG/7;                            // kg per km
+const MODES={
+  1:{label:'発電した電力量 (kWh)',min:0,max:1000,step:1},
+  2:{label:'ならしの度合い',min:0,max:1,step:0.01},
+  3:{label:'走行距離 (km)',min:0,max:10000,step:100}
+};
+let mode=1, eVal=0, uVal=0, dVal=0, uTo=1, animId=null;
+
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function rnd(v){ let r=Math.round(v*1000)/1000; if(Math.abs(r)<5e-13) r=0; return r; }
+// every value here is a finite decimal with at most 6 places or else a repeating decimal
+// whose distance from the 6-place grid is far above 1e-9 (denominators 3, 7, 21)
+function exact(v){ return Math.abs(Math.round(v*1e6)/1e6-v)<1e-9; }
+function val(v){ return exact(v) ? '= '+fmt(v) : '\\fallingdotseq '+apx(v); }
+function srcAt(e){ for(let i=0;i<SRC.length;i++){ if(e<SRC[i].s+SRC[i].kwh) return i; } return SRC.length-1; }
+
+// the A-B gap segment is visible only when it sticks out past the red pulse (r 8.3) and green ring (r 11.5)
+function diffShown(){ return (KA-KB)*dVal/1600*TH>22; }
+function px(x){ return mL+x/(mode===3?10000:1000)*PW; }
+function py(y){ return TT+TH-y/(mode===3?1600:1)*TH; }
+
+function init(){
+  tex('\\text{必要な量} = \\text{走行距離} \\div (\\text{1 L または 1 kWh あたりに走れる距離})', document.getElementById('f-rule'), true);
+  tex('\\begin{gathered}\\text{二酸化炭素の量} = (\\text{石炭の分}) + (\\text{石油の分}) + \\cdots + (\\text{その他の分}) \\\\[10pt] \\text{電源ごとの分} = (\\text{電源の電力量}) \\times (\\text{1 kWh あたりの排出量}) \\\\[10pt] \\text{電源の電力量} = (\\text{発電した電力量}) \\times \\dfrac{\\text{割合 (\\%)}}{100}\\end{gathered}', document.getElementById('f-mix'), true);
+  tex('\\mathrm{B} \\text{ の排出量} = \\;?\\;\\text{kg}, \\qquad \\mathrm{A} \\text{ の排出量} \\fallingdotseq 1083\\;\\text{kg} \\text{ とくらべる}', document.getElementById('f-problem'), true);
+  tex('\\begin{gathered}\\mathrm{B}:\\; 1000\\;\\text{kWh の発電で } 511.218\\;\\text{kg}\\;(\\text{およそ } 511\\;\\text{kg}) \\\\ \\mathrm{A}:\\; 1082.66\\cdots\\;\\text{kg}\\;(\\text{およそ } 1083\\;\\text{kg}) \\\\ \\mathrm{B} \\text{ は } \\mathrm{A} \\text{ のおよそ } 0.47 \\text{ 倍で、半分より少ない} \\\\ (\\text{差はおよそ } 571\\;\\text{kg})\\end{gathered}', document.getElementById('result-box'), true);
+  document.getElementById('subtitle').innerHTML=md('電気自動車 '+MB+' が 1 年に走る分の電気を発電するときに出る二酸化炭素を、電源ごとに分けて求め、ガソリン自動車 '+MA+' とくらべましょう。');
+  document.getElementById('p-intro').innerHTML=md('ガソリン自動車 '+MA+' と電気自動車 '+MB+' が走れる距離と、日本の電源別の発電量の割合・1 kWh あたりの二酸化炭素排出量は、次の表のとおりです。ガソリン 1 L あたりの二酸化炭素排出量は 2.32 kg です。');
+  document.getElementById('p-problem').innerHTML=md('電気自動車 '+MB+' が年間 7000 km を走行したとき、必要な電力量を発電する際の二酸化炭素排出量を、上の表を用いて求めましょう。また、ガソリン自動車 '+MA+' が年間 7000 km を走行したときの排出量（前に求めた値）と合わせて、'+MA+' と '+MB+' の走行時の二酸化炭素排出量をくらべましょう。');
+  document.getElementById('tab3').innerHTML=NW(md(MA+' と '+MB+' をくらべる'));
+  document.getElementById('car-table').innerHTML=
+    '<tr><th class="rowhead">車</th><th class="rowhead">走れる距離</th><th class="rowhead">1 L・1 kWh あたりの排出量</th></tr>'+
+    '<tr><td>'+md('ガソリン自動車 '+MA)+'</td><td>ガソリン '+T('1\\;\\text{L}')+' あたり '+T('15\\;\\text{km}')+'</td><td>'+T('2.32\\;\\text{kg/L}')+'</td></tr>'+
+    '<tr><td>'+md('電気自動車 '+MB)+'</td><td>電力量 '+T('1\\;\\text{kWh}')+' あたり '+T('7\\;\\text{km}')+'</td><td>下の表から求める</td></tr>';
+  let r1='<tr><th class="rowhead">電源の種類</th>', r2='<tr><th class="rowhead">全体に占める割合 (%)</th>', r3='<tr><th class="rowhead">排出量 (kg/kWh)</th>';
+  SRC.forEach(s=>{ r1+='<td>'+s.n+'</td>'; r2+='<td>'+T(fmt(s.p))+'</td>'; r3+='<td>'+T(fmt(s.c))+'</td>'; });
+  document.getElementById('src-table').innerHTML=r1+'</tr>'+r2+'</tr>'+r3+'</tr>';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: '+MB+' が 7000 km 走るのに必要な電力量を求める',
+      formula:'7000 \\div 7 = 1000 \\;(\\text{kWh})' },
+    { label:'Step 2: 1000 kWh を電源の割合で分ける（二酸化炭素を出す 3 つの電源）',
+      formula:'\\begin{aligned} \\text{石炭 } &1000 \\times 0.332 = 332 \\;(\\text{kWh}) \\\\ \\text{石油 } &1000 \\times 0.066 = 66 \\;(\\text{kWh}) \\\\ \\text{天然ガス } &1000 \\times 0.375 = 375 \\;(\\text{kWh}) \\end{aligned}' },
+    { label:'Step 3: 電源ごとに 1 kWh あたりの排出量をかける',
+      formula:'\\begin{aligned} \\text{石炭 } &332 \\times 0.864 = 286.848 \\;(\\text{kg}) \\\\ \\text{石油 } &66 \\times 0.695 = 45.87 \\;(\\text{kg}) \\\\ \\text{天然ガス } &375 \\times 0.476 = 178.5 \\;(\\text{kg}) \\end{aligned}' },
+    { label:'Step 4: 原子力・水力・その他は排出量が 0 なので、3 つを足せばよい',
+      formula:'286.848 + 45.87 + 178.5 = 511.218 \\;(\\text{kg}) \\qquad \\text{およそ } 511\\;\\text{kg}' },
+    { label:'Step 5: ガソリン自動車 '+MA+' の排出量（前に求めた値）',
+      formula:'\\begin{aligned} &7000 \\div 15 = 466.66\\cdots \\;(\\text{L}) \\\\ &7000 \\div 15 \\times 2.32 = 1082.66\\cdots \\;(\\text{kg}) \\qquad \\text{およそ } 1083\\;\\text{kg} \\end{aligned}' },
+    { label:'Step 6: '+MB+' は '+MA+' の何倍かを求めてくらべる',
+      formula:'\\begin{aligned} &511.218 \\div 1082.66\\cdots \\fallingdotseq 0.472 \\\\ &1082.66\\cdots - 511.218 \\fallingdotseq 571.449 \\;(\\text{kg}) \\end{aligned}' },
+    { label:'Step 7: 結論',
+      formula:'\\mathrm{B} \\text{ の排出量は } \\mathrm{A} \\text{ のおよそ } 0.47 \\text{ 倍で、半分より少ない}' },
+    { label:'Step 8: 図の上での意味（「電源ごとに足す」の図）',
+      formula:'\\text{横 } (\\text{kWh}) \\times \\text{縦 } (\\text{kg/kWh}) = \\text{長方形の面積 } (\\text{kg}), \\qquad \\text{面積の和} = 511.218' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+function fo(x,y,w,h,l,col){
+  return '<foreignObject x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:15px;white-space:nowrap;display:inline-block;color:'+col+';text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(l)+'</div></foreignObject>';
+}
+function frame(xt,yt){
+  let s='<rect x="'+mL+'" y="'+TT+'" width="'+PW+'" height="'+TH+'" fill="#fff" stroke="#e3e3e3"/>';
+  xt.forEach(v=>{ s+='<line x1="'+px(v)+'" y1="'+TT+'" x2="'+px(v)+'" y2="'+(TT+TH)+'" stroke="#eee"/>'; });
+  yt.forEach(v=>{ s+='<line x1="'+mL+'" y1="'+py(v)+'" x2="'+(mL+PW)+'" y2="'+py(v)+'" stroke="#eee"/>'; });
+  return s;
+}
+function tickText(xt,yt,xTitle,yTitle,dx){
+  let s='';
+  xt.forEach(v=>{ s+='<text x="'+px(v)+'" y="'+(TT+TH+30)+'" text-anchor="middle" font-size="11" fill="#999"'+HALO+'>'+fmt(v)+'</text>'; });
+  yt.forEach(v=>{ s+='<text x="'+(mL-8)+'" y="'+(py(v)+4)+'" text-anchor="end" font-size="11" fill="#999"'+HALO+'>'+fmt(v)+'</text>'; });
+  s+='<text x="'+(mL+PW)+'" y="'+(TT+TH+52)+'" text-anchor="end" font-size="12" fill="#888">'+xTitle+'</text>';
+  s+='<text x="'+mL+'" y="'+(TT-10)+'" text-anchor="start" font-size="12" fill="#888">'+yTitle+'</text>';
+  s+='<line x1="'+mL+'" y1="'+(TT+TH)+'" x2="'+(mL+PW)+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  s+='<line x1="'+mL+'" y1="'+TT+'" x2="'+mL+'" y2="'+(TT+TH)+'" stroke="#999" stroke-width="1.5"/>';
+  return s;
+}
+function pulse(x,y,col){
+  return '<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="7" fill="'+col+'" stroke="#fff" stroke-width="2.5"/>'+
+    '<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="7" fill="none" stroke="'+col+'" stroke-width="2" opacity="0.5">'+
+    '<animate attributeName="r" values="7;14;7" dur="1.8s" repeatCount="indefinite"/>'+
+    '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+}
+
+function hgt(i){ return mode===2 ? SRC[i].c+(AVG-SRC[i].c)*uVal : SRC[i].c; }
+let FL={};
+function drawArea(){
+  FL={orig:false, ghost:false};
+  const xt=[200,400,600,800,1000], yt=[0.2,0.4,0.6,0.8,1];
+  let s=frame(xt,yt);
+  const e=mode===1?eVal:1000;
+  SRC.forEach((q,i)=>{
+    const x0=px(q.s), x1=px(q.s+q.kwh), h=hgt(i);
+    if(mode===2 && uVal>0 && q.c>0){ FL.orig=true; s+='<rect x="'+x0+'" y="'+py(q.c)+'" width="'+(x1-x0)+'" height="'+(py(0)-py(q.c))+'" fill="none" stroke="#aaa" stroke-width="1.2" stroke-dasharray="4 3"/>'; }
+    // the dashed outline stays visible only where the filled part has not reached yet
+    if(mode===1 && q.c>0){ if(eVal<q.s+q.kwh) FL.ghost=true; s+='<rect x="'+x0+'" y="'+py(h)+'" width="'+(x1-x0)+'" height="'+(py(0)-py(h))+'" fill="'+q.col+'" fill-opacity="0.07" stroke="'+q.col+'" stroke-width="1.2" stroke-dasharray="4 3"/>'; }
+    const xe=Math.min(e,q.s+q.kwh);
+    if(xe>q.s && h>0) s+='<rect x="'+x0+'" y="'+py(h)+'" width="'+(px(xe)-x0)+'" height="'+(py(0)-py(h))+'" fill="'+q.col+'" fill-opacity="0.55" stroke="'+q.col+'" stroke-width="1.5"/>';
+    s+='<rect x="'+x0+'" y="'+(TT+TH+3)+'" width="'+(x1-x0)+'" height="9" fill="'+q.col+'" opacity="0.25"/>';
+    if(xe>q.s) s+='<rect x="'+x0+'" y="'+(TT+TH+3)+'" width="'+(px(xe)-x0)+'" height="9" fill="'+q.col+'" opacity="0.9"/>';
+  });
+  if(mode===2){
+    s+='<line x1="'+mL+'" y1="'+py(AVG)+'" x2="'+(mL+PW)+'" y2="'+py(AVG)+'" stroke="#333" stroke-width="1.8" stroke-dasharray="7 5"/>';
+    s+='<text x="'+(mL+PW-6)+'" y="'+(py(AVG)-8)+'" text-anchor="end" font-size="12" fill="#333"'+HALO+'>平均の高さ</text>';
+  }
+  SRC.forEach((q,i)=>{
+    const x0=px(q.s), x1=px(q.s+q.kwh), h=hgt(i), wd=x1-x0, hp=py(0)-py(h), lw=q.n.length*12+6;
+    let cx=(x0+x1)/2;
+    // keep the source name off the orange position line: move it to the wider side of the line when that side fits
+    if(mode===1){ const X=px(eVal), L=X-4-x0, Rg=x1-X-4; if(Math.abs(X-cx)<lw/2+4 && Math.max(L,Rg)>=lw) cx = L>=Rg ? (x0+X-4)/2 : (X+4+x1)/2; }
+    if(wd>=lw && hp>=22) s+='<text x="'+cx+'" y="'+(py(h/2)+4)+'" text-anchor="middle" font-size="12" fill="#333"'+HALO+'>'+q.n+'</text>';
+  });
+  s+=tickText(xt,yt,'電力量 (kWh)','1 kWh あたりの排出量 (kg)');
+  if(mode===1){
+    const i=srcAt(eVal), X=px(eVal);
+    s+='<line x1="'+X+'" y1="'+TT+'" x2="'+X+'" y2="'+(TT+TH+12)+'" stroke="var(--c-orange)" stroke-width="2"/>';
+    s+=pulse(X,py(SRC[i].c),'var(--c-orange)');
+  }
+  return s;
+}
+
+function drawCars(){
+  const xt=[1000,2000,3000,4000,5000,6000,7000,8000,9000,10000], yt=[200,400,600,800,1000,1200,1400,1600];
+  let s=frame(xt,yt);
+  s+='<line x1="'+px(7000)+'" y1="'+TT+'" x2="'+px(7000)+'" y2="'+(TT+TH)+'" stroke="#aaa" stroke-width="1.5" stroke-dasharray="6 5"/>';
+  s+='<line x1="'+px(0)+'" y1="'+py(0)+'" x2="'+px(10000)+'" y2="'+py(KA*10000)+'" stroke="var(--c-red)" stroke-width="3"/>';
+  s+='<line x1="'+px(0)+'" y1="'+py(0)+'" x2="'+px(10000)+'" y2="'+py(KB*10000)+'" stroke="var(--c-green)" stroke-width="3"/>';
+  s+=tickText(xt,yt,'走行距離 (km)','二酸化炭素の量 (kg)');
+  const X=px(dVal), YA=py(KA*dVal), YB=py(KB*dVal);
+  s+='<line x1="'+X+'" y1="'+TT+'" x2="'+X+'" y2="'+(TT+TH)+'" stroke="var(--c-orange)" stroke-width="2"/>';
+  if(diffShown()) s+='<line x1="'+X+'" y1="'+YA+'" x2="'+X+'" y2="'+YB+'" stroke="var(--c-purple)" stroke-width="5" opacity="0.75"/>';
+  s+='<circle cx="'+X+'" cy="'+YB+'" r="4" fill="var(--c-green)"/><circle cx="'+X+'" cy="'+YB+'" r="10" fill="none" stroke="var(--c-green)" stroke-width="3"/>';
+  s+=pulse(X,YA,'var(--c-red)');
+  s+=fo(mL+PW+16,py(KA*10000)-13,20,26,'\\mathrm{A}','var(--c-red)');
+  s+=fo(mL+PW+16,py(KB*10000)-13,20,26,'\\mathrm{B}','var(--c-green)');
+  return s;
+}
+
+function sum3(e){
+  const terms=[]; let tot=0;
+  SRC.forEach(q=>{ if(q.c>0){ const k=Math.max(0,Math.min(e,q.s+q.kwh)-q.s); if(k>0){ terms.push(k+' \\times '+fmt(q.c)); tot+=k*q.c; } } });
+  return {terms, tot};
+}
+function draw(){
+  document.getElementById('graph').innerHTML = mode===3 ? drawCars() : drawArea();
+  const lc=document.getElementById('live-calc'), tb=document.getElementById('live-table');
+  let h='', lg='', t='';
+  if(mode!==3){
+    SRC.forEach(q=>{ lg+='<span><b style="background:'+q.col+';opacity:.75"></b>'+q.n+'</span>'; });
+    const e=mode===1?eVal:1000;
+    let r1='<tr><th class="rowhead">電源</th>', r2='<tr><th class="rowhead">電力量 (kWh)</th>', r3='<tr><th class="rowhead">排出量 (kg/kWh)</th>', r4='<tr><th class="rowhead">二酸化炭素 (kg)</th>', tot=0, tk=0;
+    SRC.forEach(q=>{ const k=Math.max(0,Math.min(e,q.s+q.kwh)-q.s); tk+=k; tot+=k*q.c;
+      r1+='<td>'+q.n+'</td>'; r2+='<td>'+T(String(k))+'</td>'; r3+='<td>'+T(fmt(q.c))+'</td>'; r4+='<td>'+T(fmt(rnd(k*q.c)))+'</td>'; });
+    r1+='<td class="rowhead">合計</td>'; r2+='<td class="rowhead">'+T(String(tk))+'</td>'; r3+='<td class="rowhead">—</td>'; r4+='<td class="mark">'+T(fmt(rnd(tot)))+'</td>';
+    t=r1+'</tr>'+r2+'</tr>'+r3+'</tr>'+r4+'</tr>';
+  }
+  if(mode===1){
+    if(FL.ghost) lg+='<span><b class="ghost"></b>まだ発電していない分（点線の枠）</span>';
+    lg+='<span><i style="background:var(--c-orange)"></i>いま発電している位置</span>';
+    const r=sum3(eVal), i=srcAt(eVal);
+    h+='<div>発電した電力量 '+T(eVal+'\\;\\text{kWh}')+'</div>';
+    h+='<div class="state">'+(eVal===0?'まだ発電していません。ボタンかスライダーで発電を進めましょう。':eVal===1000?'1000 kWh をすべて発電しました。':'いま発電している電源: '+SRC[i].n+'（1 kWh あたり '+NW(T(fmt(SRC[i].c)+'\\;\\text{kg}')+'）'))+'</div>';
+    h+='<div>二酸化炭素の量 '+T((r.terms.length?r.terms.join(' + ')+' ':'')+val(r.tot)+'\\;\\text{kg}')+'</div>';
+    if(eVal>SRC[3].s) h+='<div class="state">原子力・水力・その他の分は排出量が 0 なので、合計は増えません。</div>';
+  }else if(mode===2){
+    lg+='<span><i class="dash"></i>平均の高さ</span>';
+    if(FL.orig) lg+='<span><i class="gdash"></i>もとの高さ</span>';
+    let area=0; SRC.forEach((q,i)=>{ area+=q.kwh*hgt(i); });
+    h+='<div>ならしの度合い '+T(fmt(uVal))+'</div>';
+    h+='<div>6 つの長方形の面積の和 '+T(val(area)+'\\;\\text{kg}')+'</div>';
+    h+='<div>平均の高さ '+T('511.218 \\div 1000 = 0.511218\\;\\text{kg/kWh}')+'</div>';
+    h+='<div class="state">'+(uVal===1?'高さがそろいました。横 1000、縦 0.511218 の 1 つの長方形と同じ面積です。':'高さをならしていっても、面積の和（二酸化炭素の量）は変わりません。')+'</div>';
+  }else{
+    lg='<span><i style="background:var(--c-red)"></i>'+NW(md('ガソリン自動車 '+MA))+'</span><span><i style="background:var(--c-green)"></i>'+NW(md('電気自動車 '+MB))+'</span>'+
+       '<span><i style="background:var(--c-orange)"></i>いまの走行距離</span><span><i class="gdash"></i>'+T('7000\\;\\text{km}')+'</span>';
+    if(diffShown()) lg+='<span><i style="background:var(--c-purple);opacity:.75"></i>'+NW(md(MA+' と '+MB+' の差'))+'</span>';
+    const a=KA*dVal, b=KB*dVal;
+    h+='<div>走行距離 '+T(dVal+'\\;\\text{km}')+'</div>';
+    h+='<div style="color:var(--c-red)">'+T('\\mathrm{A}:\\; '+dVal+' \\div 15 \\times 2.32 '+val(a)+'\\;\\text{kg}')+'</div>';
+    h+='<div style="color:var(--c-green)">'+T('\\mathrm{B}:\\; '+dVal+' \\div 7 \\times 0.511218 '+val(b)+'\\;\\text{kg}')+'</div>';
+    if(dVal===0) h+='<div class="state">まだ走っていないので、どちらも 0 kg です。</div>';
+    else{
+      h+='<div style="color:var(--c-purple)">'+md(MA+' と '+MB+' の差 ')+T(val(a-b)+'\\;\\text{kg}')+'</div>';
+      h+='<div>'+T('\\mathrm{B}\\text{ の排出量} \\div \\mathrm{A}\\text{ の排出量} \\fallingdotseq '+apx(KB/KA))+'（走行距離によらず同じ）</div>';
+    }
+    t='<tr><th class="rowhead">車</th><th class="rowhead">必要な量</th><th class="rowhead">1 L・1 kWh あたりの排出量</th><th class="rowhead">二酸化炭素 (kg)</th></tr>'+
+      '<tr><td>'+T('\\mathrm{A}')+'</td><td>'+T(val(dVal/15).replace(/^= /,'')+'\\;\\text{L}')+'</td><td>'+T('2.32\\;\\text{kg/L}')+'</td><td>'+T(val(a).replace(/^= /,''))+'</td></tr>'+
+      '<tr><td>'+T('\\mathrm{B}')+'</td><td>'+T(val(dVal/7).replace(/^= /,'')+'\\;\\text{kWh}')+'</td><td>'+T('0.511218\\;\\text{kg/kWh}')+'</td><td>'+T(val(b).replace(/^= /,''))+'</td></tr>';
+  }
+  lc.innerHTML=h;
+  document.getElementById('legend').innerHTML=lg;
+  tb.innerHTML=t;
+  if(mode===2) document.getElementById('anim-main').textContent = uTo===1 ? '高さをならす' : 'もとの高さに戻す';
+}
+
+function setV(v){
+  const M=MODES[mode];
+  let x=Math.max(M.min,Math.min(M.max,v));
+  x=+(Math.round(x/M.step)*M.step).toFixed(2);
+  if(mode===1) eVal=x; else if(mode===2) uVal=x; else dVal=x;
+  document.getElementById('p-slider').value=x;
+  document.getElementById('p-value').textContent=fmt(x);
+}
+function curV(){ return mode===1?eVal:mode===2?uVal:dVal; }
+
+function applyMode(){
+  stopAnim();
+  for(let k=1;k<=3;k++) document.getElementById('tab'+k).className='tab'+(mode===k?' active':'');
+  const M=MODES[mode], sl=document.getElementById('p-slider');
+  document.getElementById('s-label').textContent=M.label;
+  sl.min=M.min; sl.max=M.max; sl.step=M.step;
+  setV(curV());
+  const btn=document.getElementById('anim-main'), hint=document.getElementById('drag-hint');
+  if(mode===1){
+    btn.textContent='1000 kWh まで発電する';
+    hint.innerHTML='図をタップするか横にドラッグしても、発電した電力量が変わります。<span class="nw">図の上で指を上下に動かし始めると、</span><span class="nw">画面がスクロールします。</span>';
+    document.getElementById('mode-desc').innerHTML='横の長さが電力量、縦の高さが 1 kWh あたりの排出量です。発電を左から進めると、長方形の面積として二酸化炭素の量がたまっていきます。図の下の細い帯は、1000 kWh を電源の割合で分けたようすです。';
+    document.getElementById('note-box').innerHTML='原子力・水力・その他は、表の排出量が 0 なので長方形の高さも 0 で、図の下の帯にだけ現れます。それでも電力量の割合には入っているので、1000 kWh のうち '+NW(T('31+78+118=227')+' kWh')+' 分はこれらの電源で発電しています。';
+  }else if(mode===2){
+    hint.textContent='このタブの図はボタンとスライダーで動かします。';
+    document.getElementById('mode-desc').innerHTML='電源ごとの長方形の高さを、平均の高さへそろえていきます。高いところを削って低いところへ流し込むように動くので、面積の和はいつも同じです。';
+    document.getElementById('note-box').innerHTML='平均の高さ 0.511218 は、日本の電気 1 kWh あたりの排出量です。割合を重みにした平均なので、6 つの値をそのまま平均した '+NW(T('(0.864+0.695+0.476+0+0+0) \\div 6 \\fallingdotseq 0.339'))+' とは違います。'+NW(T('1000 \\times 0.511218 = 511.218'))+' と計算しても同じ答えになります。';
+  }else{
+    btn.textContent='7000 km 走る';
+    hint.innerHTML='図をタップするか横にドラッグしても、走行距離が変わります。<span class="nw">図の上で指を上下に動かし始めると、</span><span class="nw">画面がスクロールします。</span>';
+    document.getElementById('mode-desc').innerHTML=md('走行距離を変えたときの、'+MA+' と '+MB+' の二酸化炭素の量をグラフにしました。どちらも走行距離に比例するので、原点を通る直線になります。'+MB+' の式の 0.511218 は、1000 kWh で 511.218 kg だったことから求めた 1 kWh あたりの排出量 ')+NW(T('511.218 \\div 1000 = 0.511218\\;\\text{kg}')+' です。');
+    document.getElementById('note-box').innerHTML='ここでくらべたのは、走るための燃料を燃やすときや電気を発電するときに出る二酸化炭素だけです。自動車の製造・廃棄、充電池の交換、燃料の輸送、送電のときの電力のロスなどまで含めて、総合的に考える場合もあります。';
+  }
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+function sweep(from,to,duration){
+  stopAnim();
+  let t0=null;
+  setV(from); draw();
+  function step(ts){
+    if(!t0) t0=ts;
+    const pr=Math.min((ts-t0)/duration,1);
+    const e=pr<0.5?2*pr*pr:1-Math.pow(-2*pr+2,2)/2;
+    setV(from+(to-from)*e);
+    draw();
+    animId = pr<1 ? requestAnimationFrame(step) : null;
+  }
+  animId=requestAnimationFrame(step);
+}
+
+function setupControls(){
+  const ps=document.getElementById('p-slider');
+  ps.addEventListener('input',()=>{ const v=parseFloat(ps.value); stopAnim(); setV(v); if(mode===2) uTo = uVal>=1 ? 0 : 1; draw(); });
+  for(let k=1;k<=3;k++) document.getElementById('tab'+k).addEventListener('click',()=>{ mode=k; applyMode(); });
+  document.getElementById('anim-main').addEventListener('click',()=>{
+    if(mode===1){ const f=eVal<1000?eVal:0; sweep(f,1000,3600*(1000-f)/1000+400); }
+    else if(mode===2){ const to=uTo; uTo=1-uTo; sweep(uVal,to,2400*Math.abs(to-uVal)+200); }
+    else{ const f=dVal<7000?dVal:0; sweep(f,7000,3000*(7000-f)/7000+400); }
+  });
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0, tp=null;
+  function toV(cx){
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W;
+    return (sx-mL)/PW*(mode===3?10000:1000);
+  }
+  function startDrag(cx,cy){
+    if(mode===2) return;
+    const rect=svg.getBoundingClientRect();
+    const sx=(cx-rect.left)/rect.width*W, sy=(cy-rect.top)/rect.height*H;
+    if(sx>mL-14 && sx<mL+PW+14 && sy>TT-14 && sy<TT+TH+16){ stopAnim(); dragging=true; setV(toV(cx)); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ setV(toV(cx)); draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  // the first 6px decide: sideways drags the value, up/down is left to page scrolling, a still tap jumps there
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; if(!tp) endDrag(); }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>三か月の合計日数で曜日をくらべる</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ring { width: 16px; height: 14px; background: #fff; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>三か月の合計日数で曜日をくらべる</h1>
+  <p class="subtitle">4月1日から 1 日ずつカレンダーを数えて、7月1日がちょうど何週間後になるかを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>曜日は「日・月・火・水・木・金・土」の 7 つを順にくり返します。ですから、ある日の 7 日後、14 日後、21 日後、… のように、7 の倍数の日数だけ後の日は、もとの日と同じ曜日です。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>各月の日数は次のとおりです。年によって変わるのは 2 月だけで、うるう年には 29 日になります（表の（ ）の中）。</p>
+  <div class="table-wrap"><table class="compare-table" id="days-table"></table></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">1 日ずつ数える</button>
+    <button class="tab" id="tab2">年を変える</button>
+    <button class="tab" id="tab3">ほかの 3 か月</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="p-row">
+    <label id="lbl-p"></label>
+    <input type="range" id="p-slider" min="2020" max="2035" step="1" value="2026">
+    <span class="slider-val" id="p-value"></span>
+  </div>
+  <div class="slider-row">
+    <label>数えた日数 <span id="lbl-n"></span> =</label>
+    <input type="range" id="n-slider" min="0" max="91" step="1" value="0">
+    <span class="slider-val" id="n-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn" id="anim-par"></button>
+    <button class="btn primary" id="anim-week">1 週間ずつ進める</button>
+    <button class="btn" id="anim-day">1 日ずつ進める</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 520" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint">カレンダーのマスをタップするか指でなぞると、その日まで数えた状態<span style="white-space:nowrap">（<span id="f-n2"></span> 日後）</span>になります。青い枠のマスからは、どの向きにもすぐなぞれます。<span style="white-space:nowrap">ほかの所で指を上下に動かし始めると、画面がスクロールします。</span></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="month-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=520,CW=64,RH=32,GX=W-7*CW-24,GY=60,HY=44,ROWS=14;
+const WD=['日','月','火','水','木','金','土'];
+const MC=['#f6c9c6','#c6ead0','#c9dafb','#fbd9b0'];
+const PAR={2:{min:2020,max:2035,def:2026},3:{min:1,max:12,def:4}};
+let mode=1, yr=2026, sm=4, n=0, ringOff=0, animId=null, legKey='';
+let M=[], L=[], D=91, w0=3;
+
+function dim(y,m){ return new Date(Date.UTC(y,m,0)).getUTCDate(); }
+function wday(y,m,d){ return new Date(Date.UTC(y,m-1,d)).getUTCDay(); }
+function isLeap(y){ return dim(y,2)===29; }
+function build(){
+  M=[]; L=[];
+  for(let i=0;i<4;i++){
+    const mm=((sm-1+i)%12)+1, yy=yr+Math.floor((sm-1+i)/12);
+    M.push(mm); L.push(dim(yy,mm));
+  }
+  D=L[0]+L[1]+L[2]; w0=wday(yr,sm,1);
+}
+function dateOf(k){
+  let i=0, d=k;
+  while(i<3 && d>=L[i]){ d-=L[i]; i++; }
+  return {i:i, mm:M[i], day:d+1};
+}
+function dstr(k){ const d=dateOf(k); return d.mm+'月'+d.day+'日（'+WD[(w0+k)%7]+'曜日）'; }
+function split7(v){ const q=Math.floor(v/7), r=v%7; return v+'=7\\times '+q+(r?'+'+r:''); }
+
+function init(){
+  document.getElementById('lbl-n').innerHTML=T('n');
+  document.getElementById('f-n2').innerHTML=T('n');
+  tex('\\begin{gathered}q \\text{ を正の整数とすると、}\\\\ 7\\times q \\text{ 日後は、ちょうど } q \\text{ 週間後なので、もとの日と同じ曜日}\\end{gathered}', document.getElementById('f-rule'), true);
+  tex('\\begin{gathered}\\text{4月、5月、6月の合計日数を求めて、4月1日の曜日と}\\\\ \\text{7月1日の曜日が同じであることを説明せよ。}\\end{gathered}', document.getElementById('f-problem'), true);
+  tex('\\begin{gathered}30+31+30=91=7\\times 13\\\\ \\text{7月1日は4月1日の 91 日後、つまりちょうど 13 週間後なので、}\\\\ \\text{4月1日と7月1日の曜日は同じである。}\\end{gathered}', document.getElementById('result-box'), true);
+  let t='';
+  for(let h=0;h<2;h++){
+    let r1='<tr><th class="rowhead">月</th>', r2='<tr><th class="rowhead">日数</th>';
+    for(let m=h*6+1;m<=h*6+6;m++){
+      r1+='<td>'+m+'月</td>';
+      r2+=(m===2?'<td class="mark">28（29）</td>':'<td>'+dim(2026,m)+'</td>');
+    }
+    t+=r1+'</tr>'+r2+'</tr>';
+  }
+  document.getElementById('days-table').innerHTML=t;
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 4月・5月・6月の日数を調べる',
+      formula:'\\text{4月}: 30 \\text{ 日}, \\qquad \\text{5月}: 31 \\text{ 日}, \\qquad \\text{6月}: 30 \\text{ 日}' },
+    { label:'Step 2: 3 か月の合計日数を求める',
+      formula:'30+31+30=91 \\quad (\\text{日})' },
+    { label:'Step 3: 7月1日が4月1日の何日後かを考える',
+      formula:'\\text{4月1日} \\xrightarrow{\\ 30 \\text{ 日後}\\ } \\text{5月1日} \\xrightarrow{\\ 31 \\text{ 日後}\\ } \\text{6月1日} \\xrightarrow{\\ 30 \\text{ 日後}\\ } \\text{7月1日}' },
+    { label:'Step 4: 日数を足すと、7月1日は4月1日の 91 日後',
+      formula:'30+31+30=91 \\quad\\text{だから、7月1日は4月1日の } 91 \\text{ 日後}' },
+    { label:'Step 5: 91 を 7 で割る',
+      formula:'91=7\\times 13' },
+    { label:'Step 6: 曜日がどうなるかを考える',
+      formula:'91 \\text{ 日後はちょうど } 13 \\text{ 週間後なので、7月1日は4月1日と同じ曜日}' },
+    { label:'Step 7: 毎年同じになる理由',
+      formula:'\\text{年で日数が変わるのは 2月だけで、4月・5月・6月には入っていない}' },
+    { label:'Step 8: 図の上での意味',
+      formula:'\\text{7 日ずつ 1 行に並べると、7月1日は4月1日の真下、13 行下のマス}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function cx(k){ return GX+(k%7)*CW; }
+function cy(k){ return GY+Math.floor(k/7)*RH; }
+
+function draw(){
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  const qn=Math.floor(n/7);
+  let s='';
+  s+='<rect x="'+(GX+1)+'" y="'+(HY-20)+'" width="'+(CW-2)+'" height="'+(GY+(Math.floor(D/7)+1)*RH-HY+22)+'" rx="8" fill="#f3f0ff" stroke="var(--c-purple)" stroke-width="1.5" stroke-dasharray="5 4"/>';
+  for(let c=0;c<7;c++){
+    const c0=c===0;
+    s+='<text x="'+(GX+c*CW+CW/2)+'" y="'+HY+'" text-anchor="middle" font-size="16" font-weight="'+(c0?'700':'600')+'" fill="'+(c0?'var(--c-purple)':'#666')+'">'+WD[(w0+c)%7]+'</text>';
+  }
+  s+='<text x="'+(GX-12)+'" y="'+HY+'" text-anchor="end" font-size="12" fill="#888">何日後</text>';
+  for(let r=0;r<ROWS && r*7<=D;r++){
+    const cur=r===qn;
+    s+='<text x="'+(GX-12)+'" y="'+(GY+r*RH+RH/2+5)+'" text-anchor="end" font-size="13" font-weight="'+(cur?'700':'400')+'" fill="'+(cur?'var(--c-blue)':'#999')+'"'+HALO+'>'+(r*7)+'</text>';
+  }
+  for(let k=0;k<=D;k++){
+    const d=dateOf(k), on=k<=n, x=cx(k), y=cy(k);
+    s+='<rect x="'+(x+4)+'" y="'+(y+4)+'" width="'+(CW-8)+'" height="'+(RH-8)+'" rx="5" fill="'+MC[d.i]+'" opacity="'+(on?1:0.35)+'"/>';
+    const lab=d.day===1?d.mm+'/1':String(d.day);
+    s+='<text x="'+(x+CW/2)+'" y="'+(y+RH/2+5)+'" text-anchor="middle" font-size="13" font-weight="'+(d.day===1?'700':'400')+'" fill="'+(on?'#333':'#aaa')+'">'+lab+'</text>';
+  }
+  s+='<rect x="'+(GX+4)+'" y="'+(GY+4)+'" width="'+(CW-8)+'" height="'+(RH-8)+'" rx="5" fill="none" stroke="var(--c-red)" stroke-width="2.5"/>';
+  s+='<rect x="'+(cx(D)+4)+'" y="'+(cy(D)+4)+'" width="'+(CW-8)+'" height="'+(RH-8)+'" rx="5" fill="none" stroke="var(--c-orange)" stroke-width="3">'+
+     (n===D&&!animId?'<animate attributeName="stroke-width" values="3;6;3" dur="1.4s" repeatCount="indefinite"/>':'')+'</rect>';
+  const ry=GY+(qn+ringOff)*RH;
+  s+='<rect x="'+(cx(n)+1)+'" y="'+(ry+1)+'" width="'+(CW-2)+'" height="'+(RH-2)+'" rx="7" fill="none" stroke="var(--c-blue)" stroke-width="2.5"/>';
+  document.getElementById('graph').innerHTML=s;
+
+  const key=mode+'|'+M.join(',');
+  if(key!==legKey){
+    legKey=key;
+    let lg='';
+    for(let i=0;i<4;i++) lg+='<span><b style="background:'+MC[i]+'"></b>'+M[i]+'月'+(i===3?'（1日だけ）':'')+'</span>';
+    lg+='<span><b class="ring" style="border:2.5px solid var(--c-red)"></b>数え始めの日（'+M[0]+'月1日）</span>';
+    lg+='<span><b class="ring" style="border:3px solid var(--c-orange)"></b>'+M[3]+'月1日</span>';
+    lg+='<span><b class="ring" style="border:2.5px solid var(--c-blue)"></b>いまの日</span>';
+    lg+='<span><b style="background:#f3f0ff;border:1.5px dashed var(--c-purple)"></b>'+M[0]+'月1日と同じ曜日の列</span>';
+    document.getElementById('legend').innerHTML=lg;
+  }
+  updateCalc();
+}
+
+function updateCalc(){
+  const q=Math.floor(D/7), r=D%7, qn=Math.floor(n/7), rn=n%7;
+  let h='';
+  if(mode===2) h+='<div>'+yr+' 年は'+(isLeap(yr)?'うるう年（2月が 29 日）':'うるう年ではない年（2月が 28 日）')+'。4月1日は'+WD[w0]+'曜日です。</div>';
+  h+='<div>'+T(L[0]+'+'+L[1]+'+'+L[2]+'='+D)+' なので、'+M[3]+'月1日は '+M[0]+'月1日の '+D+' 日後</div>';
+  h+='<div style="color:var(--c-orange)">'+T(split7(D))+(r===0?' なので、ちょうど '+q+' 週間後で同じ曜日（'+WD[w0]+'曜日）':' なので、曜日は '+r+' 日先の'+WD[(w0+r)%7]+'曜日にずれる')+'</div>';
+  h+='<div style="color:var(--c-blue)">いまの日：'+M[0]+'月1日の '+T(String(n))+' 日後は '+dstr(n)+'</div>';
+  let t;
+  if(n===D) t='オレンジの枠の '+M[3]+'月1日まで数えました。';
+  else if(n===0) t='数え始めの日です。';
+  else if(n<7) t=T(n+'<7')+' なので、まだ 1 週間たっていません。曜日は '+n+' 日先です。';
+  else t=T(split7(n))+(rn===0?' なので、ちょうど '+qn+' 週間後。左端の列で、同じ曜日です。':' なので、'+qn+' 週間と '+rn+' 日。曜日は '+rn+' 日先です。');
+  h+='<div style="color:var(--c-blue)">'+t+'</div>';
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function buildMonthTable(){
+  let r1='<tr><th class="rowhead">月</th>', r2='<tr><th class="rowhead">日数</th>';
+  for(let i=0;i<3;i++){ r1+='<td>'+M[i]+'月</td>'; r2+='<td>'+L[i]+'</td>'; }
+  r1+='<td class="rowhead">合計</td>'; r2+='<td class="mark">'+D+'</td>';
+  document.getElementById('month-table').innerHTML=r1+'</tr>'+r2+'</tr>';
+}
+
+function setN(v){
+  n=Math.max(0,Math.min(D,Math.round(v)));
+  const ns=document.getElementById('n-slider');
+  ns.max=D; ns.value=n;
+  document.getElementById('n-value').textContent=n;
+}
+function setPar(v){
+  const P=PAR[mode]; if(!P) return;
+  v=Math.max(P.min,Math.min(P.max,Math.round(v)));
+  if(mode===2) yr=v; else sm=v;
+  const ps=document.getElementById('p-slider');
+  ps.min=P.min; ps.max=P.max; ps.value=v;
+  document.getElementById('p-value').textContent=mode===2?v+' 年':v+' 月';
+  build(); buildMonthTable(); setN(D);
+}
+
+const DESC={
+  1:'4月1日を左上に置いて、カレンダーを 1 行 7 日ずつ並べました。1 行下がるとちょうど 7 日後なので、左端の列（紫の点線）の日はどれも 4月1日と同じ曜日です。まだ数えていない日は薄い色です。「1 週間ずつ進める」で 7 日ずつ数えてみましょう。',
+  2:'スライダーで年を変えると、4月1日の曜日（いちばん上の見出し）が変わります。それでも 7月1日がいつも 4月1日の真下に来るかを確かめましょう。',
+  3:'数え始める月を変えて、続く 3 か月の合計日数と、その次の月の 1 日（オレンジの枠）の位置を調べます。合計が 7 の倍数のときだけ、オレンジの枠が左端の列に来ます。'
+};
+const NOTE={
+  1:'青い枠は「1 週間ずつ進める」で同じ列を 1 行ずつ下がります。13 行下がったところが 7月1日です。どの月が何日あるかを足し合わせると 91 日で、91 が 7 の倍数であることが、同じ曜日になる理由です。',
+  2:'うるう年で 1 日ふえるのは 2 月だけで、4月〜6月には入っていません。だから 4月〜6月の合計はどの年も 91 日で、7月1日はいつも 4月1日のちょうど 13 週間後です。',
+  3:'ここでは 2026 年の 1 月〜12 月を数え始めの月にしています（2 月は 28 日）。合計がちょうど 91 日になるのは 4月〜6月と 9月〜11月だけです。あまりが出ると、次の月の 1 日はそのあまりの日数だけ先の曜日になります。「1 週間ずつ進める」では、1 週間に足りないあまりの日を最後に 1 日ずつ数えます。'
+};
+function applyMode(){
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).className='tab'+(mode===i?' active':'');
+  document.getElementById('p-row').style.display=mode===1?'none':'flex';
+  const ap=document.getElementById('anim-par');
+  ap.style.display=mode===1?'none':'';
+  ap.textContent=mode===2?'1 年ずつ送る':'はじめの月を送る';
+  ap.className='btn'+(mode===1?'':' primary');
+  document.getElementById('anim-week').className='btn'+(mode===1?' primary':'');
+  document.getElementById('lbl-p').textContent=mode===2?'年':'はじめの月';
+  document.getElementById('mode-desc').textContent=DESC[mode];
+  document.getElementById('note-box').textContent=NOTE[mode];
+  yr=2026; sm=4; ringOff=0;
+  if(mode===1){ build(); buildMonthTable(); setN(0); }
+  else setPar(PAR[mode].def);
+  draw();
+}
+
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } ringOff=0; }
+
+function animWeek(){
+  stopAnim(); if(n>=D) setN(0); draw();
+  let t0=performance.now(), ph=0;
+  const HOLD=260, SLIDE=340, DAY=160;
+  function fr(){
+    const now=performance.now(), el=now-t0;
+    if(ph===0){
+      if(el>=HOLD){
+        if(n>=D){ animId=null; draw(); return; }
+        ph=n+7>D?2:1; t0=now;
+      }
+    } else if(ph===2){
+      /* the total is not a whole number of weeks: walk the leftover days one by one up to the next month's 1st */
+      if(el>=DAY){ t0=now; setN(n+1); if(n>=D){ animId=null; draw(); return; } draw(); }
+    } else {
+      const p=Math.min(el/SLIDE,1);
+      ringOff=p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+      if(p>=1){ ringOff=0; setN(n+7); ph=0; t0=now; }
+      draw();
+    }
+    animId=requestAnimationFrame(fr);
+  }
+  animId=requestAnimationFrame(fr);
+}
+function animDay(){
+  stopAnim(); if(n>=D) setN(0); draw();
+  let tl=performance.now();
+  function fr(){
+    const now=performance.now();
+    if(now-tl>=160){ tl=now; setN(n+1); if(n>=D){ animId=null; draw(); return; } draw(); }
+    animId=requestAnimationFrame(fr);
+  }
+  animId=requestAnimationFrame(fr);
+}
+function animPar(){
+  const P=PAR[mode]; if(!P) return;
+  stopAnim();
+  let cur=mode===2?yr:sm;
+  if(cur>=P.max){ setPar(P.min); draw(); cur=P.min; }
+  let tl=performance.now();
+  function fr(){
+    const now=performance.now();
+    if(now-tl>=900){ tl=now; cur++; setPar(cur); if(cur>=P.max){ animId=null; draw(); return; } draw(); }
+    animId=requestAnimationFrame(fr);
+  }
+  animId=requestAnimationFrame(fr);
+}
+
+function setupControls(){
+  const ns=document.getElementById('n-slider'), ps=document.getElementById('p-slider');
+  ns.addEventListener('input',()=>{ const v=parseFloat(ns.value); stopAnim(); setN(v); draw(); });
+  ps.addEventListener('input',()=>{ const v=parseFloat(ps.value); stopAnim(); setPar(v); draw(); });
+  for(let i=1;i<=3;i++) document.getElementById('tab'+i).addEventListener('click',()=>{ stopAnim(); mode=i; applyMode(); });
+  document.getElementById('anim-week').addEventListener('click',animWeek);
+  document.getElementById('anim-day').addEventListener('click',animDay);
+  document.getElementById('anim-par').addEventListener('click',animPar);
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0, tp=null;
+  function pt(x,y){
+    const rect=svg.getBoundingClientRect();
+    return {x:(x-rect.left)/rect.width*W, y:(y-rect.top)/rect.height*H};
+  }
+  function kAt(p){
+    const c=Math.max(0,Math.min(6,Math.floor((p.x-GX)/CW)));
+    const r=Math.max(0,Math.min(ROWS-1,Math.floor((p.y-GY)/RH)));
+    return r*7+c;
+  }
+  function onRing(p){ return Math.abs(p.x-cx(n)-CW/2)<=CW/2+6 && Math.abs(p.y-cy(n)-RH/2)<=RH/2+6; }
+  function startDrag(x,y){
+    const p=pt(x,y);
+    if(p.x<GX-4 || p.x>GX+7*CW+4 || p.y<GY-4 || p.y>GY+ROWS*RH+4) return;
+    stopAnim(); dragging=true; setN(kAt(p)); draw();
+  }
+  function moveDrag(x,y){ if(dragging){ const k=kAt(pt(x,y)); if(k!==n||k>D){ setN(k); draw(); } } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX,e.clientY); } });
+  window.addEventListener('mouseup', endDrag);
+  // a touch on the blue ring traces at once in any direction; elsewhere the first 6px decide:
+  // sideways starts tracing from that cell, up or down scrolls the screen, a tap without moving jumps to that cell
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=null; endDrag(); if(e.touches.length!==1) return;
+    const t=e.touches[0];
+    if(onRing(pt(t.clientX,t.clientY))){ startDrag(t.clientX,t.clientY); if(dragging&&e.cancelable) e.preventDefault(); }
+    else tp={x:t.clientX, y:t.clientY, dir:''}; }, {passive:false});
+  wrap.addEventListener('touchmove', e=>{
+    const t=e.touches[0];
+    if(tp&&!tp.dir){ const dx=t.clientX-tp.x, dy=t.clientY-tp.y; if(Math.abs(dx)<6&&Math.abs(dy)<6) return;
+      tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX,t.clientY); }
+  }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

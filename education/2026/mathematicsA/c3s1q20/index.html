@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>くさび形文字の仕組みと利点</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .formula-box > .prose { text-align: left; font-size: 1rem; }
+  .formula-box > .prose > p { margin: .4rem 0; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents; keep hit-testing on the wrapper */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > svg { display: inline-block; width: 18px; height: 18px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>くさび形文字の仕組みと利点</h1>
+  <p class="subtitle">ヒエログリフとくらべながら、記号を書く位置で 60 のまとまりを表すくさび形文字の仕組みと、その利点を確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>ヒエログリフは 1, 10, 100, 1000, … と 10 倍ごとに別の記号を使って数を表しました。ヒエログリフやローマ数字を用いた記数法は、より大きい数を表そうとするたびに新たな記号を導入しなければならないのが難点です。</p>
+  <p>バビロニア（現在のイラク南部）では、粘土板に棒で刻むくさび形文字が使われていました。1 を表す記号と 10 を表す記号の 2 種類をくり返し並べて、次のように数を表します。</p>
+  <div class="svg-container">
+    <svg id="def-fig" viewBox="0 0 600 268" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <p>バビロニアでは 60 を 1 つのまとまりとして扱いました。しかし、60 を表す特別な記号はつくらずに、1 を表す記号を利用し、それを<b>書く位置</b>（左側）によって 60 を表すようにしました。このように、記号を書く位置によって異なる大きさの数を表す方法を<b>位取り記数法</b>といいます。60 を表す記号と 1 を表す記号は、少し離して書くことで、異なる位の数であることを表しました。例えば「84」は次のように書きます。</p>
+  <div class="formula-box" id="f-rule"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box" id="f-problem"><div class="prose"><p>くさび形文字を用いた記数法について、ヒエログリフを用いた記数法よりも優れていると思われる仕組みと、その利点をあげよ。</p></div></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">60 をこえて数える</button>
+    <button class="tab" id="tab2">大きな数でくらべる</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row" id="row-n">
+    <label>表す数</label>
+    <input type="range" id="n-slider" min="1" max="299" step="1" value="56">
+    <span class="slider-val" id="n-value">56</span>
+  </div>
+  <div class="slider-row" id="row-k" style="display:none">
+    <label>表す数</label>
+    <input type="range" id="k-slider" min="0" max="7" step="1" value="1">
+    <span class="slider-val" id="k-value">136</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim">1 ずつ数えていく</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 300" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"><div class="prose">
+    <p><b>仕組み</b>：60 を 1 つのまとまりとして扱い、60 を表す特別な記号はつくらずに、1 を表す記号を書く位置（左側の位）によって 60 を表している。つまり、記号を書く位置によって異なる大きさの数を表す<b>位取り記数法</b>になっている。</p>
+    <p><b>利点</b>：より大きい数を表すときにも、新たな記号を導入しなくてよい。1 を表す記号と 10 を表す記号の 2 種類だけで数を表せ、位を左へ増やしていけば同じ記号でさらに大きな数も表せる（ヒエログリフは 10 倍ごとに別の記号が必要で、1000 万を表すには 8 種類目の記号を新しくつくらなければならない）。覚える記号も少なくてすむ。</p>
+  </div></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// keep a formula together with the punctuation or bracket right before/after it
+function NW(pre,l,post){return '<span style="white-space:nowrap">'+pre+T(l)+post+'</span>';}
+// hieroglyph glyphs drawn in a 40x40 box (centre 20,20)
+const GL={
+  1:'M20 4 L20 36',
+  10:'M9 36 L9 17 Q9 5 20 5 Q31 5 31 17 L31 36',
+  100:'M21 36 Q13 28 15 18 Q16 9 23 8 Q30 8 29 14 Q28 19 23 18 Q19 17 21 13',
+  1000:'M20 33 L20 12 M13 4 Q14 12 20 12 Q26 12 27 4 M16 4 Q20 9 24 4 M12 37 L20 31 L28 37 M13 37 L27 37',
+  10000:'M17 35 L16 9 Q16 3 21 3 Q26 3 26 9 L25 32 Q24 37 20 37 Q17 37 17 35 M18 9 Q21 7 24 9',
+  100000:'M14 8 Q18 3 24 5 Q30 8 29 16 Q28 24 22 26 Q17 30 23 37 M14 8 L10 10 L14 11 M22 26 Q17 24 16 17',
+  1000000:'M20 14 L20 27 M20 17 Q11 16 9 4 M20 17 Q29 16 31 4 M20 27 L11 35 L29 35 M20 27 L24 33'
+};
+const PLACES=[1000000,100000,10000,1000,100,10,1];
+const NAVY='#2b3a55', CLAY='#5b4632', CLAYBG='#f4ead9';
+const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+function opAttr(op){ return op!==undefined&&op<1?' opacity="'+op.toFixed(3)+'"':''; }
+function hglyph(v,cx,cy,s,col,op){
+  if(op!==undefined && op<0.02) return '';
+  let g='<g transform="translate('+(cx-20*s).toFixed(2)+' '+(cy-20*s).toFixed(2)+') scale('+s.toFixed(3)+')"'+opAttr(op)+'>';
+  g+='<path d="'+GL[v]+'" fill="none" stroke="'+col+'" stroke-width="'+(2.4/s).toFixed(2)+'" stroke-linecap="round" stroke-linejoin="round"/>';
+  if(v===1000000) g+='<circle cx="20" cy="9" r="3.6" fill="none" stroke="'+col+'" stroke-width="'+(2.2/s).toFixed(2)+'"/>';
+  if(v===100000) g+='<circle cx="23" cy="10" r="1.4" fill="'+col+'"/>';
+  return g+'</g>';
+}
+// cuneiform wedges drawn around (0,0): the 1-sign is 12 wide x 24 tall, the 10-sign 19 x 24
+const CU={one:['M-6 -12 L6 -12 L1.1 -4 L0.7 12 L-0.7 12 L-1.1 -4 Z'],
+          ten:['M8 -12 L-9 0 L8 12 L9.6 10.4 L-3.6 0 L9.6 -10.4 Z','M-9 0 L-2.2 -4.6 L-2.2 4.6 Z']};
+function cglyph(type,x,y,s,col,op){
+  if(op!==undefined && op<0.02) return '';
+  let k=0;
+  return CU[type].map(d=>'<path d="'+d.replace(/-?[0-9.]+/g,v=>((k++%2?y:x)+parseFloat(v)*s).toFixed(2))+'" fill="'+col+'"'+opAttr(op)+'/>').join('');
+}
+function clamp01(v){ return Math.max(0,Math.min(1,v)); }
+function ease(p){ p=clamp01(p); return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+function sm(a,b,p){ const t=clamp01((p-a)/(b-a)); return t*t*(3-2*t); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+// ---- layouts ----
+function rowsOf(n){ if(n<=3) return n?[n]:[]; const r=[]; let k=n; while(k>0){ r.push(Math.min(3,k)); k-=3; } return r; }
+function tenRows(t){ return t<=3?(t?[t]:[]):(t===4?[2,2]:[3,2]); }
+function wTO(d,s){ const t=Math.floor(d/10), o=d%10; return [t?Math.max(...tenRows(t))*20*s:0, o?Math.max(...rowsOf(o))*14*s:0, t&&o?6*s:0]; }
+function digitWidth(d,s){ const w=wTO(d,s); return w[0]+w[1]+w[2]; }
+// one base-60 digit d (0..59) centred at (cx,cy)
+function digitItems(d,cx,cy,s,pfx,col){
+  const items=[], PV=27*s, w=wTO(d,s), left=cx-digitWidth(d,s)/2;
+  function put(rr,P,x0,ww,type){ let k=0;
+    rr.forEach((c,ri)=>{ const y=cy+(ri-(rr.length-1)/2)*PV, x1=x0+(ww-c*P)/2;
+      for(let j=0;j<c;j++){ items.push({key:pfx+type+k,type,x:x1+P*(j+0.5),y,s,col}); k++; } }); }
+  put(tenRows(Math.floor(d/10)),20*s,left,w[0],'ten');
+  put(rowsOf(d%10),14*s,left+w[0]+w[2],w[1],'one');
+  return items;
+}
+function base60(n){ const d=[]; do{ d.unshift(n%60); n=Math.floor(n/60); }while(n>0); return d; }
+// a whole number written compactly (definition table)
+function numberSvg(n,cx,cy,s){
+  const ds=base60(n), GAP=10*s, ws=ds.map(d=>digitWidth(d,s));
+  let x=cx-(ws.reduce((a,b)=>a+b,0)+GAP*ws.filter(w=>w>0).length-GAP)/2, out='';
+  ds.forEach((d,i)=>{ if(!ws[i]) return; digitItems(d,x+ws[i]/2,cy,s,'p'+i,CLAY).forEach(it=>{ out+=cglyph(it.type,it.x,it.y,s,CLAY); }); x+=ws[i]+GAP; });
+  return out;
+}
+function hcols(d){ return d<=4?d:(d<=6?Math.ceil(d/2):3); }
+// hieroglyph clusters, largest place on the left
+function hierItems(n,cx,cy,g,maxW){
+  const used=PLACES.map(p=>({p,d:Math.floor(n/p)%10})).filter(c=>c.d>0);
+  let CW=24*g/0.8, RH=33*g/0.8, GAP=18*g/0.8, gg=g;
+  const tot0=used.reduce((a,c)=>a+hcols(c.d)*CW,0)+GAP*(used.length-1);
+  const f=Math.min(1,maxW/tot0); CW*=f; RH*=f; GAP*=f; gg*=f;
+  let x=cx-tot0*f/2; const items=[];
+  used.forEach(c=>{
+    const cols=hcols(c.d), rows=Math.ceil(c.d/cols);
+    for(let i=0;i<c.d;i++) items.push({key:'h'+c.p+'_'+i,v:c.p,x:x+CW*(i%cols+0.5),y:cy+(Math.floor(i/cols)-(rows-1)/2)*RH,s:gg,col:NAVY});
+    x+=cols*CW+GAP;
+  });
+  return items;
+}
+function expand10(n){ return PLACES.map(p=>[Math.floor(n/p)%10,p]).filter(a=>a[0]>0).map(a=>a[1]===1?String(a[0]):a[0]+'\\times '+a[1]).join('+'); }
+function expand60(n){ const ds=base60(n), m=ds.length; return ds.map((d,i)=>[d,m-1-i]).filter(a=>a[0]>0).map(a=>a[1]===0?String(a[0]):a[0]+'\\times 60'+(a[1]>1?'^{'+a[1]+'}':'')).join('+'); }
+function countSum(arr){ const nz=arr.filter(d=>d>0), s=nz.reduce((a,b)=>a+b,0); return nz.length>1?nz.join('+')+'='+s:String(s); }
+let mode=1, nVal=56, kIdx=1, animId=null, trans=null, legendKey=null, calcKey=null;
+const EX=[84,136,3599,12345,100000,1000000,9999999,10000000], NMAX=299;
+function init(){
+  tex('\\begin{gathered}84=1\\times 60+24\\\\ \\text{左の位に 1 の記号 1 個、右の位に 10 の記号 2 個と 1 の記号 4 個}\\end{gathered}', document.getElementById('f-rule'), true);
+  drawDef(); initWalkthrough(); setupControls(); applyMode();
+}
+function drawDef(){
+  let s='';
+  const rows=[{cy:44,ly:96,x0:58,dx:61,list:[1,2,3,4,5,6,7,8,9]},
+              {cy:140,ly:176,x0:58,dx:69,list:[10,20,30,40,50,60,61,62]},
+              {cy:214,ly:252,x0:58,dx:77,list:[70,80,90,100,110,120]}];
+  rows.forEach(r=>r.list.forEach((n,i)=>{ const x=r.x0+r.dx*i;
+    s+=numberSvg(n,x,r.cy,0.82)+'<text x="'+x+'" y="'+r.ly+'" text-anchor="middle" font-size="14" fill="#555"'+HALO+'>'+n+'</text>';
+  }));
+  document.getElementById('def-fig').innerHTML=s;
+}
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: ヒエログリフの記号を確かめる', formula:'1,\\ 10,\\ 100,\\ 1000,\\ 10000,\\ 100000,\\ 1000000 \\text{ に、それぞれ別の記号（7 種類）}' },
+    { label:'Step 2: ヒエログリフの難点を確かめる', formula:'10000000 \\text{ を表そうとすると、また新しい記号を導入しなければならない}' },
+    { label:'Step 3: くさび形文字で 1 から 59 までを表す', formula:'\\text{1 を表す記号と 10 を表す記号の 2 種類をくり返し並べて } 1,\\ 2,\\ \\ldots,\\ 59' },
+    { label:'Step 4: 60 は記号を書く位置で表す', formula:'\\begin{aligned}&\\text{60 を表す特別な記号はつくらない}\\\\ &\\text{1 を表す記号を左の位置に書くと、それが 60 を表す}\\end{aligned}' },
+    { label:'Step 5: 同じ数をくらべる（136 の場合）', formula:'\\begin{aligned}&\\text{くさび形文字：}136=2\\times 60+16 \\quad (\\text{記号は } 2+1+6=9 \\text{ 個、2 種類})\\\\ &\\text{ヒエログリフ：}136=1\\times 100+3\\times 10+6 \\quad (\\text{記号は } 1+3+6=10 \\text{ 個、3 種類})\\end{aligned}' },
+    { label:'Step 6: 仕組みをまとめる', formula:'\\text{記号を書く位置によって異なる大きさの数を表す（位取り記数法）}' },
+    { label:'Step 7: 利点をまとめる', formula:'\\begin{aligned}&\\text{大きい数を表すときも新たな記号を導入しなくてよい}\\\\ &\\text{2 種類の記号だけで、位を左へ増やせばさらに大きな数も表せる}\\end{aligned}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++) html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+// ---- tab 1: count past 60 ----
+const SL={cx:180,col:'var(--c-orange)'}, SR={cx:420,col:CLAY}, SCY=85, CS=1.1;
+function cuneItems1(n){ return digitItems(Math.floor(n/60),SL.cx,SCY,CS,'L',SL.col).concat(digitItems(n%60,SR.cx,SCY,CS,'R',SR.col)).map(it=>({...it,dk:it.key[0]+it.type})); }
+function hierItems1(n){ return hierItems(n,300,240,0.8,560).map(it=>({...it,dk:'h'+it.v})); }
+// morph old -> new: shared glyphs slide, removed ones fly into the first new glyph and fade
+function morph(A,B,p,drawFn,drawn){
+  const e=ease(p), mapA={}, mapB={};
+  A.forEach(it=>mapA[it.key]=it); B.forEach(it=>mapB[it.key]=it);
+  const added=B.filter(it=>!mapA[it.key]), sink=added[0];
+  let s='';
+  function put(it,x,y,op){ if(op>=0.02){ s+=drawFn(it,x,y,op); drawn[it.dk]=true; } }
+  A.forEach(it=>{ if(!mapB[it.key]) put(it,sink?lerp(it.x,sink.x,e):it.x,sink?lerp(it.y,sink.y,e):it.y,1-sm(0.45,0.95,p)); });
+  B.forEach(it=>{ const o=mapA[it.key]; if(o) put(it,lerp(o.x,it.x,e),lerp(o.y,it.y,e),1); else put(it,it.x,it.y,sm(0.55,1,p)); });
+  return s;
+}
+function draw1(){
+  const svg=document.getElementById('graph');
+  svg.setAttribute('viewBox','0 0 600 300');
+  const n0=trans?trans.n0:nVal, n1=trans?trans.n1:nVal, p=trans?trans.p:1;
+  let s='<text x="16" y="22" font-size="13" fill="#888"'+HALO+'>くさび形文字</text>';
+  s+='<rect x="10" y="30" width="580" height="128" rx="14" fill="'+CLAYBG+'"/>';
+  [SL,SR].forEach(sl=>{ s+='<rect x="'+(sl.cx-100)+'" y="34" width="200" height="102" rx="8" fill="none" stroke="#c9b48f" stroke-width="1.5" stroke-dasharray="5 4"/>'; });
+  s+='<text x="'+SL.cx+'" y="151" text-anchor="middle" font-size="12" fill="#8a7350">60 のまとまりを書く位置</text>';
+  s+='<text x="'+SR.cx+'" y="151" text-anchor="middle" font-size="12" fill="#8a7350">1 のまとまりを書く位置</text>';
+  const drawn={};
+  s+=morph(cuneItems1(n0),cuneItems1(n1),p,(it,x,y,op)=>cglyph(it.type,x,y,it.s,it.col,op),drawn);
+  s+='<text x="16" y="186" font-size="13" fill="#888"'+HALO+'>ヒエログリフ</text>';
+  s+=morph(hierItems1(n0),hierItems1(n1),p,(it,x,y,op)=>hglyph(it.v,x,y,it.s,it.col,op),drawn);
+  svg.innerHTML=s;
+  const key='1'+Object.keys(drawn).sort().join(',');
+  if(key!==legendKey){ legendKey=key; let lg='';
+    if(drawn.Rone) lg+='<span>'+legendCu('one',CLAY)+'1 を表す記号</span>';
+    if(drawn.Rten) lg+='<span>'+legendCu('ten',CLAY)+'10 を表す記号</span>';
+    if(drawn.Lone) lg+='<span>'+legendCu('one','var(--c-orange)')+'左の位に書いた 1 の記号（1 個で 60）</span>';
+    [1,10,100].forEach(v=>{ if(drawn['h'+v]) lg+='<span>'+legendH(v)+'ヒエログリフの '+v+' の記号</span>'; });
+    document.getElementById('legend').innerHTML=lg;
+  }
+  const n=nVal;
+  if(calcKey!=='1:'+n){ calcKey='1:'+n;
+    const a=Math.floor(n/60), b=n%60, bt=Math.floor(b/10), bo=b%10, parts=[];
+    if(a) parts.push('左の位に 1 の記号 '+a+' 個');
+    if(bt) parts.push('右の位に 10 の記号 '+bt+' 個');
+    if(bo) parts.push((bt?'':'右の位に ')+'1 の記号 '+bo+' 個');
+    const kinds=(bt?1:0)+(a||bo?1:0);
+    let h='<div style="color:#6b5236">くさび形文字：'+(a?NW('',n+'='+expand60(n),''):NW('',String(n),'（')+'60 に満たないので右の位だけ）')+'</div>';
+    h+='<div style="color:#6b5236">'+parts.join('、')+(b===0?'（右の位には何も書かない）':'')+'。記号は '+T(countSum([a,bt,bo]))+' 個で、'+(kinds===2?'1 と 10 の記号の 2 種類':'1 種類')+'</div>';
+    const hd=PLACES.map(p=>Math.floor(n/p)%10), hk=hd.filter(d=>d>0).length;
+    h+='<div style="color:'+NAVY+'">ヒエログリフ：'+NW('',n>=10?n+'='+expand10(n):String(n),'。')+'記号は '+T(countSum(hd))+' 個で、'+hk+' 種類</div>';
+    document.getElementById('live-calc').innerHTML=h;
+  }
+}
+function legendCu(type,col){ return '<svg viewBox="-12 -14 24 28" xmlns="http://www.w3.org/2000/svg">'+cglyph(type,0,0,1,col)+'</svg>'; }
+function legendH(v){ return '<svg viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">'+hglyph(v,20,20,1,NAVY).replace(/stroke-width="[0-9.]+"/,'stroke-width="3.4"')+'</svg>'; }
+// ---- tab 2: large numbers ----
+const PLAB=['1','10','100','1000','1万','10万','100万'];
+function draw2(){
+  const n=EX[kIdx], svg=document.getElementById('graph'), over=n>=10000000, hd=[1,10,100,1000,10000,100000,1000000].map(p=>Math.floor(n/p)%10);
+  let s='<text x="16" y="20" font-size="13" fill="#888"'+HALO+'>ヒエログリフで使う記号</text>';
+  for(let i=0;i<8;i++){
+    const x=14+i*72, used=i<7 && hd[i]>0 && !over;
+    if(i<7){
+      s+='<rect x="'+x+'" y="28" width="64" height="64" rx="8" fill="'+(used?'#f4f7ff':'#fff')+'" stroke="'+(used?NAVY:'#e3e3e3')+'" stroke-width="'+(used?2:1)+'"/>';
+      s+=hglyph([1,10,100,1000,10000,100000,1000000][i],x+32,52,0.8,used?NAVY:'#c8c8c8');
+      s+='<text x="'+(x+32)+'" y="86" text-anchor="middle" font-size="11" fill="'+(used?'#555':'#aaa')+'">'+PLAB[i]+'</text>';
+    }else{
+      s+='<rect x="'+x+'" y="28" width="64" height="64" rx="8" fill="#fff" stroke="'+(over?'var(--c-red)':'#e3e3e3')+'" stroke-width="'+(over?2:1)+'" stroke-dasharray="5 4"/>';
+      s+='<text x="'+(x+32)+'" y="62" text-anchor="middle" font-size="22" font-weight="700" fill="'+(over?'var(--c-red)':'#ccc')+'">?</text>';
+      s+='<text x="'+(x+32)+'" y="86" text-anchor="middle" font-size="11" fill="'+(over?'var(--c-red)':'#aaa')+'">1000万</text>';
+    }
+  }
+  if(over) s+='<text x="300" y="155" text-anchor="middle" font-size="15" font-weight="700" fill="var(--c-red)"'+HALO+'>1000 万を表す記号がないので、このままでは書けない</text>';
+  else hierItems(n,300,150,0.72,560).forEach(it=>{ s+=hglyph(it.v,it.x,it.y,it.s,NAVY); });
+  s+='<text x="16" y="222" font-size="13" fill="#888"'+HALO+'>くさび形文字で使う記号</text>';
+  ['one','ten'].forEach((t,i)=>{ const x=14+i*72;
+    s+='<rect x="'+x+'" y="232" width="64" height="64" rx="8" fill="#f4f7ff" stroke="'+NAVY+'" stroke-width="2"/>';
+    s+=cglyph(t,x+32,255,1,CLAY);
+    s+='<text x="'+(x+32)+'" y="290" text-anchor="middle" font-size="11" fill="#555">'+(i?'10':'1')+'</text>';
+  });
+  const ds=base60(n), m=ds.length, X0=170, X1=586, SG=8, SW=Math.min(130,(X1-X0-SG*(m-1))/m);
+  let x=X0+((X1-X0)-(SW*m+SG*(m-1)))/2;
+  s+='<rect x="158" y="226" width="432" height="80" rx="10" fill="'+CLAYBG+'"/>';
+  ds.forEach((d,i)=>{ const e=m-1-i;
+    s+='<rect x="'+x.toFixed(1)+'" y="230" width="'+SW.toFixed(1)+'" height="72" rx="6" fill="none" stroke="#c9b48f" stroke-width="1.2" stroke-dasharray="4 3"/>';
+    digitItems(d,x+SW/2,266,0.75,'P',CLAY).forEach(it=>{ s+=cglyph(it.type,it.x,it.y,it.s,CLAY); });
+    const lab=e===0?'1':(e===1?'60':'60^{'+e+'}');
+    s+='<foreignObject x="'+(x+SW/2-40).toFixed(1)+'" y="308" width="80" height="30"><div xmlns="http://www.w3.org/1999/xhtml" style="text-align:center;font-size:13px;color:#8a7350;white-space:nowrap">'+T(lab)+' の位</div></foreignObject>';
+    x+=SW+SG; });
+  svg.setAttribute('viewBox','0 0 600 340'); svg.innerHTML=s;
+  // legend items follow the kinds of boxes drawn above (the 1 and 10 boxes of the cuneiform are always in use)
+  const anyUnused=hd.some(d=>over||d===0), key='2'+(anyUnused?'u':'')+(over?'x':'q');
+  if(key!==legendKey){ legendKey=key;
+    let lg='<span><b style="background:#f4f7ff;border:2px solid '+NAVY+'"></b>この数で使う記号</span>';
+    if(anyUnused) lg+='<span><b style="background:#fff;border:1px solid #ccc"></b>この数では使わない記号</span>';
+    if(over) lg+='<span><b style="background:#fff;border:2px dashed var(--c-red)"></b>新しく必要になる記号</span>';
+    else lg+='<span><b style="background:#fff;border:1.5px dashed #bbb"></b>ヒエログリフには無い 1000 万の記号</span>';
+    document.getElementById('legend').innerHTML=lg;
+  }
+  if(calcKey!=='2:'+n){ calcKey='2:'+n;
+    let h='<div style="color:#6b5236">くさび形文字：'+NW('',n+'='+expand60(n),'。')+m+' つの位に、1 と 10 の記号の 2 種類だけで書く</div>';
+    if(over) h+='<div style="color:var(--c-red)">ヒエログリフ：'+NW('',n+'=1\\times 10000000','。')+'1000 万を表す記号はないので、8 種類目の記号を新しく導入しなければならない</div>';
+    else{ const hk=hd.filter(d=>d>0).length; h+='<div style="color:'+NAVY+'">ヒエログリフ：'+NW('',n+'='+expand10(n),'。')+'記号は '+hk+' 種類（いちばん大きい記号は '+PLAB[6-hd.slice().reverse().findIndex(d=>d>0)]+'）</div>'; }
+    document.getElementById('live-calc').innerHTML=h;
+  }
+  document.getElementById('k-value').textContent=n;
+}
+function draw(){ if(mode===1) draw1(); else draw2(); }
+function setN(v){ nVal=Math.round(Math.max(1,Math.min(NMAX,v))); document.getElementById('n-slider').value=nVal; document.getElementById('n-value').textContent=nVal; }
+function setK(v){ kIdx=Math.max(0,Math.min(EX.length-1,v)); document.getElementById('k-slider').value=kIdx; }
+function applyMode(){
+  stopAnim();
+  const $=id=>document.getElementById(id);
+  $('tab1').className='tab'+(mode===1?' active':''); $('tab2').className='tab'+(mode===2?' active':'');
+  $('row-n').style.display=mode===1?'':'none'; $('row-k').style.display=mode===2?'':'none';
+  legendKey=null; calcKey=null;
+  if(mode===1){
+    $('mode-desc').innerHTML='同じ数を、くさび形文字（上）とヒエログリフ（下）で書いてくらべます。「1 ずつ数えていく」をタップすると、次に 60 のまとまりができるところをこえるまで、数が 1 ずつ増えます。'+
+      'くさび形文字では、右の位が 59 の次になると右の位の記号がまとまって、左の位の 1 の記号が 1 個増えます（299 をこえてしまうときは 56 から数え直します）。';
+    $('note-box').innerHTML='ヒエログリフは 100 になったところで新しい記号（100 を表す記号）が現れますが、くさび形文字は 60 をこえても 120 をこえても、1 の記号と 10 の記号しか使いません。'+
+      '左の位の記号と右の位の記号は少し離して書きます（図では点線の枠で位置を区切っています）。';
+    $('anim').textContent='1 ずつ数えていく';
+  }else{
+    $('mode-desc').innerHTML='いろいろな数を、ヒエログリフとくさび形文字で書いてくらべます。くさび形文字では、60 の位のさらに左に書けば 60 のまとまりが 60 個集まった '+T('60\\times 60=60^2')+' のまとまりを表す、というように位を左へ増やしていきます。'+
+      '「数を大きくしていく」をタップすると、数が順に大きくなります。';
+    $('note-box').innerHTML='ヒエログリフは 10 倍ごとに別の記号を使うので、数が大きくなるたびに使う記号の種類が増え、1000 万を表すには新しい記号をつくらなければなりません。'+
+      'くさび形文字は、ここで取り上げた数なら、位を左へ増やすだけで大きな数も同じ 2 種類の記号で書けます。';
+    $('anim').textContent='数を大きくしていく';
+  }
+  draw();
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } if(trans){ trans=null; } }
+function countUp(){
+  stopAnim();
+  let target=(Math.floor(nVal/60)+1)*60+3;
+  if(target>NMAX){ setN(56); target=63; }
+  const HOLD=420; let tHold=performance.now()-HOLD;
+  function frame(){
+    const now=performance.now();
+    if(trans){
+      trans.p=Math.min(1,(now-trans.t0)/trans.dur);
+      if(trans.p>=1){ trans=null; tHold=now; }
+    }else if(now-tHold>=HOLD){
+      if(nVal>=target){ animId=null; draw(); return; }
+      const n0=nVal, n1=nVal+1, collapse=(n1%10===0)||(n1%60===0)||(n1%100===0);
+      trans={n0,n1,p:0,t0:now,dur:collapse?1100:320};
+      setN(n1);
+    }
+    draw(); animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+function animNumbers(){
+  stopAnim();
+  let tLast=performance.now(); const STEP=1400;
+  // from the last number, start over at the first one instead of skipping it
+  setK(kIdx>=EX.length-1?0:kIdx+1); draw();
+  function frame(){
+    const now=performance.now();
+    if(now-tLast>=STEP){
+      if(kIdx>=EX.length-1){ animId=null; return; }
+      tLast=now; setK(kIdx+1); draw();
+    }
+    animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+function setupControls(){
+  const ns=document.getElementById('n-slider'), ks=document.getElementById('k-slider');
+  ns.addEventListener('input',()=>{ const v=parseFloat(ns.value); stopAnim(); setN(v); draw(); });
+  ks.addEventListener('input',()=>{ const v=parseInt(ks.value,10); stopAnim(); setK(v); draw(); });
+  document.getElementById('tab1').addEventListener('click',()=>{ mode=1; applyMode(); });
+  document.getElementById('tab2').addEventListener('click',()=>{ mode=2; applyMode(); });
+  document.getElementById('anim').addEventListener('click',()=>{ if(mode===1) countUp(); else animNumbers(); });
+}
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

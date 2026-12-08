@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>通る点や道を決めた最短経路</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > b.ring { width: 14px; height: 14px; border-radius: 50%; background: transparent; border: 2.5px solid; }
+  .compare-table tr.cur > td { background: #fff4e6; }
+  .compare-table tr.cur > td.num { color: var(--c-orange); font-weight: 700; }
+  .problem-box { text-align: left; }
+  .problem-box > div { margin: .2rem 0; }
+  .fig-small { max-width: 460px; margin-left: auto; margin-right: auto; }
+  .nw { white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>通る点や道を決めた最短経路</h1>
+  <p class="subtitle">碁盤の目の道の最短経路を文字の並べ方として数え、途中で通る点や道に条件がつくときは積の法則と引き算で数えます。</p>
+
+  <h2>基本の考え方</h2>
+  <p>碁盤の目の道を <span id="f-A1"></span> から <span id="f-B1"></span> へ最短で行くには、右へ 1 区画進む動きと上へ 1 区画進む動きだけを使います。右へ進む動きを <span class="nw"><span id="f-a1"></span>、</span>上へ進む動きを <span id="f-b1"></span> で表すと、最短経路 1 本は <span id="f-a2"></span> と <span id="f-b2"></span> を並べた文字列 1 つと対応します。右へ <span id="f-m"></span> 回、上へ <span id="f-n"></span> 回進むなら、同じものを含む順列の総数になります。</p>
+  <div class="formula-box" id="f-rule"></div>
+  <p>途中の点 <span id="f-C1"></span> を通る経路は、<span id="f-AC1"></span> の経路と <span id="f-CB1"></span> の経路をつないだものです。どの前半にもすべての後半をつなげるので積の法則が使えます。<span id="f-C2"></span> を通らない経路は、全体から通る経路を引いて求めます。</p>
+  <div class="formula-box" id="f-rule2"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box problem-box" id="f-problem"></div>
+  <div class="svg-container fig-small">
+    <svg id="prob-fig" viewBox="0 0 600 440" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1"></button>
+    <button class="tab" id="tab2"></button>
+    <button class="tab" id="tab3"></button>
+    <button class="tab" id="tab4"></button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>何番目の経路</label>
+    <input type="range" id="k-slider" min="1" max="126" step="1" value="1">
+    <span class="slider-val" id="k-value">1</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="play">順に再生</button>
+    <button class="btn" id="step-k">1 本進む</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 440" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="sum-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+function md(s){return s.replace(/([（「]?)\$([^$]+)\$([、。）：]?)/g,(m,a,x,b)=>(a||b)?'<span style="white-space:nowrap">'+a+T(x)+b+'</span>':T(x));}
+function NW(h){return '<span class="nw">'+h+'</span>';}
+function P(n){return '\\mathrm{'+n+'}';}
+
+const W=600,H=440,CELL=90,NX=5,NY=4,mL=75,TT=40;
+function X(i){ return mL+i*CELL; }
+function Y(j){ return TT+NY*CELL-j*CELL; }
+const COL={blue:'#2a6df4',orange:'#e67e22',green:'#28a745',purple:'#7b61ff',red:'#d9534f'};
+const DWELL=180;
+
+function gen(na,nb){
+  const out=[];
+  (function rec(s,a,b){
+    if(a===na&&b===nb){ out.push(s); return; }
+    if(a<na) rec(s+'a',a+1,b);
+    if(b<nb) rec(s+'b',a,b+1);
+  })('',0,0);
+  return out;
+}
+const ALL=gen(5,4), AC=gen(2,2), CB=gen(3,2), DB=gen(3,1);
+function viaC(s){ return AC.indexOf(s.slice(0,4))>=0; }
+function viaCD(s){ return viaC(s)&&s[4]==='b'; }
+function countA(s){ let c=0; for(const ch of s) if(ch==='a') c++; return c; }
+
+const CASES={
+  1:{ list:ALL, segs:[[0,9,'purple','cur']] },
+  2:{ list:ALL.filter(viaC), segs:[[0,4,'blue','AC'],[4,9,'orange','CB']] },
+  3:{ list:ALL.filter(s=>!viaC(s)), segs:[[0,9,'purple','cur']] },
+  4:{ list:ALL.filter(viaCD), segs:[[0,4,'blue','AC'],[4,5,'green','CD'],[5,9,'orange','DB']] }
+};
+for(const m in CASES){
+  const C=CASES[m], use={};
+  C.list.forEach(s=>{
+    let x=0,y=0;
+    for(const ch of s){
+      const key=ch==='a'?(x+','+y+',h'):(x+','+y+',v');
+      use[key]=(use[key]||0)+1;
+      if(ch==='a') x++; else y++;
+    }
+  });
+  C.use=use;
+}
+let mode=1, C=CASES[1], kVal=1, animId=null, playing=false, lastTs=null, lastLegend=null;
+
+function pts(s){ const p=[[0,0]]; let x=0,y=0; for(const ch of s){ if(ch==='a') x++; else y++; p.push([x,y]); } return p; }
+function lbl(x,y,w,h,l,col,fs){
+  return '<foreignObject x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:'+fs+'px;color:'+col+
+    ';display:inline-block;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff">'+T(l)+'</div></foreignObject>';
+}
+function gridSvg(){
+  let s='';
+  for(let j=0;j<=NY;j++) s+='<line x1="'+X(0)+'" y1="'+Y(j)+'" x2="'+X(NX)+'" y2="'+Y(j)+'" stroke="#bbb" stroke-width="2"/>';
+  for(let i=0;i<=NX;i++) s+='<line x1="'+X(i)+'" y1="'+Y(0)+'" x2="'+X(i)+'" y2="'+Y(NY)+'" stroke="#bbb" stroke-width="2"/>';
+  return s;
+}
+function nameLabels(){
+  return lbl(X(0)-30,Y(0)+2,26,28,P('A'),'#333',18)+lbl(X(NX)+8,Y(NY)-30,26,28,P('B'),'#333',18)+
+         lbl(X(2)+12,Y(2)+8,22,28,P('C'),'#333',18)+lbl(X(2)+12,Y(3)-32,22,28,P('D'),'#333',18);
+}
+function dot(i,j,r,col){ return '<circle cx="'+X(i)+'" cy="'+Y(j)+'" r="'+r+'" fill="'+col+'"/>'; }
+
+function drawProblem(){
+  let s=gridSvg();
+  s+=dot(0,0,6,'#333')+dot(NX,NY,6,'#333')+dot(2,2,5,'#333')+dot(2,3,5,'#333');
+  s+=nameLabels();
+  document.getElementById('prob-fig').innerHTML=s;
+}
+
+function curPath(){ return C.list[kVal-1]; }
+
+function draw(){
+  const s0=curPath(), p=pts(s0), N=C.list.length;
+  const A=T(P('A')),B=T(P('B')),Cn=T(P('C')),D=T(P('D')),CD=T(P('CD'));
+  let s=gridSvg(), lgRoad=LG_GRID, lgSeg='', lgPt='';
+  if(mode===4){
+    s+='<line x1="'+X(2)+'" y1="'+Y(2)+'" x2="'+X(2)+'" y2="'+Y(3)+'" stroke="var(--c-green)" stroke-width="18" stroke-linecap="round" opacity="0.28"/>';
+    lgPt+=lgItem('<i style="background:var(--c-green);height:12px;opacity:.3"></i>','必ず通る道 '+CD);
+  }
+  let useDrawn=false;
+  for(const key in C.use){
+    const [x,y,d]=key.split(','), xi=+x, yi=+y, w=3+11*C.use[key]/N;
+    const x2=d==='h'?xi+1:xi, y2=d==='h'?yi:yi+1;
+    s+='<line x1="'+X(xi)+'" y1="'+Y(yi)+'" x2="'+X(x2)+'" y2="'+Y(y2)+'" stroke="#8fb4f7" stroke-width="'+w.toFixed(2)+'" stroke-linecap="round" opacity="0.55"/>';
+    useDrawn=true;
+  }
+  if(useDrawn) lgRoad+=LG_USE;
+  const SEG_TXT={cur:'いま見ている経路', AC:'経路の '+A+' から '+Cn+' までの部分', CB:'経路の '+Cn+' から '+B+' までの部分',
+    CD:'道 '+CD+' を進む部分', DB:'経路の '+D+' から '+B+' までの部分'};
+  C.segs.forEach(g=>{
+    let d='';
+    for(let t=g[0];t<=g[1];t++) d+=(t===g[0]?'M ':' L ')+X(p[t][0])+' '+Y(p[t][1]);
+    s+='<path d="'+d+'" fill="none" stroke="'+COL[g[2]]+'" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>';
+    lgSeg+=lgLine(COL[g[2]],SEG_TXT[g[3]]);
+  });
+  // the moving ring goes under the points and the a / b letters so it never hides them
+  let lgMv='';
+  if(!playing){
+    let d='';
+    p.forEach((q,t)=>{ d+=(t?' L ':'M ')+(X(q[0])-X(0))+' '+(Y(q[1])-Y(0)); });
+    s+='<circle cx="'+X(0)+'" cy="'+Y(0)+'" r="7" fill="#fff" stroke="#333" stroke-width="2.5"><animateMotion dur="2.7s" repeatCount="indefinite" path="'+d+'"/></circle>';
+    lgMv=LG_MOVER;
+  }
+  s+=dot(0,0,6,'#333')+dot(NX,NY,6,'#333');
+  if(mode===1){
+    s+=dot(2,2,5,'#888')+dot(2,3,5,'#888');
+    lgPt+=lgItem('<b class="dot" style="background:#888"></b>','途中の交差点 '+Cn+'・'+D);
+  }
+  if(mode===2){
+    s+=dot(2,3,5,'#888')+dot(2,2,5,'var(--c-green)')+'<circle cx="'+X(2)+'" cy="'+Y(2)+'" r="11" fill="none" stroke="var(--c-green)" stroke-width="3"/>';
+    lgPt+=lgItem('<b class="ring" style="border-color:var(--c-green);background:radial-gradient(circle,var(--c-green) 2.6px,transparent 3.1px)"></b>','必ず通る点 '+Cn)+lgItem('<b class="dot" style="background:#888"></b>','交差点 '+D);
+  }
+  if(mode===3){
+    s+=dot(2,3,5,'#888');
+    s+='<path d="M '+(X(2)-9)+' '+(Y(2)-9)+' L '+(X(2)+9)+' '+(Y(2)+9)+' M '+(X(2)+9)+' '+(Y(2)-9)+' L '+(X(2)-9)+' '+(Y(2)+9)+'" stroke="var(--c-red)" stroke-width="4" stroke-linecap="round"/>';
+    lgPt+=lgItem(T('\\textcolor{#d9534f}{\\times}'),'通らない点 '+Cn)+lgItem('<b class="dot" style="background:#888"></b>','交差点 '+D);
+  }
+  if(mode===4){
+    s+=dot(2,2,5,'var(--c-green)')+dot(2,3,5,'var(--c-green)');
+    lgPt+=lgItem('<b class="dot" style="background:var(--c-green)"></b>',Cn+'・'+D);
+  }
+  lgPt+=LG_AB.replace('@A',A).replace('@B',B);
+  // letters a / b beside each move of the current path
+  for(let t=0;t<9;t++){
+    const g=C.segs.find(q=>t>=q[0]&&t<q[1]), col=COL[g[2]];
+    const [x,y]=p[t];
+    if(s0[t]==='a') s+=lbl(X(x+0.5)-10,Y(y)-28,20,26,'a',col,16);
+    else s+=lbl(X(x)-24,Y(y+0.5)-14,20,26,'b',col,16);
+  }
+  s+=nameLabels();
+  document.getElementById('graph').innerHTML=s;
+  const lg=lgRoad+lgSeg+lgPt+lgMv;
+  if(lg!==lastLegend){ document.getElementById('legend').innerHTML=lg; lastLegend=lg; }
+  liveCalc(s0,N);
+}
+
+function colored(s0){
+  let out='';
+  C.segs.forEach((g,gi)=>{
+    const part=s0.slice(g[0],g[1]).split('').join('\\,');
+    out+=(gi?'\\quad ':'')+'\\textcolor{'+COL[g[2]]+'}{'+part+'}';
+  });
+  return out;
+}
+
+function liveCalc(s0,N){
+  let h='<div>この条件の経路は全部で '+T(String(N))+' 通り。いまは '+T(String(kVal))+' 番目の経路です。</div>';
+  h+='<div>'+T(colored(s0))+'</div>';
+  const i=AC.indexOf(s0.slice(0,4))+1;
+  if(mode===1){
+    h+='<div>'+T('a')+' が '+T(String(countA(s0)))+' 個、'+T('b')+' が '+T(String(9-countA(s0)))+' 個の並べ方の 1 つです。</div>';
+  }else if(mode===2){
+    const j=CB.indexOf(s0.slice(4))+1;
+    h+='<div><span style="color:var(--c-blue)">'+T(P('A')+'\\to'+P('C'))+' の部分は '+T('6')+' 通りのうち '+T(String(i))+' 番目</span>、'+
+       '<span style="color:var(--c-orange)">'+T(P('C')+'\\to'+P('B'))+' の部分は '+T('10')+' 通りのうち '+T(String(j))+' 番目</span></div>';
+    h+='<div>番号は '+T('('+i+'-1)\\times 10+'+j+'='+kVal)+' です。前半 1 通りごとに後半が 10 通りずつ並んでいます。</div>';
+  }else if(mode===3){
+    const m=ALL.indexOf(s0)+1, na=countA(s0.slice(0,4)), skip=m-kVal;
+    h+='<div>最初の 4 文字に '+T('a')+' が '+T(String(na))+' 個なので、4 区画進んだところは '+T(P('C'))+' ではありません。</div>';
+    h+='<div>すべての経路 '+T('126')+' 通りの中では '+T(String(m))+' 番目。'+
+       (skip===0?'まだ '+T(P('C'))+' を通る経路を 1 本も飛ばしていません。':'ここまでに '+T(P('C'))+' を通る経路を '+T(String(skip))+' 本飛ばしました。')+'</div>';
+  }else{
+    const j=DB.indexOf(s0.slice(5))+1;
+    h+='<div><span style="color:var(--c-blue)">'+T(P('A')+'\\to'+P('C'))+' の部分は '+T('6')+' 通りのうち '+T(String(i))+' 番目</span>、'+
+       '<span style="color:var(--c-green)">'+T(P('C')+'\\to'+P('D'))+' は '+T('1')+' 通り</span>、'+
+       '<span style="color:var(--c-orange)">'+T(P('D')+'\\to'+P('B'))+' の部分は '+T('4')+' 通りのうち '+T(String(j))+' 番目</span></div>';
+    h+='<div>番号は '+T('('+i+'-1)\\times 4+'+j+'='+kVal)+' です。前半 1 通りごとに後半が 4 通りずつ並んでいます。</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+}
+
+function setK(v){
+  const N=C.list.length;
+  kVal=Math.max(1,Math.min(N,Math.round(v)));
+  const sl=document.getElementById('k-slider');
+  sl.max=N; sl.value=kVal;
+  document.getElementById('k-value').textContent=kVal;
+}
+
+const ROWS=[
+  ['(1)','すべて','\\dfrac{9!}{5!\\,4!}','126'],
+  ['(2)',P('C')+'\\text{ を通る}','\\dfrac{4!}{2!\\,2!}\\times\\dfrac{5!}{3!\\,2!}=6\\times 10','60'],
+  ['(3)',P('C')+'\\text{ を通らない}','126-60','66'],
+  ['(4)',P('CD')+'\\text{ 間を通る}','\\dfrac{4!}{2!\\,2!}\\times 1\\times\\dfrac{4!}{3!\\,1!}=6\\times 1\\times 4','24']
+];
+function buildTable(){
+  let h='<tr><th class="rowhead">小問</th><th class="rowhead">条件</th><th class="rowhead">計算</th><th class="rowhead">通り数</th></tr>';
+  ROWS.forEach((r,ix)=>{
+    h+='<tr class="'+(ix+1===mode?'cur':'')+'"><td>'+r[0]+'</td><td>'+(ix===0?r[1]:T(r[1]))+'</td><td>'+T(r[2])+'</td><td class="num">'+T(r[3])+'</td></tr>';
+  });
+  document.getElementById('sum-table').innerHTML=h;
+}
+
+function lgItem(sw,body){ return '<span>'+sw+'<span>'+body+'</span></span>'; }
+const LG_GRID=lgItem('<i style="background:#bbb"></i>','道');
+const LG_USE=lgItem('<i style="background:#8fb4f7;height:9px;opacity:.55"></i>','この条件の経路が通る道（太いほど多くの経路が通る）');
+const LG_AB=lgItem('<b class="dot" style="background:#333"></b>','出発点 '+'@A'+'・到着点 '+'@B');
+const LG_MOVER=lgItem('<b class="ring" style="border-color:#333;background:#fff"></b>','経路をたどる点');
+function lgLine(col,txt){ return lgItem('<i style="background:'+col+'"></i>',txt); }
+
+function applyMode(){
+  C=CASES[mode];
+  for(let m=1;m<=4;m++) document.getElementById('tab'+m).className='tab'+(mode===m?' active':'');
+  const A=T(P('A')),B=T(P('B')),Cn=T(P('C')),D=T(P('D'));
+  let desc='', note='';
+  lastLegend=null;
+  if(mode===1){
+    desc='条件なしで '+A+' から '+B+' へ行く最短経路を 1 本ずつ見ます。経路の各区画には、右へ進むなら '+NW(T('a')+'、')+'上へ進むなら '+T('b')+' を添えています。どの経路も '+T('a')+' が 5 個、'+T('b')+' が 4 個です。';
+    note='番号は文字列を辞書の順'+NW('（'+T('a'))+' を '+T('b')+' より先）に並べた順です。最後の経路は '+T('b\\,b\\,b\\,b\\,a\\,a\\,a\\,a\\,a')+' で、ちょうど '+T('\\dfrac{9!}{5!\\,4!}=126')+' 番目になります。';
+  }else if(mode===2){
+    desc=Cn+' は '+A+' から右へ 2、上へ 2 の位置です。'+Cn+' を通る経路は、最初の 4 文字に '+T('a')+' と '+T('b')+' が 2 個ずつ入っています。前半（青）と後半（オレンジ）の組み合わせで番号が決まる様子を見ましょう。';
+    note='前半 '+T('\\dfrac{4!}{2!\\,2!}=6')+' 通りのそれぞれに、後半 '+T('\\dfrac{5!}{3!\\,2!}=10')+' 通りがつながるので、積の法則で '+T('6\\times 10=60')+' 通りです。';
+  }else if(mode===3){
+    desc=Cn+' を通らない経路だけを順に見ます。水色の道を見ると、どの経路も '+Cn+' を避けています。下の欄には、条件なしの 126 通りの中での番号も出します。';
+    note='すべての経路は '+Cn+' を通るか通らないかのどちらか一方なので、通らない経路は '+T('126-60=66')+' 通りです。'+Cn+' を通る 60 通りと合わせると全体の 126 通りになります。';
+  }else{
+    desc='道 '+T(P('CD'))+' を通る経路は、'+A+' から '+Cn+' へ行き、'+Cn+' から上へ 1 区画進んで '+D+' に着き、'+D+' から '+B+' へ行きます。5 文字目は必ず '+T('b')+' です。';
+    note=A+' から '+Cn+' へは '+T('\\dfrac{4!}{2!\\,2!}=6')+' 通り、'+Cn+' から '+D+' へは上へ 1 区画の 1 通り、'+D+' から '+B+' へは右へ 3、上へ 1 なので '+T('\\dfrac{4!}{3!\\,1!}=4')+' 通りです。積の法則で '+T('6\\times 1\\times 4=24')+' 通りです。';
+  }
+  document.getElementById('mode-desc').innerHTML=desc;
+  document.getElementById('note-box').innerHTML=note;
+  buildTable();
+  setK(1);
+  draw();
+}
+
+function updPlayBtn(){ document.getElementById('play').textContent=playing?'止める':'順に再生'; }
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } playing=false; updPlayBtn(); }
+function frame(){
+  const now=performance.now();
+  if(lastTs===null) lastTs=now;
+  if(now-lastTs>=DWELL){
+    lastTs=now;
+    setK(kVal+1);
+    if(kVal>=C.list.length){ animId=null; playing=false; updPlayBtn(); draw(); return; }
+    draw();
+  }
+  animId=requestAnimationFrame(frame);
+}
+function play(){
+  if(playing){ stopAnim(); draw(); return; }
+  if(kVal>=C.list.length) setK(1);
+  playing=true; lastTs=null; updPlayBtn(); draw();
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const ks=document.getElementById('k-slider');
+  ks.addEventListener('input',()=>{ stopAnim(); setK(parseFloat(ks.value)); draw(); });
+  document.getElementById('play').addEventListener('click',play);
+  document.getElementById('step-k').addEventListener('click',()=>{ stopAnim(); setK(kVal>=C.list.length?1:kVal+1); draw(); });
+  for(let m=1;m<=4;m++) document.getElementById('tab'+m).addEventListener('click',()=>{ stopAnim(); mode=m; applyMode(); });
+}
+
+function initWalkthrough(){
+  const A=P('A'),B=P('B'),Cp=P('C'),D=P('D');
+  const steps=[
+    { label:'Step 1: 右への 1 区画を $a$、上への 1 区画を $b$ で表す',
+      formula:A+'\\text{ から }'+B+'\\text{ へは右へ 5 回、上へ 4 回}\\quad\\longrightarrow\\quad a\\text{ を 5 個、}b\\text{ を 4 個 1 列に並べる}' },
+    { label:'Step 2: (1) 同じものを含む順列の総数を求める',
+      formula:'\\dfrac{9!}{5!\\,4!}=\\dfrac{9\\cdot 8\\cdot 7\\cdot 6}{4\\cdot 3\\cdot 2\\cdot 1}=126\\quad\\text{（通り）}' },
+    { label:'Step 3: (2) 経路を '+'$'+A+'\\to '+Cp+'$ と $'+Cp+'\\to '+B+'$ に分けて数える',
+      formula:'\\begin{aligned}'+A+'\\to '+Cp+'&:\\ \\text{右へ 2、上へ 2}\\quad \\dfrac{4!}{2!\\,2!}=6\\quad\\text{（通り）}\\\\[4pt]'+Cp+'\\to '+B+'&:\\ \\text{右へ 3、上へ 2}\\quad \\dfrac{5!}{3!\\,2!}=10\\quad\\text{（通り）}\\end{aligned}' },
+    { label:'Step 4: (2) 前半のおのおのに後半がつながるので積の法則',
+      formula:'\\dfrac{4!}{2!\\,2!}\\times\\dfrac{5!}{3!\\,2!}=6\\times 10=60\\quad\\text{（通り）}' },
+    { label:'Step 5: (3) 全体から '+'$'+Cp+'$ を通る経路を引く',
+      formula:'126-60=66\\quad\\text{（通り）}' },
+    { label:'Step 6: (4) '+'$'+A+'\\to '+Cp+'\\to '+D+'\\to '+B+'$ の順に分ける',
+      formula:'\\begin{aligned}'+Cp+'\\to '+D+'&:\\ \\text{上へ 1 区画の 1 通り}\\\\[4pt]'+D+'\\to '+B+'&:\\ \\text{右へ 3、上へ 1}\\quad \\dfrac{4!}{3!\\,1!}=4\\quad\\text{（通り）}\\end{aligned}' },
+    { label:'Step 7: (4) 積の法則でかける',
+      formula:'\\dfrac{4!}{2!\\,2!}\\times 1\\times\\dfrac{4!}{3!\\,1!}=6\\times 1\\times 4=24\\quad\\text{（通り）}' },
+    { label:'Step 8: 図の上での意味',
+      formula:Cp+'\\text{ を通る }60\\text{ 通り}+'+Cp+'\\text{ を通らない }66\\text{ 通り}=\\text{全体の }126\\text{ 通り}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function init(){
+  const spans={'f-A1':P('A'),'f-B1':P('B'),'f-a1':'a','f-b1':'b','f-a2':'a','f-b2':'b','f-m':'m','f-n':'n',
+    'f-C1':P('C'),'f-C2':P('C'),'f-AC1':P('A')+'\\to'+P('C'),'f-CB1':P('C')+'\\to'+P('B')};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  tex('\\text{最短経路の総数}=\\dfrac{(m+n)!}{m!\\,n!}\\qquad\\text{例：右へ 4、上へ 3 なら }\\dfrac{7!}{4!\\,3!}=35', document.getElementById('f-rule'), true);
+  tex('\\begin{gathered}('+P('C')+'\\text{ を通る})=('+P('A')+'\\to'+P('C')+'\\text{ の数})\\times('+P('C')+'\\to'+P('B')+'\\text{ の数})\\\\[6pt]('+P('C')+'\\text{ を通らない})=(\\text{全体})-('+P('C')+'\\text{ を通る})\\end{gathered}', document.getElementById('f-rule2'), true);
+  const A=T(P('A')),B=T(P('B')),Cn=T(P('C')),CD=T(P('CD'));
+  document.getElementById('f-problem').innerHTML=
+    '<div>下の図のような道がある'+NW('（'+Cn)+' は '+A+' から右へ 2、上へ 2 の交差点、'+T(P('D'))+' は '+Cn+' のすぐ上の交差点）。次の場合の最短経路は何通りあるか。</div>'+
+    '<div>(1) '+A+' から '+B+' まで行く。</div><div>(2) '+A+' から '+Cn+' を通って '+B+' まで行く。</div>'+
+    '<div>(3) '+A+' から '+Cn+' を通らずに '+B+' まで行く。</div><div>(4) '+A+' から '+CD+' 間を通って '+B+' まで行く。</div>';
+  tex('\\begin{gathered}\\text{(1) }126\\text{ 通り}\\qquad\\text{(2) }60\\text{ 通り}\\\\[4pt]\\text{(3) }66\\text{ 通り}\\qquad\\text{(4) }24\\text{ 通り}\\end{gathered}', document.getElementById('result-box'), true);
+  document.getElementById('tab1').innerHTML='(1) すべて';
+  document.getElementById('tab2').innerHTML='(2) '+Cn+' を通る';
+  document.getElementById('tab3').innerHTML='(3) '+Cn+' を通らない';
+  document.getElementById('tab4').innerHTML='(4) '+CD+' 間を通る';
+  drawProblem();
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

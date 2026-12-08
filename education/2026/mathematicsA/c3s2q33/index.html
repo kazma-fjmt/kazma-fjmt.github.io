@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>誕生日カードの仕組み</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .formula-box.cards-box .katex { font-size: .85rem; }
+  .problem-text { text-align: left; line-height: 1.9; }
+  .problem-text > div { margin: .2rem 0; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; touch-action: pan-y; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+  .drag-hint { text-align: center; color: var(--muted); font-size: .85rem; margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+  .card-btns { display: flex; justify-content: center; gap: .5rem; flex-wrap: wrap; margin: .5rem 0; }
+  .card-btns > .btn { min-width: 100px; padding: .7rem .6rem; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.ring { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #888; background: #fff; }
+  .legend > span > b.found { width: 14px; height: 18px; background: #fff1b8; }
+  .legend > span > b.cursor { width: 14px; height: 18px; border: 2px solid #444; background: #fff; }
+  .legend > span > b.dot { border-radius: 50%; }
+  .legend > span > em { font-style: normal; color: #aaa; }
+  .nw { white-space: nowrap; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>誕生日カードの仕組み</h1>
+  <p class="subtitle">数と ○・<span id="f-x0"></span> の表から特徴的な部分を探し、書かれているカードの左上の数（16, 8, 4, 2, 1 のうち）を足せば日にちが分かる仕組みを確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p><span data-card="A"></span> から <span data-card="E"></span> の 5 枚のカードには、1 から 31 までの数のうち 16 個ずつが、ある規則にしたがって書かれています。</p>
+  <div class="formula-box cards-box" id="f-cards"></div>
+  <p>1 から 31 までの数それぞれについて、カードに書かれていれば ○、書かれていなければ <span id="f-x1"></span> をつけた表をつくると、5 つの ○ と <span id="f-x2"></span> の並び方はすべて異なり、1 から 31 までの数と 1 対 1 に対応しています。例えば 9 は <span data-card="B"></span> と <span data-card="E"></span> にだけ書かれています。</p>
+  <div class="formula-box" id="f-nine"></div>
+
+  <h2>解く問題</h2>
+  <div class="formula-box problem-text" id="f-problem">
+    <div>1 から 31 までの数と ○・<span id="f-x3"></span> の対応を調べた表の特徴的な部分に着目して、5 枚のカードの関係と仕組みを調べよ。</div>
+    <div>着目点①　5 枚のうち 1 枚にだけ書かれているのはどのような数か。</div>
+    <div>着目点②　5 枚のうち 4 枚にだけ書かれているのはどのような数か。</div>
+    <div>着目点③　<span data-card="A"></span> のカードに書かれているのはどのような数か。</div>
+  </div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab0">着目点①</button>
+    <button class="tab" id="tab1">着目点②</button>
+    <button class="tab" id="tab2">着目点③</button>
+    <button class="tab" id="tab3">仕組み</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>見る数 <span id="lbl-x"></span></label>
+    <input type="range" id="x-slider" min="1" max="31" step="1" value="9">
+    <span class="slider-val" id="x-value">9</span>
+  </div>
+  <div class="card-btns" id="card-btns"></div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="scan">表を左から調べる</button>
+    <button class="btn" id="showall">まとめて表示</button>
+    <button class="btn primary" id="addanim">左上の数を順に足す</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 316" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="drag-hint" id="drag-hint"></p>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box problem-text" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+
+const W=600,H=316,CW=17.6,XL=600-8-31.5*CW;
+const HT=6,R0=30,RH=22,CR=R0+5*RH,TB=CR+22,AY=276;
+const NAMES=['A','B','C','D','E'], BITS=[16,8,4,2,1];
+const COL=['var(--c-red)','var(--c-orange)','var(--c-green)','var(--c-blue)','var(--c-purple)'];
+const CARDS=BITS.map(b=>{ const r=[]; for(let n=1;n<=31;n++) if(n&b) r.push(n); return r; });
+function P(v){ return XL+v*CW; }
+function ON(i,n){ return (n&BITS[i])!==0; }
+function pc(n){ let c=0; for(let i=0;i<5;i++) if(ON(i,n)) c++; return c; }
+function onCards(n){ return [0,1,2,3,4].filter(i=>ON(i,n)); }
+function M(i){ return '\\mathrm{'+NAMES[i]+'}'; }
+let NAME_HTML=[];
+function C(i){ return NAME_HTML[i]; }
+function NW(h){ return '<span class="nw">'+h+'</span>'; }
+function RG(a,b){ return NW(C(a)+'〜'+C(b)); }
+function NL(arr){ return T(arr.map(M).join(',\\ ')); }
+const FEAT=[n=>pc(n)===1, n=>pc(n)===4, n=>n>=16];
+function bitOf(n){ return BITS.indexOf(n); }
+function featColor(n){
+  if(mode===0) return COL[onCards(n)[0]];
+  if(mode===1) return COL[[0,1,2,3,4].find(i=>!ON(i,n))];
+  return COL[0];
+}
+
+let mode=0, xVal=9, k=0, addP=null, animId=null, lastCalc='', lastLegend='';
+
+function init(){
+  NAME_HTML=NAMES.map((n,i)=>T(M(i)));
+  document.querySelectorAll('[data-card]').forEach(el=>{ el.innerHTML=C(NAMES.indexOf(el.dataset.card)); });
+  document.getElementById('lbl-x').innerHTML=T('x');
+  ['f-x0','f-x1','f-x2','f-x3'].forEach(id=>{ document.getElementById(id).innerHTML=T('\\times'); });
+  const cardTex=i=>{
+    const rows=[]; for(let r=0;r<4;r++) rows.push(CARDS[i].slice(4*r,4*r+4).join('&'));
+    return '\\begin{array}{c}'+M(i)+'\\\\[2pt]\\begin{array}{|cccc|}\\hline '+rows.join('\\\\ ')+'\\\\ \\hline\\end{array}\\end{array}';
+  };
+  tex([0,1,2,3,4].map(cardTex).join('\\quad'), document.getElementById('f-cards'), true);
+  tex(patTex(9), document.getElementById('f-nine'), true);
+  const rb=document.getElementById('result-box');
+  rb.innerHTML=
+    '<div>着目点①　'+NW(T('1,\\ 2,\\ 4,\\ 8,\\ 16')+'（それぞれ')+' '+NL([4,3,2,1,0])+' のカードのいちばん小さい数（左上の数）で、2 倍ずつになっている）</div>'+
+    '<div>着目点②　'+NW(T('15,\\ 23,\\ 27,\\ 29,\\ 30')+'（5')+' 枚すべてにある '+T('31=16+8+4+2+1')+' から、書かれていないカードの左上の数をひいた数）</div>'+
+    '<div>着目点③　'+T('16')+' 以上の数 '+T('16,\\ 17,\\ \\ldots,\\ 31')+NW('（'+T('16+0'))+' から '+NW(T('16+15')+'）')+'</div>'+
+    '<div>仕組み　'+T('x=16a+8b+4c+2d+e')+NW('（'+T('a,\\ b,\\ c,\\ d,\\ e'))+' は '+RG(0,4)+' に書かれていれば 1、いなければ 0）。書かれているカードの左上の数を足すと、その数になる。</div>';
+  initWalkthrough();
+  setupControls();
+  setupDrag();
+  applyMode();
+}
+function patTex(n){
+  return '\\begin{array}{c|ccccc} & '+NAMES.map((s,i)=>M(i)).join(' & ')+' \\\\ \\hline '+n+' & '+
+    NAMES.map((s,i)=>ON(i,n)?'\\bigcirc':'\\times').join(' & ')+'\\end{array}';
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 表の数ごとに、○ がいくつあるかを数える',
+      formula:patTex(9)+' \\qquad 9 \\text{ は } \\bigcirc \\text{ が } 2 \\text{ 個}' },
+    { label:'Step 2: 着目点①　○ が 1 個だけの数を探す',
+      formula:'1\\ (\\mathrm{E} \\text{ だけ}),\\quad 2\\ (\\mathrm{D} \\text{ だけ}),\\quad 4\\ (\\mathrm{C} \\text{ だけ}),\\quad 8\\ (\\mathrm{B} \\text{ だけ}),\\quad 16\\ (\\mathrm{A} \\text{ だけ})' },
+    { label:'Step 3: どれも、そのカードのいちばん小さい数（左上の数）で、2 倍ずつ大きくなっている',
+      formula:'1 \\xrightarrow{\\times 2} 2 \\xrightarrow{\\times 2} 4 \\xrightarrow{\\times 2} 8 \\xrightarrow{\\times 2} 16' },
+    { label:'Step 4: 着目点②　○ が 4 個の数、つまり 1 枚にだけ書かれていない数を探す',
+      formula:'15\\ (\\mathrm{A} \\text{ にない}),\\quad 23\\ (\\mathrm{B} \\text{ にない}),\\quad 27\\ (\\mathrm{C} \\text{ にない}),\\quad 29\\ (\\mathrm{D} \\text{ にない}),\\quad 30\\ (\\mathrm{E} \\text{ にない})' },
+    { label:'Step 5: 5 枚すべてにある 31 から、書かれていないカードの左上の数をひいた数になっている',
+      formula:'\\begin{aligned}&31=16+8+4+2+1 \\\\ &31-16=15,\\quad 31-8=23,\\quad 31-4=27,\\quad 31-2=29,\\quad 31-1=30\\end{aligned}' },
+    { label:'Step 6: 着目点③　'+C(0)+' のカードの数は 16 以上の数で、16 に 0 から 15 までを足した数',
+      formula:'\\mathrm{A} \\text{ の数}: \\ 16+0,\\ 16+1,\\ 16+2,\\ \\ldots,\\ 16+15 \\quad (16 \\text{ から } 31)' },
+    { label:'Step 7: 仕組み　書かれているカードの左上の数を足すと、もとの数になる',
+      formula:'\\begin{aligned}&x=16a+8b+4c+2d+e \\quad (a,\\,b,\\,c,\\,d,\\,e \\text{ は } 0 \\text{ か } 1) \\\\ &9=8+1\\ (\\mathrm{B},\\ \\mathrm{E}), \\qquad 20=16+4\\ (\\mathrm{A},\\ \\mathrm{C})\\end{aligned}' },
+    { label:'Step 8: '+T('a,\\ b,\\ c,\\ d,\\ e')+' の 0 と 1 の選び方は 32 通り。すべて 0 の場合を除いた 31 通りが、1 から 31 までの数を 1 つずつ表す',
+      formula:'2\\times 2\\times 2\\times 2\\times 2=2^5=32, \\qquad 32-1=31' },
+    { label:'Step 9: 図で確かめる。「仕組み」のタブで ○ のカードの左上の数をつなぐと、帯の右はしが '+T('x')+' になる',
+      formula:'29=16+8+4+1\\ (\\mathrm{A},\\ \\mathrm{B},\\ \\mathrm{C},\\ \\mathrm{E})' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+steps[i].label+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+function arrowHead(x2,y2,ux,uy,col){
+  const L=7,Wd=3.5,bx=x2-ux*L,by=y2-uy*L;
+  return '<path d="M '+x2.toFixed(2)+' '+y2.toFixed(2)+' L '+(bx-uy*Wd).toFixed(2)+' '+(by+ux*Wd).toFixed(2)+' L '+(bx+uy*Wd).toFixed(2)+' '+(by-ux*Wd).toFixed(2)+' Z" fill="'+col+'"/>';
+}
+function arc(a,b,col){
+  const x1=P(a),x2=P(b),y=AY-7,h=8+Math.abs(b-a)*CW*0.3,cx=(x1+x2)/2,cy=y-2*h;
+  const dx=x2-cx,dy=y-cy,L=Math.hypot(dx,dy);
+  return '<path d="M '+x1.toFixed(2)+' '+y+' Q '+cx.toFixed(2)+' '+cy.toFixed(2)+' '+x2.toFixed(2)+' '+y+'" fill="none" stroke="'+col+'" stroke-width="2"/>'+
+    arrowHead(x2,y,dx/L,dy/L,col);
+}
+function bar(v0,v1,y,col,label){
+  const w=(v1-v0)*CW;
+  if(w<=0.5) return '';
+  let s='<rect x="'+P(v0).toFixed(2)+'" y="'+y+'" width="'+w.toFixed(2)+'" height="18" fill="'+col+'" stroke="#fff" stroke-width="1"/>';
+  if(label!==null&&w>=14) s+='<text x="'+(P(v0)+w/2).toFixed(2)+'" y="'+(y+13)+'" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">'+label+'</text>';
+  return s;
+}
+
+function draw(){
+  const used={}, F=FEAT[mode]||null, x=xVal;
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  let s='';
+  // table: found columns
+  for(let n=1;n<=31;n++){
+    if(mode<3&&n<=k&&F(n)){ used.found=1;
+      s+='<rect x="'+(P(n)-CW/2+0.6).toFixed(2)+'" y="'+HT+'" width="'+(CW-1.2).toFixed(2)+'" height="'+(TB-HT)+'" rx="3" fill="#fff1b8"/>'; }
+  }
+  s+='<line x1="4" y1="'+R0+'" x2="'+(W-4)+'" y2="'+R0+'" stroke="#e3e3e3"/>';
+  s+='<line x1="4" y1="'+CR+'" x2="'+(W-4)+'" y2="'+CR+'" stroke="#e3e3e3"/>';
+  s+='<foreignObject x="10" y="'+(HT-2)+'" width="26" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:14px;color:#888;display:inline-block">'+T('x')+'</div></foreignObject>';
+  for(let i=0;i<5;i++) s+='<foreignObject x="8" y="'+(R0+i*RH+1)+'" width="24" height="20"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:13px;line-height:20px;text-align:center;color:'+COL[i]+'">'+T('\\mathbf{'+NAMES[i]+'}')+'</div></foreignObject>';
+  s+='<text x="4" y="'+(CR+15)+'" font-size="9.5" fill="#888">○の数</text>';
+  for(let n=1;n<=31;n++){
+    const cx=P(n), hit=mode<3&&n<=k&&F(n);
+    s+='<text x="'+cx.toFixed(2)+'" y="'+(HT+16)+'" text-anchor="middle" font-size="10.5" fill="'+(hit?'#333':'#666')+'"'+(hit?' font-weight="700"':'')+'>'+n+'</text>';
+    for(let i=0;i<5;i++){
+      const cy=R0+i*RH+RH/2;
+      if(ON(i,n)){ used.ring=1;
+        s+='<circle cx="'+cx.toFixed(2)+'" cy="'+cy+'" r="5.5" fill="'+(n===x?COL[i]:'none')+'" fill-opacity="0.25" stroke="'+COL[i]+'" stroke-width="2"/>'; }
+      else{ used.cross=1;
+        s+='<path d="M '+(cx-3.5).toFixed(2)+' '+(cy-3.5)+' L '+(cx+3.5).toFixed(2)+' '+(cy+3.5)+' M '+(cx+3.5).toFixed(2)+' '+(cy-3.5)+' L '+(cx-3.5).toFixed(2)+' '+(cy+3.5)+'" stroke="#c4c4c4" stroke-width="1.6" stroke-linecap="round"/>'; }
+    }
+    if(mode===3||n<=k) s+='<text x="'+cx.toFixed(2)+'" y="'+(CR+15)+'" text-anchor="middle" font-size="10.5" fill="'+(hit?'#333':'#999')+'"'+(hit?' font-weight="700"':'')+'>'+pc(n)+'</text>';
+  }
+  // cursor column and guide to the number line
+  used.cursor=1;
+  s+='<rect x="'+(P(x)-CW/2).toFixed(2)+'" y="'+HT+'" width="'+CW.toFixed(2)+'" height="'+(TB-HT)+'" rx="4" fill="none" stroke="#444" stroke-width="2"/>';
+  s+='<line x1="'+P(x).toFixed(2)+'" y1="'+(TB+2)+'" x2="'+P(x).toFixed(2)+'" y2="'+(AY-2)+'" stroke="#999" stroke-width="1.2" stroke-dasharray="4 4"/>';
+  // number line
+  s+='<line x1="'+(P(0)-4).toFixed(2)+'" y1="'+AY+'" x2="'+(P(31)+8).toFixed(2)+'" y2="'+AY+'" stroke="#999" stroke-width="1.5"/>';
+  const mk={};
+  if(mode<3) for(let n=1;n<=Math.min(k,31);n++) if(F(n)) mk[n]=featColor(n);
+  if(mode===0){
+    const seq=[1,2,4,8,16];
+    for(let j=0;j+1<seq.length;j++) if(mk[seq[j]]&&mk[seq[j+1]]){ used.dbl=1; s+=arc(seq[j],seq[j+1],'#9a9a9a'); }
+  }else if(mode===1&&k>=31){
+    used.sub=1; mk[31]='#444';
+    [15,23,27,29,30].forEach(n=>{ s+=arc(31,n,mk[n]); });
+  }else if(mode===2&&x>=16){
+    used.bar16=1; if(x>16) used.rest=1;
+    s+=bar(0,16,AY-28,COL[0],'16')+bar(16,x,AY-28,'#b5b5b5',String(x-16));
+  }else if(mode===3){
+    const sel=onCards(x); let off=0;
+    const nb=sel.length, prog=addP===null?nb:addP;
+    sel.forEach((i,j)=>{
+      const f=Math.max(0,Math.min(1,prog-j));
+      if(f>0){ used['b'+i]=1; s+=bar(off,off+BITS[i]*f,AY-28,COL[i],f>=1?String(BITS[i]):null); }
+      off+=BITS[i];
+    });
+  }
+  for(let v=0;v<=31;v++){
+    const c=mk[v];
+    s+='<line x1="'+P(v).toFixed(2)+'" y1="'+(AY-3)+'" x2="'+P(v).toFixed(2)+'" y2="'+(AY+3)+'" stroke="#bbb"/>';
+    s+='<text x="'+P(v).toFixed(2)+'" y="'+(AY+18)+'" text-anchor="middle" font-size="'+(c?10.5:9.5)+'" fill="'+(c||'#aaa')+'"'+(c?' font-weight="700"':'')+HALO+'>'+v+'</text>';
+  }
+  for(const v in mk){ used.mark=1;
+    s+='<circle cx="'+P(+v).toFixed(2)+'" cy="'+AY+'" r="4.5" fill="'+mk[v]+'" stroke="#fff" stroke-width="1.5"/>'; }
+  if(mode===3&&(addP===null||addP>=onCards(x).length)){
+    used.xdot=1; s+='<circle cx="'+P(x).toFixed(2)+'" cy="'+AY+'" r="5" fill="#444" stroke="#fff" stroke-width="1.5"/>';
+    s+='<circle cx="'+P(x).toFixed(2)+'" cy="'+AY+'" r="6" fill="none" stroke="#444" stroke-width="2" opacity="0.5">'+
+       '<animate attributeName="r" values="6;9.5;6" dur="1.8s" repeatCount="indefinite"/>'+
+       '<animate attributeName="opacity" values="0.5;0;0.5" dur="1.8s" repeatCount="indefinite"/></circle>';
+  }
+  document.getElementById('graph').innerHTML=s;
+  updateLegend(used);
+  updateCalc();
+  updateButtons();
+}
+
+function updateLegend(u){
+  const it=[];
+  if(u.ring) it.push('<span><b class="ring"></b><span>書かれている（○ の色はカードごと）</span></span>');
+  if(u.cross) it.push('<span><em>'+T('\\times')+'</em><span>書かれていない</span></span>');
+  if(u.cursor) it.push('<span><b class="cursor"></b><span>いま見ている数 '+T('x')+'</span></span>');
+  if(u.xdot) it.push('<span><b class="dot" style="background:#444"></b><span>数直線上の '+T('x')+' の位置（帯の右はし）</span></span>');
+  if(u.found) it.push('<span><b class="found"></b><span>見つけた数の列</span></span>');
+  if(u.mark) it.push('<span><b class="dot" style="background:#888"></b><span>見つけた数（数直線の印の色は'+(mode===0?'書かれているカード':mode===1?'書かれていないカード':' '+C(0)+' のカード')+'の色）</span></span>');
+  if(u.dbl) it.push('<span><i style="background:#9a9a9a"></i><span>2 倍になる向きの矢印</span></span>');
+  if(u.sub) it.push('<span><b class="dot" style="background:#444"></b><span>5 枚すべてにある 31 と、そこからひく矢印</span></span>');
+  if(u.bar16) it.push('<span><b style="background:var(--c-red)"></b><span>'+C(0)+' の左上の数 16</span></span>');
+  if(u.rest) it.push('<span><b style="background:#b5b5b5"></b><span>残り '+T('x-16')+'</span></span>');
+  for(let i=0;i<5;i++) if(u['b'+i]) it.push('<span><b style="background:'+COL[i]+'"></b><span>'+C(i)+' の左上の数 '+BITS[i]+'</span></span>');
+  const h=it.join('');
+  if(h!==lastLegend){ lastLegend=h; document.getElementById('legend').innerHTML=h; }
+}
+
+function cardList(arr){ return arr.length?NL(arr):'なし'; }
+function listTex(a){ return a.join(',\\ '); }
+function updateCalc(){
+  const x=xVal, sel=onCards(x);
+  let h='';
+  if(mode<3){
+    h+='<div>'+T('x='+x)+' が書かれているカード: '+cardList(sel)+'（○ が '+sel.length+' 個）</div>';
+    const found=[]; for(let n=1;n<=k;n++) if(FEAT[mode](n)) found.push(n);
+    const what=['○ が 1 個だけの数','○ が 4 個の数',C(0)+' に書かれている数'][mode];
+    if(k===0) h+='<div>まだ表を調べていません。「表を左から調べる」を押しましょう。</div>';
+    else{
+      const upto=k===1?'1 を調べて、':'1 から '+k+' まで調べて、';
+      if(!found.length) h+='<div>'+upto+what+'はまだ見つかっていません。</div>';
+      else if(mode===2){
+        const ls=found.length<=3?listTex(found):'16,\\ 17,\\ \\ldots,\\ '+found[found.length-1];
+        h+='<div>'+upto+what+': '+T(ls)+'（'+found.length+' 個）</div>';
+      }else{
+        h+='<div>'+upto+what+': '+T(listTex(found))+'（'+found.length+' 個）</div>';
+      }
+      if(mode===0&&found.length){
+        h+='<div>'+found.map(n=>T(String(n))+' は '+C(bitOf(n))+' だけ').join('、')+'</div>';
+        if(found.length===5) h+='<div style="color:var(--c-purple)">'+T('1 \\xrightarrow{\\times 2} 2 \\xrightarrow{\\times 2} 4 \\xrightarrow{\\times 2} 8 \\xrightarrow{\\times 2} 16')+'（どれもそのカードの左上の数）</div>';
+      }
+      if(mode===1&&found.length){
+        if(k<31) h+='<div>'+found.map(n=>T(String(n))+' は '+C([0,1,2,3,4].find(i=>!ON(i,n)))+' にだけない').join('、')+'</div>';
+        else{
+          h+='<div>'+T('31=16+8+4+2+1')+' は 5 枚すべてに書かれています。</div>';
+          h+='<div>'+T('31-16=15,\\quad 31-8=23,\\quad 31-4=27,\\quad 31-2=29,\\quad 31-1=30')+'</div>';
+        }
+      }
+    }
+    if(mode===2){
+      if(x>=16) h+='<div>'+T(x+'=16+'+(x-16))+'　'+C(0)+' に書かれている。'+RG(1,4)+' の ○ と '+T('\\times')+' は '+(x===16?'すべて '+T('\\times')+'（残りが 0）':T(String(x-16))+' と同じ')+'</div>';
+      else h+='<div>'+T(x+' < 16')+' なので '+C(0)+' には書かれていない</div>';
+    }
+  }else{
+    const vs=sel.map(i=>BITS[i]), done=addP===null?vs.length:Math.min(vs.length,Math.floor(addP+1e-9));
+    h+='<div>'+T('x=16a+8b+4c+2d+e')+'</div>';
+    h+='<div>'+T('a='+(ON(0,x)?1:0)+',\\ b='+(ON(1,x)?1:0)+',\\ c='+(ON(2,x)?1:0)+',\\ d='+(ON(3,x)?1:0)+',\\ e='+(ON(4,x)?1:0))+'　（○ のカードは '+NW(cardList(sel)+'）')+'</div>';
+    if(done<vs.length){
+      const part=vs.slice(0,done);
+      h+='<div>左上の数を足している途中: '+(part.length?T(part.join('+')+(part.length>1?'='+part.reduce((p,q)=>p+q,0):'')):'まだ何も足していません')+'</div>';
+    }else if(vs.length>1){
+      h+='<div style="color:#444;font-weight:700">'+T(vs.join('+')+'='+x)+'　なので '+T('x='+x)+'</div>';
+    }else{
+      h+='<div style="color:#444;font-weight:700">○ は '+C(sel[0])+' だけなので '+T('x='+x)+NW('（'+C(sel[0]))+' の左上の数）</div>';
+    }
+  }
+  if(h!==lastCalc){ lastCalc=h; document.getElementById('live-calc').innerHTML=h; }
+}
+
+function updateButtons(){
+  document.getElementById('showall').disabled=k>=31&&!animId;
+  const sel=onCards(xVal);
+  for(let i=0;i<5;i++){
+    const b=document.getElementById('cb'+i), on=ON(i,xVal);
+    const lab=C(i)+' '+(on?'○':T('\\times'));
+    if(b.dataset.lab!==lab){ b.dataset.lab=lab; b.innerHTML=lab; }
+    b.className='btn'+(on?' primary':'');
+    b.disabled=on&&sel.length===1;
+  }
+}
+
+function setX(v){
+  xVal=Math.round(Math.max(1,Math.min(31,v)));
+  document.getElementById('x-slider').value=xVal;
+  document.getElementById('x-value').textContent=xVal;
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } addP=null; }
+
+function runScan(){
+  stopAnim();
+  k=0; draw();
+  const STEP=220; let last=performance.now();
+  function frame(){
+    const now=performance.now();
+    if(now-last>=STEP){ last=now; k++; setX(k); draw(); if(k>=31){ animId=null; updateButtons(); return; } }
+    animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+function runAdd(){
+  stopAnim();
+  const nb=onCards(xVal).length, PER=700, t0=performance.now()+200;
+  addP=0; draw();
+  function frame(){
+    const el=performance.now()-t0;
+    addP=Math.max(0,Math.min(nb,el/PER));
+    if(addP>=nb){ animId=null; addP=null; draw(); return; }
+    draw(); animId=requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function applyMode(){
+  for(let i=0;i<4;i++) document.getElementById('tab'+i).className='tab'+(mode===i?' active':'');
+  const show=(id,on)=>{ document.getElementById(id).style.display=on?'':'none'; };
+  show('scan',mode<3); show('showall',mode<3); show('addanim',mode===3); show('card-btns',mode===3);
+  const what=['○ が 1 個だけの数','○ が 4 個の数',C(0)+' の行に ○ がある数'][mode];
+  document.getElementById('mode-desc').innerHTML=mode<3?
+    '下の表は、1 から 31 までの数ごとに '+RG(0,4)+' のどのカードに書かれているか（○）、いないか'+NW('（'+T('\\times')+'）')+'を並べたものです。いちばん下の行は ○ の個数です。「表を左から調べる」を押すと、1 から順に 1 列ずつ見ていき、'+what+'を黄色の列で残して、下の数直線にも印をつけます。'+
+      (mode===0?'見つけた数の間には 2 倍になる向きの矢印が出ます。':mode===1?'31 まで調べ終わると、5 枚すべてにある 31 から見つけた数への矢印が出ます。':'見る数 '+T('x')+' を 16 以上にすると、'+T('x')+' を 16 と残りに分けた帯が数直線の上に出ます。'):
+    'カードのボタンをタップして ○ と '+T('\\times')+' を切りかえると、○ のカードの左上の数'+NW('（'+C(0))+' は 16、'+C(1)+' は 8、'+C(2)+' は 4、'+C(3)+' は 2、'+C(4)+' は 1）を数直線の 0 からつないだ帯が変わり、その右はしが見る数 '+T('x')+' になります。スライダーや図のドラッグで '+T('x')+' を選ぶと、ボタンの ○ と '+T('\\times')+' が '+T('x')+' に合わせて変わります。';
+  document.getElementById('drag-hint').innerHTML='表や数直線を横にドラッグすると、見る数 '+T('x')+' が動きます。'+NW('タップしてもその数へ移ります。')+NW('指を上下に動かし始めると、画面がスクロールします。');
+  document.getElementById('note-box').innerHTML=[
+    '○ が 1 個だけの数 '+T('1,\\ 2,\\ 4,\\ 8,\\ 16')+' は、それぞれ '+NL([4,3,2,1,0])+' のカードの左上（いちばん小さい数）にあります。この 5 つの数を「カードの左上の数」とよぶと、ほかの数はこれらの和で表せます。',
+    '5 枚すべてに書かれている数は 31 だけで、'+T('31=16+8+4+2+1')+' です。4 枚にだけ書かれている数は、そこから 1 枚分の左上の数をひいた数です。',
+    C(0)+' の数 17〜31 の '+RG(1,4)+' の ○ と '+T('\\times')+' の並びは、1〜15 の並び（表の左半分）をそのまま右へ 16 ずらしたもので、16 は '+RG(1,4)+' がすべて '+T('\\times')+' です。だから '+C(0)+' の数は、16 に 0 から 15 までの数を足した数になっています。',
+    '5 枚すべて '+T('\\times')+' の数は 1 から 31 の中にないので、最後に残った ○ のボタンは切りかえられません。どの '+T('x')+' でも、○ のカードの左上の数の選び方はただ 1 通りです。'
+  ][mode];
+  draw();
+}
+
+function setupControls(){
+  const xs=document.getElementById('x-slider');
+  xs.addEventListener('input',()=>{ const v=parseFloat(xs.value); stopAnim(); setX(v); draw(); });
+  for(let i=0;i<4;i++) document.getElementById('tab'+i).addEventListener('click',()=>{ stopAnim(); mode=i; k=0; applyMode(); });
+  document.getElementById('scan').addEventListener('click',runScan);
+  document.getElementById('showall').addEventListener('click',()=>{ stopAnim(); k=31; draw(); });
+  document.getElementById('addanim').addEventListener('click',runAdd);
+  const box=document.getElementById('card-btns');
+  for(let i=0;i<5;i++){
+    const b=document.createElement('button'); b.id='cb'+i; b.className='btn';
+    b.addEventListener('click',()=>{ stopAnim(); const nx=xVal^BITS[i]; if(nx>=1){ setX(nx); } draw(); });
+    box.appendChild(b);
+  }
+}
+
+function setupDrag(){
+  const svg=document.getElementById('graph'), wrap=document.getElementById('svg-wrap');
+  let dragging=false, lastTouch=0;
+  function toV(cx){ const r=svg.getBoundingClientRect(); return ((cx-r.left)/r.width*W-XL)/CW; }
+  function startDrag(cx,cy){
+    const r=svg.getBoundingClientRect(), sx=(cx-r.left)/r.width*W, sy=(cy-r.top)/r.height*H;
+    if(sx>=P(0.5)-4&&sx<=W&&sy>=HT-4&&sy<=AY+24){ stopAnim(); dragging=true; setX(toV(cx)); draw(); }
+  }
+  function moveDrag(cx){ if(dragging){ const o=xVal; setX(toV(cx)); if(o!==xVal) draw(); } }
+  function endDrag(){ dragging=false; }
+  wrap.addEventListener('mousedown', e=>{ e.preventDefault(); if(Date.now()-lastTouch<800) return; startDrag(e.clientX,e.clientY); });
+  window.addEventListener('mousemove', e=>{ if(dragging){ e.preventDefault(); moveDrag(e.clientX); } });
+  window.addEventListener('mouseup', endDrag);
+  let tp=null;
+  wrap.addEventListener('touchstart', e=>{ lastTouch=Date.now(); tp=(e.touches.length===1)?{x:e.touches[0].clientX, y:e.touches[0].clientY, dir:''}:null; }, {passive:true});
+  wrap.addEventListener('touchmove', e=>{ if(!tp) return; const t=e.touches[0], dx=t.clientX-tp.x, dy=t.clientY-tp.y;
+    if(!tp.dir){ if(Math.abs(dx)<6&&Math.abs(dy)<6) return; tp.dir=Math.abs(dx)>Math.abs(dy)?'h':'v'; if(tp.dir==='h') startDrag(tp.x,tp.y); }
+    if(tp.dir==='h'&&dragging){ if(e.cancelable) e.preventDefault(); moveDrag(t.clientX); } }, {passive:false});
+  wrap.addEventListener('touchend', e=>{ lastTouch=Date.now(); if(tp&&!tp.dir){ startDrag(tp.x,tp.y); if(dragging&&e.cancelable) e.preventDefault(); } tp=null; endDrag(); }, {passive:false});
+  wrap.addEventListener('touchcancel', ()=>{ lastTouch=Date.now(); tp=null; endDrag(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>

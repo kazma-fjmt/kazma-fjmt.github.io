@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>独立な試行を見分ける</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #333; --muted: #888; --accent: #2a6df4;
+    --c-red: #d9534f; --c-blue: #2a6df4; --c-green: #28a745; --c-orange: #e67e22; --c-purple: #7b61ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.7; -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 800px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  .subtitle { color: var(--muted); font-size: .9rem; margin: 0 0 1.5rem; }
+  h2 { font-size: 1.15rem; margin: 2.25rem 0 .75rem; border-left: 4px solid var(--accent); padding-left: .6rem; }
+  p { margin: .75rem 0; }
+
+  .formula-box { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; text-align: center; overflow-x: auto; margin: .75rem 0; }
+  .formula-box .katex { font-size: 1.2rem; }
+  .formula-box.text-box { text-align: left; }
+  .formula-box.text-box .katex { font-size: 1.05rem; }
+
+  .svg-container { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; margin: .75rem 0; overflow: hidden; position: relative; }
+  .svg-container svg { display: block; width: 100%; height: auto; }
+  /* draw() replaces the SVG contents, which would orphan a touch sequence that
+     started on a child; keep hit-testing on the wrapper so the drag survives */
+  .svg-container > svg { pointer-events: none; }
+  /* Chrome sizes KaTeX's radical <svg> to 0 inside <foreignObject>; pin it to its box */
+  .svg-container foreignObject .hide-tail > svg { width: 100%; height: 100%; }
+
+  .walkthrough { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; margin: 0 0 .75rem; min-height: 6rem; overflow-x: auto; }
+  .step { padding: .75rem .25rem; border-bottom: 1px dashed #eee; animation: fadeIn .3s ease; }
+  .step:last-child { border-bottom: none; }
+  .step.current { background: #f0f5ff; border-radius: 8px; padding: .75rem; margin: .25rem -.5rem; border-bottom: none; }
+  .step > .label { color: var(--muted); font-size: .8rem; margin-bottom: .25rem; }
+  .step > .formula-line { text-align: left; overflow-x: auto; }
+  .step > .formula-line .katex { font-size: 1.05rem; }
+  .step.current > .formula-line .katex { font-size: 1.15rem; }
+
+  .controls-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem 0 0; }
+  .btn {
+    appearance: none; border: 1px solid #d4dbeb; background: #fff;
+    color: var(--accent); font-size: 1rem; font-weight: 600;
+    padding: .85rem 1.2rem; border-radius: 10px; cursor: pointer;
+    min-height: 48px; min-width: 110px; font-family: inherit; user-select: none;
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn:disabled { opacity: .3; cursor: not-allowed; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .step-counter { color: var(--muted); font-size: .9rem; text-align: center; flex: 1; }
+
+  .tabs { display: flex; gap: .5rem; margin: .75rem 0; }
+  .tab { appearance: none; flex: 1; border: 1px solid #d4dbeb; background: #fff; color: var(--accent); font-size: .95rem; font-weight: 600; padding: .7rem .5rem; border-radius: 10px; min-height: 48px; cursor: pointer; font-family: inherit; user-select: none; }
+  .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tab:active { transform: scale(.97); }
+
+  .note { background: #fffbe6; border: 1px solid #f5e6a3; border-radius: 10px; padding: .75rem 1rem; margin: .75rem 0; font-size: .95rem; }
+  .live-calc { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: 1rem 1.25rem; margin: .75rem 0; text-align: center; overflow-x: auto; }
+  .live-calc .katex { font-size: 1.1rem; }
+  .live-calc > div { margin: .25rem 0; }
+
+  .slider-row { display: flex; align-items: center; gap: 1rem; margin: .75rem 0; background: #fff; border: 1px solid #e3e3e3; border-radius: 10px; padding: .75rem 1.25rem; }
+  .slider-row > label { font-size: .95rem; font-weight: 600; white-space: nowrap; }
+  .slider-row input[type="range"] { flex: 1; min-height: 44px; }
+  .slider-row > .slider-val { font-size: 1.1rem; font-weight: 700; color: var(--accent); min-width: 3.5rem; text-align: center; }
+
+  .anim-btn-row { display: flex; justify-content: center; gap: .6rem; flex-wrap: wrap; margin: .5rem 0; }
+
+  .table-wrap { overflow-x: auto; margin: .75rem 0; }
+  .compare-table { border-collapse: collapse; background: #fff; margin: 0 auto; font-size: .9rem; }
+  .compare-table th, .compare-table td { border: 1px solid #e3e3e3; padding: .5rem .8rem; text-align: center; white-space: nowrap; }
+  .compare-table .rowhead { background: #f4f7ff; font-weight: 600; }
+  .compare-table .mark { background: #fff4e6; color: var(--c-orange); font-weight: 700; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; justify-content: center; margin: .5rem 0 0; font-size: .88rem; }
+  .legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend > span > i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; font-style: normal; }
+  .legend > span > b { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+  .legend > span > b.dot { width: 14px; height: 14px; border-radius: 50%; }
+  .legend > span > b.stick { width: 8px; height: 18px; border-radius: 2px; }
+  .legend > span > b.card { width: 12px; height: 17px; border-radius: 2px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>独立な試行を見分ける</h1>
+  <p class="subtitle">先の試行の結果によって、あとの試行の結果の起こり方が変わるかどうかを、左右の場合で道具の中身をくらべて確かめましょう。</p>
+
+  <h2>基本の考え方</h2>
+  <p>まず硬貨を投げ、続けてさいころを投げる試行を行うとき、硬貨の表裏の出方はさいころの目の出方に影響を与えません。</p>
+  <div class="formula-box text-box">2 つの試行 <span style="white-space:nowrap"><span id="f-T1a"></span>,</span> <span id="f-T2a"></span> について、それぞれの結果の起こり方が互いに影響を与えないとき、試行 <span style="white-space:nowrap"><span id="f-T1b"></span>,</span> <span id="f-T2b"></span> は <b>独立</b> であるという。</div>
+  <p id="p-ex"></p>
+  <div class="note" id="note-ex"></div>
+  <p>独立かどうかを調べるには、先の試行の<b>どの結果のあとでも</b>、あとの試行を行うときの状態（袋の中身など）が同じかどうかをくらべます。</p>
+
+  <h2>解く問題</h2>
+  <div class="formula-box text-box" id="f-problem"></div>
+
+  <h2>解法ウォークスルー</h2>
+  <div class="walkthrough" id="walkthrough"></div>
+  <div class="controls-row">
+    <button class="btn" id="prev" disabled>&larr; 戻る</button>
+    <span class="step-counter" id="counter"></span>
+    <button class="btn primary" id="next">次へ &rarr;</button>
+  </div>
+
+  <h2>動かして確かめよう</h2>
+  <div class="tabs">
+    <button class="tab active" id="tab1">袋の球</button>
+    <button class="tab" id="tab2">(1) トランプとさいころ</button>
+    <button class="tab" id="tab3">(2) くじ</button>
+  </div>
+  <div class="tabs">
+    <button class="tab active" id="rep1">引いたものを戻す</button>
+    <button class="tab" id="rep0">戻さない</button>
+  </div>
+  <p id="mode-desc"></p>
+
+  <div class="slider-row">
+    <label>進み具合</label>
+    <input type="range" id="u-slider" min="0" max="3" step="0.05" value="0">
+    <span class="slider-val" id="u-value">0</span>
+  </div>
+  <div class="anim-btn-row">
+    <button class="btn primary" id="anim-u">順に進めて見る</button>
+    <button class="btn" id="reset-u" disabled>はじめにもどす</button>
+  </div>
+
+  <div class="svg-container" id="svg-wrap">
+    <svg id="graph" viewBox="0 0 600 430" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="legend" id="legend"></div>
+
+  <div class="live-calc" id="live-calc"></div>
+  <div class="table-wrap"><table class="compare-table" id="cmp-table"></table></div>
+  <div class="note" id="note-box"></div>
+
+  <h2>答え</h2>
+  <div class="formula-box text-box" id="result-box"></div>
+</main>
+
+<script>
+function tex(l,el,dm){katex.render(l,el,{throwOnError:false,displayMode:!!dm});}
+function T(l){return katex.renderToString(l,{throwOnError:false});}
+// $...$ becomes KaTeX; the formula keeps the brackets and punctuation next to it on the same line
+function md(s){return s.replace(/([（「]*)\$([^$]+)\$([、。，,）」：・]*)/g,(m,a,x,b)=>'<span style="white-space:nowrap">'+a+T(x)+b+'</span>');}
+
+const W=600,H=430,RED='var(--c-red)';
+const CASES={
+  1:{kind:'bag', N:4, H:1, pickL:0, pickR:1, defRep:true,
+     t1:'$\\mathrm{A}$ が袋から球を 1 個取り出す', t2:'$\\mathrm{B}$ が袋から球を 1 個取り出す',
+     colL:'$\\mathrm{A}$ が赤球を取り出した場合', colR:'$\\mathrm{A}$ が白球を取り出した場合',
+     hit:'赤球', miss:'白球', unit:'個', cont:'袋', tray:'取り出した球', box:'袋の中',
+     t2title:'$\\mathrm{B}$ が取り出す前の袋の中', prob:'$\\mathrm{B}$ が赤球を取り出す確率', ing:'$\\mathrm{A}$ が球を取り出しています'},
+  2:{kind:'card', defRep:false,
+     t1:'1 組のトランプから 1 枚のカードを引く', t2:'1 個のさいころを投げる',
+     colL:'赤いカードを引いた場合', colR:'黒いカードを引いた場合',
+     cont:'山札', tray:'引いたカード', t2title:'さいころの目の出方', prob:'どの目が出る確率も', ing:'カードを引いています'},
+  3:{kind:'lot', N:10, H:2, pickL:0, pickR:2, defRep:false,
+     t1:'$\\mathrm{A}$ がくじを 1 本引く', t2:'$\\mathrm{B}$ がくじを 1 本引く',
+     colL:'$\\mathrm{A}$ が当たりを引いた場合', colR:'$\\mathrm{A}$ がはずれを引いた場合',
+     hit:'当たり', miss:'はずれ', unit:'本', cont:'箱', tray:'引いたくじ', box:'箱の中',
+     t2title:'$\\mathrm{B}$ が引く前の箱の中', prob:'$\\mathrm{B}$ が当たりを引く確率', ing:'$\\mathrm{A}$ がくじを引いています'}
+};
+let mode=1, C=CASES[1], rep=true, uVal=0, animId=null, lastKey='';
+// what draw() actually put on the figure; the legend is built from these
+let drawn={card:false, ghost:false, band:false};
+
+function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+function ease(p){ return p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; }
+function gcd(a,b){ a=Math.abs(a); b=Math.abs(b); while(b){ const t=a%b; a=b; b=t; } return a; }
+function redTex(a,b){ const g=gcd(a,b)||1; return b/g===1 ? String(a/g) : '\\dfrac{'+(a/g)+'}{'+(b/g)+'}'; }
+function fracTex(a,b){
+  const g=gcd(a,b)||1; let s='\\dfrac{'+a+'}{'+b+'}';
+  if(b/g===1) s+='='+(a/g); else if(g>1) s+='=\\dfrac{'+(a/g)+'}{'+(b/g)+'}';
+  return s;
+}
+function fmt(v){
+  if(Math.abs(v)<5e-13) v=0;
+  let s=v.toFixed(6);
+  if(s.indexOf('.')>=0) s=s.replace(/0+$/,'').replace(/\.$/,'');
+  if(s==='-0') s='0';
+  return s;
+}
+function dispU(){ return Math.floor(uVal*20+1e-9)/20; }
+// contents met by T2 on each side (side 0: left, 1: right), with or without putting back
+function after(side,r){
+  if(C.kind==='card') return {hits:1, tot:6};
+  const pick=side?C.pickR:C.pickL;
+  return {hits:C.H-(!r&&pick<C.H?1:0), tot:C.N-(r?0:1)};
+}
+function sameProb(r){ const a=after(0,r), b=after(1,r); return a.hits*b.tot===b.hits*a.tot; }
+function compText(side){
+  const a=after(side,rep);
+  return C.hit+' '+a.hits+' '+C.unit+'・'+C.miss+' '+(a.tot-a.hits)+' '+C.unit;
+}
+
+function init(){
+  const spans={'f-T1a':'T_1','f-T2a':'T_2','f-T1b':'T_1','f-T2b':'T_2'};
+  for(const id in spans) document.getElementById(id).innerHTML=T(spans[id]);
+  document.getElementById('p-ex').innerHTML=md(
+    'たとえば、赤球 1 個と白球 3 個が入っている袋から $\\mathrm{A}$ が 1 個の球を取り出す試行を $T_1$、$\\mathrm{A}$ が取り出した球を袋に戻してから $\\mathrm{B}$ が 1 個の球を取り出す試行を $T_2$ とします。'+
+    '球は袋に戻されるので、袋の中は最初の状態に復元されます。したがって、$T_1$ の結果が赤球でも白球でも $T_2$ の結果に影響しないので、$T_1,\\ T_2$ は独立です。');
+  document.getElementById('note-ex').innerHTML=md(
+    '$\\mathrm{A}$ が取り出した球を袋に戻さない場合は、$\\mathrm{A}$ が取り出した結果により、袋の中の球の構成が異なります。'+
+    'よって、$\\mathrm{A}$ が 1 個の球を取り出す試行は、$\\mathrm{B}$ が 1 個の球を取り出す試行に影響を与えます。');
+  document.getElementById('f-problem').innerHTML=md(
+    '次の 2 つの試行 $T_1$, $T_2$ は独立であるか。<br>'+
+    '(1) 1 組のトランプから 1 枚のカードを引く試行を $T_1$、続いて 1 個のさいころを投げる試行を $T_2$ とする。<br>'+
+    '(2) 当たりくじ 2 本を含む 10 本のくじがある。$\\mathrm{A}$, $\\mathrm{B}$ の 2 人がこの順にくじを引く。ただし、引いたくじはもとに戻さないものとする。'+
+    'このとき、$\\mathrm{A}$, $\\mathrm{B}$ がくじを引く試行をそれぞれ $T_1$, $T_2$ とする。');
+  document.getElementById('result-box').innerHTML=md(
+    '(1) $T_1,\\ T_2$ は<b>独立である</b>。（どのカードを引いても、さいころの目の出方は変わらない）<br>'+
+    '(2) $T_1,\\ T_2$ は<b>独立でない</b>。（$\\mathrm{B}$ が当たりを引く確率が、$\\mathrm{A}$ が当たりなら $\\dfrac{1}{9}$、はずれなら $\\dfrac{2}{9}$ と変わる）');
+  initWalkthrough();
+  setupControls();
+  applyMode();
+}
+
+function initWalkthrough(){
+  const steps=[
+    { label:'Step 1: 独立かどうかの調べ方',
+      formula:'T_1 \\text{ の結果ごとに、} T_2 \\text{ の結果の起こり方をくらべる}' },
+    { label:'Step 2: (1) カードを引いたあとのさいころ',
+      formula:'\\text{どのカードを引いても、さいころのどの目が出る確率も } \\dfrac{1}{6}' },
+    { label:'Step 3: (1) の結論',
+      formula:'\\text{カードの結果は目の出方に影響しない。よって } T_1,\\ T_2 \\text{ は独立である}' },
+    { label:'Step 4: (2) $\\mathrm{A}$ が当たりを引いたときの箱の中',
+      formula:'\\text{残り 9 本：当たり 1 本・はずれ 8 本} \\qquad \\mathrm{B}\\text{ が当たりを引く確率 } \\dfrac{1}{9}' },
+    { label:'Step 5: (2) $\\mathrm{A}$ がはずれを引いたときの箱の中',
+      formula:'\\text{残り 9 本：当たり 2 本・はずれ 7 本} \\qquad \\mathrm{B}\\text{ が当たりを引く確率 } \\dfrac{2}{9}' },
+    { label:'Step 6: (2) の結論',
+      formula:'\\dfrac{1}{9} \\neq \\dfrac{2}{9} \\text{ なので、} \\mathrm{A}\\text{ の結果が } \\mathrm{B}\\text{ の結果に影響する。よって } T_1,\\ T_2 \\text{ は独立でない}' },
+    { label:'Step 7: 図の上での意味（「動かして確かめよう」で進み具合を 2 より大きくすると出る左右の帯）',
+      formula:'\\text{左右の帯（} T_2 \\text{ の直前の中身）が同じなら独立、違えば独立でない}' }
+  ];
+  let c=0;
+  const box=document.getElementById('walkthrough'), cnt=document.getElementById('counter');
+  const pv=document.getElementById('prev'), nx=document.getElementById('next');
+  function render(){
+    let html='';
+    for(let i=0;i<=c;i++){
+      html+='<div class="step '+(i===c?'current':'')+'"><div class="label">'+md(steps[i].label)+
+            '</div><div class="formula-line">'+T(steps[i].formula)+'</div></div>';
+    }
+    box.innerHTML=html;
+    cnt.textContent=(c+1)+' / '+steps.length;
+    pv.disabled=c===0; nx.disabled=c===steps.length-1;
+  }
+  pv.addEventListener('click',()=>{ if(c>0){c--;render();} });
+  nx.addEventListener('click',()=>{ if(c<steps.length-1){c++;render();} });
+  render();
+}
+
+// the drawn item (and the card deck) sits nearest the tray, so its path crosses no other item or the die
+function slot(i,X0,pick){
+  const tr=C.kind==='bag'?1:4;
+  if(pick!==undefined && pick>=0){ if(i===pick) i=tr; else if(i===tr) i=pick; }
+  if(C.kind==='bag') return {x:X0+72+(i%2)*66, y:98+Math.floor(i/2)*64};
+  if(C.kind==='lot') return {x:X0+41+(i%5)*32, y:94+Math.floor(i/5)*72};
+  return {x:X0+140, y:100};
+}
+function itemSVG(i,x,y,side){
+  const X=x.toFixed(2), Y=y.toFixed(2);
+  if(C.kind==='bag'){
+    const red=i<C.H;
+    return '<circle cx="'+X+'" cy="'+Y+'" r="18" fill="'+(red?RED:'#fff')+'" stroke="'+(red?'#b52f2b':'#888')+'" stroke-width="1.8"/>';
+  }
+  if(C.kind==='lot'){
+    let s='<rect x="'+(x-10).toFixed(2)+'" y="'+(y-26).toFixed(2)+'" width="20" height="52" rx="4" fill="#fffdf7"/>';
+    if(i<C.H) s+='<rect x="'+(x-10).toFixed(2)+'" y="'+(y-26).toFixed(2)+'" width="20" height="16" rx="4" fill="'+RED+'"/>';
+    return s+'<rect x="'+(x-10).toFixed(2)+'" y="'+(y-26).toFixed(2)+'" width="20" height="52" rx="4" fill="none" stroke="#b08b5a" stroke-width="1.5"/>';
+  }
+  const P=(dx,dy)=>(x+dx).toFixed(2)+','+(y+dy).toFixed(2);
+  // red card: diamond, black card: spade
+  const mark=side===0
+    ? '<polygon points="'+P(0,-13)+' '+P(9,0)+' '+P(0,13)+' '+P(-9,0)+'" fill="'+RED+'"/>'
+    : '<path d="M'+P(0,-13)+' C'+P(4,-6)+' '+P(11,-2)+' '+P(11,3)+' C'+P(11,8)+' '+P(5,10)+' '+P(1,6)+' L'+P(3,13)+' L'+P(-3,13)+' L'+P(-1,6)+
+      ' C'+P(-5,10)+' '+P(-11,8)+' '+P(-11,3)+' C'+P(-11,-2)+' '+P(-4,-6)+' '+P(0,-13)+' Z" fill="#333"/>';
+  return '<rect x="'+(x-22).toFixed(2)+'" y="'+(y-31).toFixed(2)+'" width="44" height="62" rx="5" fill="#fff" stroke="#999" stroke-width="1.5"/>'+mark;
+}
+function ghostSVG(x,y){
+  if(C.kind==='bag') return '<circle cx="'+x+'" cy="'+y+'" r="18" fill="none" stroke="#c9b18c" stroke-width="1.5" stroke-dasharray="4 3"/>';
+  return '<rect x="'+(x-10)+'" y="'+(y-26)+'" width="20" height="52" rx="4" fill="none" stroke="#c9b18c" stroke-width="1.5" stroke-dasharray="4 3"/>';
+}
+function dieSVG(x,y){
+  let s='<rect x="'+(x-27)+'" y="'+(y-27)+'" width="54" height="54" rx="9" fill="#e2ebfd" stroke="var(--c-blue)" stroke-width="1.8"/>';
+  [[-14,-14],[14,-14],[0,0],[-14,14],[14,14]].forEach(p=>{ s+='<circle cx="'+(x+p[0])+'" cy="'+(y+p[1])+'" r="4.5" fill="var(--c-blue)"/>'; });
+  return s;
+}
+
+function draw(){
+  const HALO=' stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+  const dU=dispU();
+  const p1=ease(clamp(uVal,0,1)), p2=rep?ease(clamp(uVal-1,0,1)):0, f=p1-p2;
+  const out=dU>0 && !(rep && dU>=2), showT2=dU>2, op=clamp((uVal-2)/0.6,0,1);
+  let s='', cardDrawn=false, ghostDrawn=false;
+  s+='<line x1="300" y1="12" x2="300" y2="'+(showT2?268:420)+'" stroke="#e3e3e3" stroke-width="1.5"/>';
+  if(showT2) s+='<line x1="300" y1="316" x2="300" y2="420" stroke="#e3e3e3" stroke-width="1.5"/>';
+  for(let side=0;side<2;side++){
+    const X0=side*300, cx=X0+150;
+    const pick=C.kind==='card'?-1:(side?C.pickR:C.pickL);
+    const pickRed=C.kind==='card'?side===0:pick<C.H;
+    s+='<foreignObject x="'+(X0+10)+'" y="13" width="280" height="28"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;white-space:nowrap;color:'+(pickRed?RED:'#444')+'">'+
+       '<span>'+md(side?C.colR:C.colL)+'</span></div></foreignObject>';
+    // container
+    const fill=C.kind==='bag'?'#fdf6ec':C.kind==='lot'?'#f7f3ea':'#f7f9fd', stk=C.kind==='card'?'#d4dbeb':'#b08b5a';
+    s+='<rect x="'+(X0+20)+'" y="50" width="170" height="160" rx="14" fill="'+fill+'" stroke="'+stk+'" stroke-width="2"/>';
+    if(C.kind==='card'){
+      for(let k=4;k>=0;k--) s+='<rect x="'+(X0+118+k*2)+'" y="'+(69+k*2)+'" width="44" height="62" rx="5" fill="#dfe6f5" stroke="#8a9bc4" stroke-width="1.3"/>';
+      s+=dieSVG(X0+56,100);
+      s+='<text x="'+(X0+142)+'" y="162" text-anchor="middle" font-size="12" fill="#666"'+HALO+'>山札 '+(out?51:52)+' 枚</text>';
+      s+='<text x="'+(X0+56)+'" y="162" text-anchor="middle" font-size="12" fill="#666"'+HALO+'>さいころ</text>';
+    } else {
+      for(let i=0;i<C.N;i++){
+        const p=slot(i,X0,pick);
+        if(i===pick){ if(out){ s+=ghostSVG(p.x,p.y); ghostDrawn=true; } continue; }
+        s+=itemSVG(i,p.x,p.y,side);
+      }
+    }
+    const cnt=C.kind==='card'?0:C.N-(out?1:0);
+    s+='<text x="'+(X0+105)+'" y="232" text-anchor="middle" font-size="12" fill="#8a6d45"'+HALO+'>'+
+       (C.kind==='card'?'山札とさいころ':C.box+' '+cnt+' '+C.unit)+'</text>';
+    // tray
+    s+='<text x="'+(X0+244)+'" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="#b86a1f"'+HALO+'>'+C.tray+'</text>';
+    s+='<rect x="'+(X0+206)+'" y="70" width="76" height="100" rx="10" fill="#fff7ef" stroke="#f0c9a0" stroke-width="1.5" stroke-dasharray="5 4"/>';
+    if(dU>=1){
+      const cap=rep?(dU<2?'戻す':'戻した'):'戻さない';
+      s+='<text x="'+(X0+244)+'" y="190" text-anchor="middle" font-size="13" font-weight="700" fill="var(--c-orange)"'+HALO+'>'+cap+'</text>';
+    }
+    // moving item
+    const s0=slot(Math.max(pick,0),X0,pick), tx=X0+244, ty=120;
+    // a low arc for the tall card/lot keeps it clear of the tray caption above the tray
+    const arc=C.kind==='bag'?24:C.kind==='lot'?10:6;
+    const mx=s0.x+(tx-s0.x)*f, my=s0.y+(ty-s0.y)*f-arc*Math.sin(Math.PI*f);
+    if(C.kind!=='card' || f>0.002){ s+=itemSVG(Math.max(pick,0),mx,my,side); if(C.kind==='card') cardDrawn=true; }
+    // T2 area
+    s+='<foreignObject x="'+(X0+20)+'" y="245" width="260" height="26"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;white-space:nowrap;color:#555">'+
+       '<span>'+md(C.t2title)+'</span></div></foreignObject>';
+    if(!showT2){
+      s+='<rect x="'+(X0+30)+'" y="276" width="240" height="30" rx="6" fill="none" stroke="#ddd" stroke-dasharray="5 4"/>';
+      s+='<text x="'+cx+'" y="296" text-anchor="middle" font-size="12" fill="#666">進み具合が 2 をこえると出ます</text>';
+    } else {
+      const a=after(side,rep), n=a.tot, gap=3, cw=(240-(n-1)*gap)/n;
+      s+='<g opacity="'+op.toFixed(3)+'">';
+      for(let k=0;k<n;k++){
+        const x=X0+30+k*(cw+gap);
+        if(C.kind==='card'){
+          s+='<rect x="'+x.toFixed(2)+'" y="276" width="'+cw.toFixed(2)+'" height="30" rx="4" fill="#e2ebfd" stroke="var(--c-blue)" stroke-width="1.2"/>';
+          s+='<text x="'+(x+cw/2).toFixed(2)+'" y="296" text-anchor="middle" font-size="13" font-weight="700" fill="var(--c-blue)">'+(k+1)+'</text>';
+        } else {
+          const hit=k<a.hits;
+          s+='<rect x="'+x.toFixed(2)+'" y="276" width="'+cw.toFixed(2)+'" height="30" rx="4" fill="'+(hit?RED:'#fff')+'" stroke="'+(hit?'#b52f2b':'#999')+'" stroke-width="1.2"/>';
+        }
+      }
+      const fr=C.kind==='card'?'\\dfrac{1}{6}':fracTex(a.hits,a.tot);
+      s+='<foreignObject x="'+(X0+20)+'" y="312" width="260" height="52"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:13px;white-space:nowrap;color:#333">'+
+         '<span>'+md(C.prob)+'&nbsp;'+T(fr)+'</span></div></foreignObject>';
+      const ct=C.kind==='card'?'1 から 6 の目が 1 マスずつ（6 通り）':compText(side)+'（全部で '+a.tot+' '+C.unit+'）';
+      s+='<text x="'+cx+'" y="386" text-anchor="middle" font-size="12" fill="#666"'+HALO+'>'+ct+'</text></g>';
+    }
+  }
+  if(showT2){
+    const eq=sameProb(rep);
+    s+='<foreignObject x="276" y="268" width="48" height="46" opacity="'+op.toFixed(3)+'"><div xmlns="http://www.w3.org/1999/xhtml" style="height:100%;display:flex;align-items:center;justify-content:center;font-size:24px;color:'+
+       (eq?'var(--c-green)':'var(--c-red)')+'">'+T(eq?'=':'\\neq')+'</div></foreignObject>';
+  }
+  document.getElementById('graph').innerHTML=s;
+  drawn={card:cardDrawn, ghost:ghostDrawn, band:showT2};
+  updateTexts();
+}
+
+function updateTexts(){
+  const dU=dispU(), key=mode+'|'+rep+'|'+dU+'|'+drawn.card+'|'+drawn.ghost+'|'+drawn.band;
+  if(key===lastKey) return;
+  lastKey=key;
+  const t1=T('T_1'), t2=T('T_2'), t12=T('T_1,\\ T_2');
+  const showT2=dU>2;
+  let h='<div>'+t1+'：'+md(C.t1)+'</div><div>'+t2+'：'+md(C.t2)+'</div><div style="color:var(--accent)">';
+  if(dU===0) h+='まだ何もしていません。左右は同じ状態から始まります。';
+  else if(dU<1) h+=md(C.ing+'（$T_1$ を行っています）。');
+  else if(dU<2) h+=rep ? (dU===1 ? C.tray+'を'+C.cont+'に戻します。' : C.tray+'を'+C.cont+'に戻しています。') : C.tray+'は'+C.cont+'に戻しません。';
+  else if(C.kind==='card') h+='山札は '+(rep?52:51)+' 枚です。さいころは '+t1+' で使っていないので、左右とも同じさいころを投げます。';
+  else h+='左の'+C.cont+'：'+compText(0)+'　右の'+C.cont+'：'+compText(1);
+  h+='</div>';
+  if(showT2){
+    const a=after(0,rep), b=after(1,rep), eq=sameProb(rep);
+    h+='<div>'+md(C.prob+'、左 $'+redTex(a.hits,a.tot)+'$、右 $'+redTex(b.hits,b.tot)+'$ で')+'<b>'+(eq?'同じ':'違う')+'</b>。</div>';
+    h+='<div style="color:'+(eq?'var(--c-green)':'var(--c-red)')+'">'+(eq
+      ? t1+' の結果は '+t2+' の結果の起こり方に影響しません。よって '+t12+' は<b>独立</b>です。'
+      : t1+' の結果によって '+t2+' の結果の起こり方が変わります。よって '+t12+' は<b>独立ではありません</b>。')+'</div>';
+  }
+  document.getElementById('live-calc').innerHTML=h;
+  let lg='';
+  if(C.kind==='bag'){
+    lg+='<span><b class="dot" style="background:var(--c-red)"></b>赤球</span><span><b class="dot" style="background:#fff;border:1.5px solid #888"></b>白球</span>';
+    if(drawn.ghost) lg+='<span><b class="dot" style="background:#fff;border:1.5px dashed #c9b18c"></b>取り出したあとの空き</span>';
+  } else if(C.kind==='lot'){
+    lg+='<span><b class="stick" style="background:linear-gradient(var(--c-red) 0 32%,#fffdf7 32%);border:1px solid #b08b5a"></b>当たりくじ（先が赤）</span>'+
+        '<span><b class="stick" style="background:#fffdf7;border:1px solid #b08b5a"></b>はずれくじ</span>';
+    if(drawn.ghost) lg+='<span><b class="stick" style="background:#fff;border:1px dashed #c9b18c"></b>引いたあとの空き</span>';
+  } else {
+    lg+='<span><b class="card" style="background:#dfe6f5;border:1px solid #8a9bc4"></b>山札（裏向き）</span>';
+    if(drawn.card) lg+='<span><b class="card" style="background:#fff;border:1.5px solid var(--c-red)"></b>赤いカード</span><span><b class="card" style="background:#fff;border:1.5px solid #333"></b>黒いカード</span>';
+    lg+='<span><b style="background:#e2ebfd;border:1px solid var(--c-blue)"></b>さいころ'+(drawn.band?'（帯の 1 マスが 1 つの目）':'')+'</span>';
+  }
+  if(drawn.band && C.kind!=='card') lg+='<span><b style="background:var(--c-red)"></b><b style="background:#fff;border:1px solid #999"></b>帯の 1 マスが'+C.cont+'の中の 1 '+C.unit+'</span>';
+  document.getElementById('legend').innerHTML=lg;
+  document.getElementById('reset-u').disabled=uVal===0;
+}
+
+function buildTable(){
+  const th='<th class="rowhead">';
+  let h='<tr><th class="rowhead" colspan="4">表の中の数：'+md(C.prob.replace(/も$/,''))+'</th></tr>';
+  h+='<tr>'+th+'</th>'+th+md(C.colL)+'</th>'+th+md(C.colR)+'</th>'+th+T('T_1,\\ T_2')+' は</th></tr>';
+  [true,false].forEach(r=>{
+    const a=after(0,r), b=after(1,r), eq=sameProb(r), cur=r===rep;
+    h+='<tr><td class="rowhead">'+(r?'戻す':'戻さない')+(cur?'（いま）':'')+'</td><td>'+T(redTex(a.hits,a.tot))+'</td><td>'+T(redTex(b.hits,b.tot))+
+       '</td><td'+(cur?' class="mark"':'')+'>'+(eq?'独立':'独立でない')+'</td></tr>';
+  });
+  document.getElementById('cmp-table').innerHTML=h;
+}
+
+function applyMode(){
+  C=CASES[mode];
+  setU(dispU());
+  for(let k=1;k<=3;k++) document.getElementById('tab'+k).className='tab'+(mode===k?' active':'');
+  document.getElementById('rep1').className='tab'+(rep?' active':'');
+  document.getElementById('rep0').className='tab'+(rep?'':' active');
+  const common='進み具合 1 で $T_1$ が終わり、2 で引いたものを戻す（または戻さない）ところまで進みます。2 をこえると、'+(mode===2?'さいころの目の出方':'$T_2$ の直前の中身')+'が下の帯に出て、左右をくらべられます。';
+  const desc={
+    1:'赤球 1 個と白球 3 個の袋を 2 つ用意し、左は $\\mathrm{A}$ が赤球を、右は $\\mathrm{A}$ が白球を取り出した場合を並べています。',
+    2:'トランプはジョーカーを除く 52 枚とします。左は赤いカード（ダイヤ・ハート）を、右は黒いカード（スペード・クラブ）を引いた場合です。カードを山札に戻す・戻さないを切りかえても、さいころは $T_1$ で使われません。',
+    3:'当たりくじ 2 本を含む 10 本のくじです。左は $\\mathrm{A}$ が当たりを、右は $\\mathrm{A}$ がはずれを引いた場合です。(2) は「戻さない」ほうです。'
+  };
+  document.getElementById('mode-desc').innerHTML=md(desc[mode]+common);
+  const notes={
+    1:'$T_1$ の結果は「赤球」と「白球」の 2 通りなので、左右の 2 つをくらべれば十分です。戻すときは袋が最初の状態にもどるので、左右の帯はいつも同じになります。',
+    2:'カードの引き方は 52 通りありますが、どのカードを引いてもさいころは同じものなので、ここでは色で 2 つに分けてくらべています。戻しても戻さなくても、さいころの目の出方は左右で同じです。',
+    3:'$T_1$ の結果は「当たり」と「はずれ」の 2 通りです。戻さないと、$\\mathrm{A}$ が当たりを引いたかどうかで箱の中の当たりの本数が 1 本か 2 本かに分かれます。引いたくじを戻すと箱の中は最初の状態にもどるので、そのときは独立になります。'
+  };
+  document.getElementById('note-box').innerHTML=md(notes[mode]);
+  buildTable();
+  lastKey='';
+  draw();
+}
+
+function setU(v){
+  uVal=clamp(v,0,3);
+  const d=dispU();
+  document.getElementById('u-slider').value=d;
+  document.getElementById('u-value').textContent=fmt(d);
+}
+function stopAnim(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+
+function play(){
+  stopAnim();
+  const from=uVal>=3-1e-9?0:uVal, SEG=1100, HOLD=450;
+  const pts=[from];
+  for(let k=Math.floor(from+1e-9)+1;k<=3;k++) pts.push(k);
+  const segs=[]; let tt=0;
+  for(let i=0;i<pts.length-1;i++){ const d=SEG*(pts[i+1]-pts[i]); segs.push({a:pts[i],b:pts[i+1],t0:tt,t1:tt+d}); tt+=d+HOLD; }
+  const total=tt-HOLD;
+  setU(from); draw();
+  let t0=null;
+  function frame(ts){
+    if(t0===null) t0=ts;
+    const el=ts-t0;
+    let v=3;
+    for(const g of segs){
+      if(el<g.t0){ v=g.a; break; }
+      if(el<=g.t1){ v=g.a+(g.b-g.a)*ease((el-g.t0)/(g.t1-g.t0)); break; }
+      v=g.b;
+    }
+    const done=el>=total;
+    setU(done?3:v); draw();
+    animId=done?null:requestAnimationFrame(frame);
+  }
+  animId=requestAnimationFrame(frame);
+}
+
+function setupControls(){
+  const us=document.getElementById('u-slider');
+  us.addEventListener('input',()=>{ stopAnim(); setU(parseFloat(us.value)); draw(); });
+  for(let k=1;k<=3;k++) document.getElementById('tab'+k).addEventListener('click',()=>{ stopAnim(); mode=k; rep=CASES[k].defRep; applyMode(); });
+  document.getElementById('rep1').addEventListener('click',()=>{ stopAnim(); rep=true; applyMode(); });
+  document.getElementById('rep0').addEventListener('click',()=>{ stopAnim(); rep=false; applyMode(); });
+  document.getElementById('anim-u').addEventListener('click',play);
+  document.getElementById('reset-u').addEventListener('click',()=>{ stopAnim(); setU(0); draw(); });
+}
+
+if(window.katex)init();else window.addEventListener("DOMContentLoaded",()=>{
+  if(window.katex)init();
+  else{const w=setInterval(()=>{if(window.katex){clearInterval(w);init();}},30);}
+});
+</script>
+</body>
+</html>
